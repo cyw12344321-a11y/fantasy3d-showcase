@@ -69,7 +69,7 @@
     const startPositions=blocks.map(()=>new T.Vector3());
     const startQuats=blocks.map(()=>new T.Quaternion());
     const targetQuats=blocks.map(()=>new T.Quaternion());
-    const flatNormal=new T.Vector3(0,-1,0),up=new T.Vector3(0,1,0);
+    const flatNormal=new T.Vector3(0,0,1),up=new T.Vector3(0,1,0);
     const target=new T.Vector3(altar.x,altar.y+.08,altar.z+.18);
     const tmp=new T.Vector3();
     const floorY=altar.y+.045;
@@ -119,7 +119,7 @@
     function resetBlocks(){
       blocks.forEach((b,i)=>{
         b.position.set(altar.x+(i===0?-.17:.17),floorY+.075,altar.z);
-        b.rotation.set(Math.PI,Math.random()*Math.PI*2,0);
+        b.rotation.set(-Math.PI/2,Math.random()*Math.PI*2,0);
         b.visible=true;velocities[i].set(0,0,0);spins[i].set(0,0,0);
       });
       state='ready';elapsed=0;settleTime=0;result=null;renderResult();
@@ -169,7 +169,7 @@
         const p=Math.min(1,elapsed/.34),smooth=p*p*(3-2*p);
         blocks.forEach((b,i)=>{
           b.position.lerpVectors(startPositions[i],hands[i],smooth);
-          b.quaternion.slerpQuaternions(startQuats[i],new T.Quaternion().setFromEuler(new T.Euler(Math.PI,player.root.rotation.y,0)),smooth);
+          b.quaternion.slerpQuaternions(startQuats[i],new T.Quaternion().setFromEuler(new T.Euler(-Math.PI/2,player.root.rotation.y,0)),smooth);
         });
         if(p>=1)beginFlight(player);
         return;
@@ -198,7 +198,7 @@
           state='settling';settleTime=0;
           blocks.forEach((b,i)=>{
             const flat=faceUp(b),yaw=b.rotation.y;
-            targetQuats[i].setFromEuler(new T.Euler(flat?Math.PI:0,yaw,0));
+            targetQuats[i].setFromEuler(new T.Euler(flat?-Math.PI/2:Math.PI/2,yaw,0));
           });
         }
         if(state==='settling'){
