@@ -549,10 +549,12 @@ window.createTempleWellArt=function(T,well){
           console.warn('Temple guide:', error.message);
         } finally { loading = false; }
       }
-      return {near,open,label:()=>wording().title,get isOpen(){return !!dialog?.open;}, update(dt, position, clock, allowGreeting, camera) {
+      return {near,open,label:()=>wording().title,get isOpen(){return !!dialog?.open;},diagnostics(){return {modelLoaded:!!model,handLoaded:!!hand,tubeReady:!!fortuneTube,loading,retryAt:nextAttempt};}, update(dt, position, clock, allowGreeting, camera) {
         const dx=position.x-x, dz=position.z-z, d2=dx*dx+dz*dz;
         if(!model) {
-          if(clock>2 && d2<22*22 && !loading && performance.now()>=nextAttempt && window.TempleGLB)load();
+          // Warm the novice asset as the player approaches the west pavilion;
+          // the model is already visible by the time the player reaches its door.
+          if(clock>2 && d2<55*55 && !loading && performance.now()>=nextAttempt && window.TempleGLB)load();
           return;
         }
         if(d2>=12*12)readyToBow=true;
@@ -1089,7 +1091,7 @@ window.createTempleWellArt=function(T,well){
       return started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!companions.mountSubject&&wishes.near(player.root.position);
     }
     function atFortuneGuide(){
-      return started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!companions.mountSubject&&guide.near(player.root.position);
+      return started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!companions.mountSubject&&!shengbei?.isOpen&&guide.near(player.root.position);
     }
     function requestHallDecor(retry=false,inHall=insideRitualHall()){
       const decor=world.architecture?.decor;if(!decor||decor.state.ready||decor.state.disposed)return;
@@ -1114,8 +1116,9 @@ window.createTempleWellArt=function(T,well){
       const animal=companions.mountSubject||(!nearest&&!motion?.busy?companions.nearest(player.root.position):null);
       const petText=animal?companions.nearbyText(animal):null;
       $('interact').dataset.label=petText?.button||t('hud.bow');
+      const guideNear=atFortuneGuide();
       const shengbeiNear=!!shengbei?.near(player.root.position);
-      $('interact').disabled = !started || paused || profileOpen || busy || companions.transitioning || (animal?.spec.kind==='alpaca' && onlineMode && !network?.canRoam) || (!animal && !shengbeiNear && (!nearest || nearest.npc || disconnected));
+      $('interact').disabled = !started || paused || profileOpen || busy || companions.transitioning || (animal?.spec.kind==='alpaca' && onlineMode && !network?.canRoam) || (!animal && !guideNear && !shengbeiNear && (!nearest || nearest.npc || disconnected));
       const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!rituals.active||!!roomActivities?.isBusy||network?.status.pendingComplete||disconnected;
       $('practice').disabled=ritualBlocked||!insideRitualHall();
       $('offer-incense').disabled=ritualBlocked||!(insideRitualHall()||insideWealthHall());
@@ -1128,15 +1131,12 @@ window.createTempleWellArt=function(T,well){
         ?t('online.status',{room:status.room,players:remotes.size+1,online:Number.isFinite(status.online)?status.online:t('统计中')})
         :status?t(status.connecting?'正在走入联网佛堂…':'联机已断开 · 正在重试'):t(window.TEMPLE_CONFIG?.modeLabel||'online.local');
       if(statusElement.textContent!==statusText)statusElement.textContent=statusText;
-      if(shengbeiNear){$('interaction-label').textContent=t('圣杯问事 · 请示神意');$('interaction-note').textContent=t('心有所问，可静心一问');}
+      if(guideNear){$('interact').disabled=false;$('interact').dataset.label=guide.label();$('interaction-label').textContent=guide.label();$('interaction-note').textContent='';}
+      else if(shengbeiNear){$('interact').disabled=false;$('interact').dataset.label=t('圣杯问事 · 请示神意');$('interaction-label').textContent=t('圣杯问事 · 请示神意');$('interaction-note').textContent=t('心有所问，可静心一问');}
       else if(network?.status.pendingComplete){$('interaction-label').textContent=t('正在保存善念');$('interaction-note').textContent=t('等记录完成，再继续礼佛');}
       else if(roomActivities?.isBusy){$('interaction-label').textContent=t(roomActivities.active?.kind==='tea'?'room.drinking':'room.reading');$('interaction-note').textContent=t('room.activityHelp');}
       else if(rituals.active){$('interaction-label').textContent=rituals.active.stage==='walking'?t('正在前往佛前'):rituals.active.kind==='woodfish'?t('正在敲木鱼'):t('正在上香合掌');$('interaction-note').textContent=t('请安住片刻，仪式会自动完成');}
       else if (prayer) { $('interaction-label').textContent = t('礼拜进行中'); $('interaction-note').textContent = t('prompt.praying.note'); }
-      else if(atFortuneGuide()){
-        $('interact').disabled=false;$('interact').dataset.label=guide.label();
-        $('interaction-label').textContent=guide.label();$('interaction-note').textContent='';
-      }
       else if (nearest && nearest.npc) { $('interaction-label').textContent = t('此处已有香客'); $('interaction-note').textContent = t('请选一方空拜垫，轻声慢行'); }
       else if (nearest) { $('interaction-label').textContent = t('合掌 · 跪拜'); $('interaction-note').textContent = t('完成一次礼拜，功德 +10'); }
       else if (animal) { $('interaction-label').textContent=petText.title; $('interaction-note').textContent=''; }
@@ -1233,8 +1233,8 @@ window.createTempleWellArt=function(T,well){
     }
     $('interact').addEventListener('click', () => {
       unlockAudio();
-      if(shengbei?.near(player.root.position)){shengbei.open();return;}
       if(atFortuneGuide()){guide.open(player.root.position);return;}
+      if(shengbei?.near(player.root.position)){shengbei.open();return;}
       if(!petNearby()){if(atWishTree())wishes.open();else startPrayer();}
     });
     $('practice').addEventListener('click',()=>{stopPrayer();unlockAudio();rituals.start('woodfish');});
@@ -1272,7 +1272,7 @@ window.createTempleWellArt=function(T,well){
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(event.code)) event.preventDefault();
       if (event.repeat && ['KeyE','Space','KeyC','KeyZ','KeyG'].includes(event.code)) return;
       if(['Space','KeyC','KeyZ','KeyG'].includes(event.code)){event.preventDefault();motion.request({Space:'jump',KeyC:'sit',KeyZ:'lie',KeyG:'greet'}[event.code]);return;}
-      if (event.code === 'KeyE') { if(shengbei?.near(player.root.position)){unlockAudio();shengbei.open();return;} if(motion?.busy){motion.stand();return;}unlockAudio();if(atFortuneGuide()){guide.open(player.root.position);return;}if(!companions.mountSubject&&locateMat()&&!roomActivities?.isBusy){startPrayer();return;}if(petNearby())return;if(atWishTree()){wishes.open();return;}if(roomActivities?.interact())return; startPrayer(); return; }
+      if (event.code === 'KeyE') { if(atFortuneGuide()){unlockAudio();guide.open(player.root.position);return;} if(shengbei?.near(player.root.position)){unlockAudio();shengbei.open();return;} if(motion?.busy){motion.stand();return;}unlockAudio();if(!companions.mountSubject&&locateMat()&&!roomActivities?.isBusy){startPrayer();return;}if(petNearby())return;if(atWishTree()){wishes.open();return;}if(roomActivities?.interact())return; startPrayer(); return; }
       keys.add(event.code);
     });
     addEventListener('keyup', event => keys.delete(event.code));
@@ -1519,7 +1519,7 @@ window.createTempleWellArt=function(T,well){
         npc.pose(clock + npc.phase, false, cycle < PRAYER_DURATION ? cycle / PRAYER_DURATION : null);
       });
       }
-      if(started&&!paused)guide.update(dt,player.root.position,clock,!prayer&&!rituals.active&&!roomActivities?.isBusy&&!profileOpen&&!guide.isOpen,camera);
+      if(started&&!paused)guide.update(dt,player.root.position,clock,!prayer&&!rituals.active&&!roomActivities?.isBusy&&!profileOpen&&!guide.isOpen&&!shengbei?.isOpen,camera);
       const stormEvent=ambience?.update(dt,started?clock:now/1000,player.root.position,camera.position);if(stormEvent?.thunder&&audioEnvironment.active)audio?.thunder(stormEvent.thunder);
       garden?.update(dt,clock,player.root.position);
       if(started&&!paused){
@@ -1619,7 +1619,7 @@ window.createTempleWellArt=function(T,well){
     addEventListener('pagehide',event=>{if(!event.persisted){world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
-      shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",
+      guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",
       ready: true, started, paused, identity: { ...identity },floorY:world.floorY??0,
       player: { x: +player.root.position.x.toFixed(3), y:+player.root.position.y.toFixed(3), z: +player.root.position.z.toFixed(3), facing: +player.root.rotation.y.toFixed(3) },
       statue:replacementStatue?{...replacementStatue.state}:null,
