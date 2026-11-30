@@ -18,8 +18,8 @@
       accountNote:'用户名支持汉字、字母、数字和下划线；密码至少8位。无需填写邮箱。忘记密码目前暂不支持自助找回，请妥善保管。',
       loggedAs:'当前账号',bound:'游戏进度已绑定到此账号。',logout:'退出登录',
       passwordMismatch:'两次输入的密码不一致。',usernameInvalid:'用户名需为2至20位汉字、字母、数字或下划线。',
-      genericError:'暂时无法完成，请稍后重试。',loginSuccess:'登录成功，正在载入账号存档…',
-      registerSuccess:'注册成功，正在绑定当前游戏进度…',cookieBlocked:'浏览器没有保存登录状态。请允许此站点使用跨站 Cookie 后再试。',
+      genericError:'暂时无法完成，请稍后重试。',authChecking:'正在检查账号状态…',registering:'正在创建账号…',loggingIn:'正在登录…',requestTimeout:'请求等待超时，请检查网络后重试。',loginSuccess:'登录成功，正在载入账号存档…',
+      registerSuccess:'注册成功，当前游戏进度已绑定。',cookieBlocked:'浏览器没有保存登录状态。请允许此站点使用跨站 Cookie 后再试。',
       guestbookError:'留言板暂时不可用，请稍后重试。',loginRequired:'请先登录后再发布留言。',warning:'登录状态已过期，已切换到新的访客存档。'
     },
     'zh-TW': {
@@ -35,8 +35,8 @@
       accountNote:'使用者名稱支援漢字、字母、數字與底線；密碼至少8位。不需填寫電子郵件。忘記密碼目前不支援自行找回，請妥善保管。',
       loggedAs:'目前帳號',bound:'遊戲進度已綁定至此帳號。',logout:'登出',
       passwordMismatch:'兩次輸入的密碼不一致。',usernameInvalid:'使用者名稱需為2至20位漢字、字母、數字或底線。',
-      genericError:'暫時無法完成，請稍後再試。',loginSuccess:'登入成功，正在載入帳號存檔…',
-      registerSuccess:'註冊成功，正在綁定目前遊戲進度…',cookieBlocked:'瀏覽器沒有保存登入狀態。請允許此網站使用跨站 Cookie 後再試。',
+      genericError:'暫時無法完成，請稍後再試。',authChecking:'正在檢查帳號狀態…',registering:'正在建立帳號…',loggingIn:'正在登入…',requestTimeout:'請求逾時，請檢查網路後再試。',loginSuccess:'登入成功，正在載入帳號存檔…',
+      registerSuccess:'註冊成功，目前遊戲進度已綁定。',cookieBlocked:'瀏覽器沒有保存登入狀態。請允許此網站使用跨站 Cookie 後再試。',
       guestbookError:'留言板暫時無法使用，請稍後再試。',loginRequired:'請先登入再發布留言。',warning:'登入狀態已過期，已切換至新的訪客存檔。'
     },
     en: {
@@ -52,8 +52,8 @@
       accountNote:'Usernames accept Han characters, letters, numbers and underscores. Passwords need at least 8 characters. No email is required. Password recovery is not available yet.',
       loggedAs:'Signed in as',bound:'Your game progress is linked to this account.',logout:'Sign out',
       passwordMismatch:'The passwords do not match.',usernameInvalid:'Use 2–20 Han characters, letters, numbers or underscores.',
-      genericError:'Could not complete that request. Please try again.',loginSuccess:'Signed in. Loading your account save…',
-      registerSuccess:'Account created. Linking your current game progress…',cookieBlocked:'The browser did not keep the sign-in session. Allow cross-site cookies for this site and try again.',
+      genericError:'Could not complete that request. Please try again.',authChecking:'Checking account status…',registering:'Creating your account…',loggingIn:'Signing in…',requestTimeout:'The request timed out. Check your connection and try again.',loginSuccess:'Signed in. Loading your account save…',
+      registerSuccess:'Account created. Your current game progress is linked.',cookieBlocked:'The browser did not keep the sign-in session. Allow cross-site cookies for this site and try again.',
       guestbookError:'The guestbook is temporarily unavailable.',loginRequired:'Please sign in before posting.',warning:'Your sign-in expired. A fresh guest save has been started.'
     },
     ja: {
@@ -69,8 +69,8 @@
       accountNote:'ユーザー名は漢字・英字・数字・アンダースコア、2〜20文字。パスワードは8文字以上。メール不要です。現在、パスワードの自己回復には対応していません。',
       loggedAs:'ログイン中',bound:'ゲームの進行状況はこのアカウントに保存されます。',logout:'ログアウト',
       passwordMismatch:'パスワードが一致しません。',usernameInvalid:'ユーザー名は2〜20文字の漢字・英字・数字・アンダースコアで入力してください。',
-      genericError:'処理できませんでした。もう一度お試しください。',loginSuccess:'ログインしました。セーブデータを読み込んでいます…',
-      registerSuccess:'登録しました。現在の進行状況を紐付けています…',cookieBlocked:'ログイン状態を保存できませんでした。このサイトのサードパーティ Cookie を許可してください。',
+      genericError:'処理できませんでした。もう一度お試しください。',authChecking:'アカウントを確認中…',registering:'アカウントを作成中…',loggingIn:'ログイン中…',requestTimeout:'通信がタイムアウトしました。接続を確認して再試行してください。',loginSuccess:'ログインしました。セーブデータを読み込んでいます…',
+      registerSuccess:'登録しました。現在の進行状況はアカウントに紐付けられました。',cookieBlocked:'ログイン状態を保存できませんでした。このサイトのサードパーティ Cookie を許可してください。',
       guestbookError:'伝言板は一時的に利用できません。',loginRequired:'投稿するにはログインしてください。',warning:'ログイン期限が切れたため、新しいゲストデータに切り替えました。'
     },
     ko: {
@@ -86,8 +86,8 @@
       accountNote:'사용자 이름은 한자·영문·숫자·밑줄 2~20자, 비밀번호는 8자 이상입니다. 이메일은 필요하지 않습니다. 비밀번호 찾기는 아직 지원하지 않습니다.',
       loggedAs:'로그인 계정',bound:'게임 진행 상황이 이 계정에 연결되었습니다.',logout:'로그아웃',
       passwordMismatch:'비밀번호가 일치하지 않습니다.',usernameInvalid:'사용자 이름은 한자·영문·숫자·밑줄 2~20자로 입력하세요.',
-      genericError:'요청을 완료할 수 없습니다. 다시 시도해 주세요.',loginSuccess:'로그인되었습니다. 계정 저장을 불러옵니다…',
-      registerSuccess:'가입되었습니다. 현재 게임 진행 상황을 연결합니다…',cookieBlocked:'로그인 상태가 저장되지 않았습니다. 이 사이트의 교차 사이트 쿠키를 허용해 주세요.',
+      genericError:'요청을 완료할 수 없습니다. 다시 시도해 주세요.',authChecking:'계정 상태를 확인하는 중…',registering:'계정을 만드는 중…',loggingIn:'로그인 중…',requestTimeout:'요청 시간이 초과되었습니다. 연결을 확인하고 다시 시도해 주세요.',loginSuccess:'로그인되었습니다. 계정 저장을 불러옵니다…',
+      registerSuccess:'가입되었습니다. 현재 게임 진행 상황이 계정에 연결되었습니다.',cookieBlocked:'로그인 상태가 저장되지 않았습니다. 이 사이트의 교차 사이트 쿠키를 허용해 주세요.',
       guestbookError:'방명록을 일시적으로 사용할 수 없습니다.',loginRequired:'글을 쓰려면 로그인하세요.',warning:'로그인 기간이 만료되어 새 방문자 저장으로 전환했습니다.'
     }
   };
@@ -114,7 +114,13 @@
     if(text!==undefined)node.textContent=text;
     return node;
   };
-  const api=(path,options={})=>originalFetch(new URL(path,ROOM_API),{cache:'no-store',credentials:'include',...options});
+  const api=(path,options={})=>{
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(),15000);
+    return originalFetch(new URL(path,ROOM_API),{cache:'no-store',credentials:'include',...options,signal:controller.signal})
+      .catch(error=>{if(error?.name==='AbortError')throw new Error(L().requestTimeout);throw error;})
+      .finally(()=>window.clearTimeout(timeout));
+  };
   function visitorId(){
     try{
       let value=localStorage.getItem(VISITOR_KEY);
@@ -132,7 +138,8 @@
   }
   async function fetchMe(){
     const response=await api('/api/auth/me');
-    if(!response.ok)return null;
+    if(response.status===401)return false;
+    if(!response.ok)throw new Error(L().genericError);
     const data=await readJson(response);
     state.user=data.authenticated?data.user:null;
     state.csrf=data.authenticated?(data.csrfToken||''):'';
@@ -278,17 +285,33 @@
         event.preventDefault();if(submit.disabled)return;
         const user=username.value.trim();if(!/^[\p{Script=Han}A-Za-z0-9_]{2,20}$/u.test(user)){status.textContent=l.usernameInvalid;return;}
         if(accountMode==='register'&&password.value!==confirm.value){status.textContent=l.passwordMismatch;return;}
-        submit.disabled=true;status.textContent='';
+        const submittingMode=accountMode;
+        const defaultLabel=submittingMode==='register'?l.registerSubmit:l.loginSubmit;
+        submit.disabled=true;submit.classList.add('is-loading');submit.setAttribute('aria-busy','true');
+        submit.textContent=submittingMode==='register'?l.registering:l.loggingIn;
+        status.textContent=submittingMode==='register'?l.registering:l.loggingIn;
         try{
           const payload={username:user,password:password.value};let path='/api/auth/login';
-          if(accountMode==='register'){path='/api/auth/register';payload.displayName=displayName.value.trim();payload.visitorId=visitorId();}
+          if(submittingMode==='register'){path='/api/auth/register';payload.displayName=displayName.value.trim();payload.visitorId=visitorId();}
           const response=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
           const data=await readJson(response);if(!response.ok)throw new Error(data.message||l.genericError);
+          if(!data.user||typeof data.csrfToken!=='string'||!data.csrfToken)throw new Error(l.genericError);
           try{localStorage.setItem(ACCOUNT_BOUND_KEY,'1');}catch(_){}
           const signedIn=await fetchMe();
-          if(!signedIn){try{localStorage.removeItem(ACCOUNT_BOUND_KEY);}catch(_){}status.textContent=l.cookieBlocked;submit.disabled=false;return;}
-          status.textContent=accountMode==='register'?l.registerSuccess:l.loginSuccess;window.location.reload();
-        }catch(error){status.textContent=error.message||l.genericError;submit.disabled=false;}
+          if(!signedIn){try{localStorage.removeItem(ACCOUNT_BOUND_KEY);}catch(_){}status.textContent=l.cookieBlocked;submit.disabled=false;submit.classList.remove('is-loading');submit.removeAttribute('aria-busy');submit.textContent=defaultLabel;return;}
+          if(submittingMode==='register'){
+            // Registration already binds the existing visitor ID. Keep the live
+            // 3D session running; a full page reload would needlessly reload all assets.
+            renderAccountButton();renderGuestbook();renderAccountDialog();
+            if(accountStatus)accountStatus.textContent=l.registerSuccess;
+            return;
+          }
+          status.textContent=l.loginSuccess;
+          window.location.reload();
+        }catch(error){
+          status.textContent=error.message||l.genericError;
+          submit.disabled=false;submit.classList.remove('is-loading');submit.removeAttribute('aria-busy');submit.textContent=defaultLabel;
+        }
       });
       shell.append(form);
     }
@@ -297,8 +320,10 @@
   async function openAccount(mode){
     if(!accountDialog)return;closeOtherPanels();closeGuestbook();accountMode=mode;
     document.dispatchEvent(new CustomEvent('temple-ui-open',{detail:'account'}));
-    await authPromise;renderAccountDialog();if(!accountDialog.open)accountDialog.showModal();
+    renderAccountDialog();if(!accountDialog.open)accountDialog.showModal();
+    if(accountStatus)accountStatus.textContent=L().authChecking;
     controls?.account.setAttribute('aria-expanded','true');
+    await authPromise;renderAccountDialog();
   }
   async function logoutUser(){
     if(!state.user||!state.csrf)return;if(accountStatus)accountStatus.textContent='…';
