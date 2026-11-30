@@ -1073,7 +1073,7 @@ window.createTempleWellArt=function(T,well){
       onStart:()=>{keys.clear();releaseLook();setOverview(0);const seat=roomActivities?.active?.seat;if(seat)yaw=seat.yaw+Math.PI;pitch=.22;},onStop:()=>{keys.clear();},onNotice:message=>toast(message),releaseLook,
       claimSeat:id=>onlineMode?network?.requestSeat(id):Promise.resolve(true),releaseSeat:id=>onlineMode?network?.releaseSeat(id):Promise.resolve(true)
     })||null;
-    shengbei=window.TempleShengbei?.create({THREE:T,layout,world,audio,
+    shengbei=window.TempleShengbei?.create({THREE:T,layout,world,audio,player,
       canStart:()=>started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!motion?.busy&&!companions.mountSubject&&!network?.status.pendingComplete&&(!onlineMode||network?.status.connected),
       onOpen:()=>{keys.clear();isMoving=false;releaseLook();},
       onClose:()=>{keys.clear();isMoving=false;updatePrompt();}
@@ -1133,7 +1133,7 @@ window.createTempleWellArt=function(T,well){
         :status?t(status.connecting?'正在走入联网佛堂…':'联机已断开 · 正在重试'):t(window.TEMPLE_CONFIG?.modeLabel||'online.local');
       if(statusElement.textContent!==statusText)statusElement.textContent=statusText;
       if(guideNear){$('interact').disabled=false;$('interact').dataset.label=guide.label();$('interaction-label').textContent=guide.label();$('interaction-note').textContent='';}
-      else if(shengbeiNear){$('interact').disabled=false;$('interact').dataset.label=t('圣杯问事 · 请示神意');$('interaction-label').textContent=t('圣杯问事 · 请示神意');$('interaction-note').textContent=t('心有所问，可静心一问');}
+      else if(shengbeiNear){$('interact').disabled=false;$('interact').dataset.label='地藏王前 · 掷圣杯';$('interaction-label').textContent='地藏王前 · 掷圣杯';$('interaction-note').textContent='默念所问，双手掷出圣杯';}
       else if(network?.status.pendingComplete){$('interaction-label').textContent=t('正在保存善念');$('interaction-note').textContent=t('等记录完成，再继续礼佛');}
       else if(roomActivities?.isBusy){$('interaction-label').textContent=t(roomActivities.active?.kind==='tea'?'room.drinking':'room.reading');$('interaction-note').textContent=t('room.activityHelp');}
       else if(rituals.active){$('interaction-label').textContent=rituals.active.stage==='walking'?t('正在前往佛前'):rituals.active.kind==='woodfish'?t('正在敲木鱼'):t('正在上香合掌');$('interaction-note').textContent=t('请安住片刻，仪式会自动完成');}
@@ -1436,7 +1436,7 @@ window.createTempleWellArt=function(T,well){
       if(onlineMode&&!network?.canRoam){isMoving=false;return;}
       if(companions.transitioning){isMoving=false;return;}
       if(roomActivities?.isBusy){isMoving=false;roomActivities.update(dt,clock);return;}
-      if(wishes.isOpen||profileOpen||guide.isOpen){isMoving=false;player.pose(clock,false);return;}
+      if(wishes.isOpen||profileOpen||guide.isOpen||shengbei?.isOpen){isMoving=false;player.pose(clock,false);return;}
       if(prayer&&network?.status.pendingComplete){isMoving=false;player.hideProps();player.pose(clock,false);return;}
       if(rituals.active){rituals.update(dt,clock);$('prayer-status').hidden=rituals.active?.stage!=='acting';if(rituals.active?.stage==='acting'){$('prayer-word').textContent=rituals.active.kind==='woodfish'?t('木鱼静心'):t('敬香合掌');$('prayer-progress').style.width=`${rituals.progress*100}%`;}return;}
       if (prayer) {
