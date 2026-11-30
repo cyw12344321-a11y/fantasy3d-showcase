@@ -197,8 +197,12 @@
   }
   function faceName(face){return face==='convex'?L().convex:L().flat;}
   function buildModel(T,layout,world,audio){
-    const table=layout.design.altar.frontOfferingTable,[tx,ty,tz]=table.position,[tw,th,td]=table.size;
-    const topY=th+.045,rootGroup=new T.Group();rootGroup.name='Traditional Shengbei pair';rootGroup.position.set(tx,topY,tz+.19);world.interiorRoot.add(rootGroup);
+    // The left crowned statue is the user's designated Dizang altar. Keep the
+    // blocks on the accessible hall floor directly in front of its plinth,
+    // not on the central offering table.
+    const tx=-13.2,tz=-4.55,topY=.125,rootGroup=new T.Group();
+    rootGroup.name='Traditional Shengbei pair before left Dizang statue';
+    rootGroup.position.set(tx,0,tz);world.interiorRoot.add(rootGroup);
     const grain=document.createElement('canvas');grain.width=512;grain.height=128;const ctx=grain.getContext('2d');
     const gradient=ctx.createLinearGradient(0,0,0,128);gradient.addColorStop(0,'#71302a');gradient.addColorStop(.45,'#8a4033');gradient.addColorStop(1,'#57251f');ctx.fillStyle=gradient;ctx.fillRect(0,0,512,128);
     let seed=4217;const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -207,6 +211,11 @@
     const texture=new T.CanvasTexture(grain);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
     const wood=new T.MeshStandardMaterial({map:texture,color:0xffffff,roughness:.72,metalness:.015});
     const edge=new T.MeshStandardMaterial({color:0x4c211d,roughness:.82});
+    const tray=new T.Mesh(new T.BoxGeometry(1.18,.12,.58),edge);
+    tray.name='Low redwood offering tray before Dizang';
+    tray.position.set(0,.06,0);tray.castShadow=true;tray.receiveShadow=true;rootGroup.add(tray);
+    const trayTop=new T.Mesh(new T.BoxGeometry(1.10,.012,.50),wood);
+    trayTop.position.set(0,.126,0);trayTop.receiveShadow=true;rootGroup.add(trayTop);
     const shape=new T.Shape();shape.moveTo(-.235,-.085);shape.quadraticCurveTo(-.16,-.075,0,-.075);shape.quadraticCurveTo(.16,-.075,.235,-.085);shape.quadraticCurveTo(.205,.075,0,.087);shape.quadraticCurveTo(-.205,.075,-.235,-.085);
     // The crescent footprint lies flat on the altar. The lower face is flat;
     // a separate half-dome makes the upper face convex, so flipping the block
@@ -230,51 +239,118 @@
       const dome=new T.Mesh(domeGeometry,wood);dome.name=group.name+' rounded convex face';dome.scale.set(.235,.043,.085);dome.position.y=.075;dome.castShadow=dome.receiveShadow=true;group.add(dome);
       const line=new T.Mesh(new T.TorusGeometry(.045,.0022,5,24),new T.MeshStandardMaterial({color:0x5d2a24,roughness:.7}));
       line.rotation.x=-Math.PI/2;line.scale.set(1.5,1,1);line.position.set(0,.076,0);group.add(line);
-      group.position.set(i===0?-.255:.255,.002,-.015);group.rotation.y=i===0?-.08:.08;rootGroup.add(group);
+      group.position.set(i===0?-.255:.255,topY,-.015);group.rotation.y=i===0?-.08:.08;rootGroup.add(group);
       const shadow=new T.Mesh(new T.PlaneGeometry(.57,.28),shadowMat);shadow.rotation.x=-Math.PI/2;shadow.position.set(group.position.x,.008,group.position.z);shadow.renderOrder=2;rootGroup.add(shadow);
       cups.push({group,mesh,shadow,baseX:group.position.x,baseZ:group.position.z,baseY:group.position.y,targetFace:'convex'});
       shadows.push(shadow);
     }
-    return {root:rootGroup,table:{x:tx,z:tz,topY:topY,halfWidth:tw/2,halfDepth:td/2},dispose(){
+    return {root:rootGroup,table:{x:tx,z:tz,topY:topY,halfWidth:.59,halfDepth:.29},dispose(){
       rootGroup.traverse(o=>{if(o.isMesh&&o!==cups[0]?.mesh&&o!==cups[1]?.mesh)o.geometry?.dispose();});
       geometry.dispose();texture.dispose();plaqueMap.dispose();shadowMap.dispose();wood.dispose();edge.dispose();plaqueMat.dispose();shadowMat.dispose();
       rootGroup.removeFromParent();
     }};
   }
   function startAnimation(thrown){
-    const faces=[thrown.leftFace,thrown.rightFace];
+    const player=options.player,faces=[thrown.leftFace,thrown.rightFace];
+    if(player?.root)player.root.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
+    const pickupWorld=player?.root?[
+      player.root.localToWorld(new T.Vector3(-.13,.57,.36)),
+      player.root.localToWorld(new T.Vector3(.13,.57,.36))
+    ]:cups.map(c=>root.localToWorld(c.group.position.clone()));
     cups.forEach((cup,i)=>{
-      const direction=i===0?-1:1;
       cup.targetFace=faces[i];
-      cup.startX=cup.baseX;cup.startZ=cup.baseZ;
-      cup.driftX=direction*(.055+Math.random()*.035);
-      cup.driftZ=(i===0?1:-1)*(.025+Math.random()*.035);
-      cup.spinX=(Math.random()-.5)*5.8;cup.spinY=(Math.random()-.5)*3.8;cup.spinZ=(Math.random()-.5)*2.2;
-      cup.startRotX=cup.group.rotation.x;cup.startRotY=cup.group.rotation.y;cup.startRotZ=cup.group.rotation.z;
+      cup.pickupFrom=cup.group.position.clone();
+      cup.handPoint=root.worldToLocal(pickupWorld[i].clone());
+      cup.launchPoint=cup.pickupFrom.clone().add(new T.Vector3(i===0?-.16:.16,0,i===0?.035:-.035));
+      cup.velocity=new T.Vector3();
+      cup.angular=new T.Vector3((Math.random()-.5)*13,(Math.random()-.5)*10,(Math.random()-.5)*13);
+      cup.bounces=0;cup.settleElapsed=0;cup.phase='pickup';
+      cup.group.rotation.set(0,cup.group.rotation.y,0);
     });
-    animation={elapsed:0,duration:1.48};
+    animation={elapsed:0,pickupDuration:.34,flightElapsed:0,flightDuration:1.12,settleDuration:.34};
     state.animating=true;state.lastThrow=thrown;render();
   }
-  function update(dt){
-    if(!animation)return;
-    animation.elapsed=Math.min(animation.duration,animation.elapsed+Math.max(0,Math.min(.05,dt)));
-    const t=animation.elapsed/animation.duration,ease=t*t*(3-2*t),lift=Math.sin(Math.PI*t)*.47+Math.max(0,Math.sin(Math.PI*3*t))*.035*(1-t);
-    for(const cup of cups){
-      const i=cups.indexOf(cup),targetX=cup.targetFace==='convex'?0:Math.PI;
-      cup.group.position.x=cup.startX+cup.driftX*Math.sin(Math.PI*t);
-      cup.group.position.z=cup.startZ+cup.driftZ*Math.sin(Math.PI*t);
-      cup.group.position.y=cup.baseY+lift;
-      const spin=1-ease;
-      cup.group.rotation.x=cup.startRotX+cup.spinX*spin+(targetX-cup.startRotX)*ease;
-      cup.group.rotation.y=cup.startRotY+cup.spinY*spin;
-      cup.group.rotation.z=cup.startRotZ+cup.spinZ*spin+(i===0?-.035:.035)*ease;
-      cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
-      cup.shadow.material.opacity=.82-lift*.82;
+  function update(dt,player,clock=0){
+    if(disposed||!animation)return;
+    const step=Math.max(0,Math.min(.033,dt));
+    animation.elapsed+=step;
+    if(player?.freePose){
+      const pickup=Math.min(1,animation.elapsed/animation.pickupDuration);
+      const release=Math.max(0,Math.min(1,(animation.elapsed-animation.pickupDuration)/.18));
+      const blend=animation.elapsed<animation.pickupDuration?pickup:1-release;
+      player.freePose(clock,'greet',blend);
     }
-    if(animation.elapsed>=animation.duration){
-      for(const cup of cups){cup.group.position.set(cup.baseX,cup.baseY,cup.baseZ);cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.startRotY,0);cup.shadow.position.x=cup.baseX;cup.shadow.position.z=cup.baseZ;cup.shadow.material.opacity=.82;}
-      animation=null;state.animating=false;render();
-      audio?.step?.();audio?.bell?.('complete');
+    if(animation.elapsed<animation.pickupDuration){
+      const p=Math.min(1,animation.elapsed/animation.pickupDuration),e=p*p*(3-2*p);
+      for(const cup of cups){
+        cup.group.position.lerpVectors(cup.pickupFrom,cup.handPoint,e);
+        cup.group.rotation.x=-.16*Math.sin(Math.PI*p);
+        cup.group.rotation.z=(cup===cups[0]?-.12:.12)*Math.sin(Math.PI*p);
+        cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
+        cup.shadow.material.opacity=.82-.25*p;
+      }
+      return;
+    }
+    if(animation.flightElapsed===0){
+      cups.forEach(cup=>{
+        cup.group.position.copy(cup.handPoint);
+        const duration=animation.flightDuration;
+        cup.velocity.set(
+          (cup.launchPoint.x-cup.handPoint.x)/duration,
+          (cup.launchPoint.y-cup.handPoint.y+.5*9.81*duration*duration)/duration,
+          (cup.launchPoint.z-cup.handPoint.z)/duration
+        );
+        cup.phase='flight';
+      });
+    }
+    animation.flightElapsed+=step;
+    for(const cup of cups){
+      if(cup.phase==='flight'){
+        cup.velocity.y-=9.81*step;
+        cup.group.position.addScaledVector(cup.velocity,step);
+        const spin=cup.angular.length();
+        if(spin>.0001){
+          const dq=new T.Quaternion().setFromAxisAngle(cup.angular.clone().normalize(),spin*step);
+          cup.group.quaternion.premultiply(dq);
+        }
+        cup.angular.multiplyScalar(Math.pow(.986,step*60));
+        // Rounded support approximation for the crescent block; keeps the
+        // convex dome and flat face from tunnelling through the stone floor.
+        const support=.055+.035*Math.abs(Math.sin(cup.group.rotation.x));
+        const floor= cup.baseY + support;
+        if(cup.group.position.y<floor){
+          cup.group.position.y=floor;
+          if(cup.velocity.y<0){cup.velocity.y=-cup.velocity.y*.24;cup.bounces++;}
+          cup.velocity.x*=.62;cup.velocity.z*=.62;cup.angular.multiplyScalar(.62);
+          if(cup.bounces>=2||Math.abs(cup.velocity.y)<.42){
+            cup.phase='settling';cup.settleElapsed=0;
+            cup.settleFrom=cup.group.quaternion.clone();
+            cup.settleTo=new T.Quaternion().setFromEuler(new T.Euler(cup.targetFace==='convex'?0:Math.PI,cup.group.rotation.y,0));
+          }
+        }
+      }else if(cup.phase==='settling'){
+        cup.settleElapsed+=step;
+        const p=Math.min(1,cup.settleElapsed/animation.settleDuration),e=p*p*(3-2*p);
+        cup.group.quaternion.slerpQuaternions(cup.settleFrom,cup.settleTo,e);
+        cup.group.position.y=cup.baseY+.055*(1-e);
+        cup.group.position.x=T.MathUtils.lerp(cup.group.position.x,cup.launchPoint.x,e*.16);
+        cup.group.position.z=T.MathUtils.lerp(cup.group.position.z,cup.launchPoint.z,e*.16);
+        if(p>=1)cup.phase='done';
+      }
+      cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
+      cup.shadow.material.opacity=.82;
+    }
+    if(cups.every(c=>c.phase==='done')||animation.flightElapsed>2.25){
+      for(const cup of cups){
+        cup.group.position.copy(cup.launchPoint);
+        cup.group.position.y=cup.baseY+.055;
+        cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.group.rotation.y,0);
+        cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;cup.shadow.material.opacity=.82;
+      }
+      animation=null;state.animating=false;
+      if(player?.pose)player.pose(clock,false);
+      render();audio?.bell?.('complete');
     }
   }
   function renderThrow(thrown){
@@ -416,25 +492,6 @@
   const scene=buildModel(options.THREE,options.layout,options.world,options.audio);
   buildUI();identity();
   window.TempleI18n?.onChange?.(()=>{if(state.refs)render();});
-  return {open,near,update,dispose,get isOpen(){return !!state.dialog?.open;},get isAnimating(){return state.animating;},diagnostics(){return {ready:true,near:!!state.dialog?.open,session:state.session?.id||null,throwCount:state.session?.throwCount||0,animating:state.animating};}};
-  function update(dt){
-    if(disposed||!animation)return;
-    animation.elapsed=Math.min(animation.duration,animation.elapsed+Math.max(0,Math.min(.05,dt)));
-    const t=animation.elapsed/animation.duration,ease=t*t*(3-2*t),lift=Math.sin(Math.PI*t)*.47+Math.max(0,Math.sin(Math.PI*3*t))*.035*(1-t);
-    for(let i=0;i<cups.length;i++){
-      const cup=cups[i],targetX=cup.targetFace==='convex'?0:Math.PI;
-      cup.group.position.x=cup.startX+cup.driftX*Math.sin(Math.PI*t);
-      cup.group.position.z=cup.startZ+cup.driftZ*Math.sin(Math.PI*t);
-      cup.group.position.y=cup.baseY+lift;
-      cup.group.rotation.x=cup.startRotX+cup.spinX*(1-ease)+(targetX-cup.startRotX)*ease;
-      cup.group.rotation.y=cup.startRotY+cup.spinY*(1-ease);
-      cup.group.rotation.z=cup.startRotZ+cup.spinZ*(1-ease)+(i===0?-.035:.035)*ease;
-      cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;cup.shadow.material.opacity=.82-lift*.82;
-    }
-    if(animation.elapsed>=animation.duration){
-      for(const cup of cups){cup.group.position.set(cup.baseX,cup.baseY,cup.baseZ);cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.startRotY,0);cup.shadow.position.x=cup.baseX;cup.shadow.position.z=cup.baseZ;cup.shadow.material.opacity=.82;}
-      animation=null;state.animating=false;render();audio?.bell?.('complete');
-    }
-  }
+  return {open,near,update,dispose,get isOpen(){return !!state.dialog?.open;},get isAnimating(){return state.animating;},diagnostics(){return {ready:true,near:!!state.dialog?.open,session:state.session?.id||null,throwCount:state.session?.throwCount||0,animating:state.animating,station:{x:scene.table.x,z:scene.table.z}};}};
   }};
 })();
