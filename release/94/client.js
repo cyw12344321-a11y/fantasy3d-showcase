@@ -1574,7 +1574,7 @@ window.createTempleWellArt=function(T,well){
         }
         if(drawnDetail){
           actor.root.position.y=jumpHeight;actor.hideProps();
-          if(r.action==='woodfish'||r.action==='incense')actor.ritualPose(r.progress*(r.action==='woodfish'?7.2:5.8),r.action,r.progress);
+          if(r.action==='woodfish'||r.action==='incense'||r.action==='shengbei')actor.ritualPose(r.progress*(r.action==='woodfish'?7.2:r.action==='incense'?5.8:1.8),r.action,r.progress);
           else if(lounging)actor.loungePose(clock,r.action,r.progress,{seatHeight:seat?.seatHeight??.16});
           else if(r.lieBlend>0)window.TemplePlayerMotion.applySupinePose(actor,clock,r.lieBlend);
           else if(['run','jump','sit','greet'].includes(r.action))actor.freePose(clock,r.action);
