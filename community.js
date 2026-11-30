@@ -23,7 +23,7 @@
       guestbookError:'留言板暂时不可用，请稍后重试。',loginRequired:'请先登录后再发布留言。',warning:'登录状态已过期，已切换到新的访客存档。'
     },
     'zh-TW': {
-      guestButtonText:'言',guestLabel:'留言板',accountIcon:'人',accountLabel:'註冊 / 登入',
+      guestButtonText:'留言板',guestLabel:'留言板',accountIcon:'人',accountLabel:'註冊 / 登入',
       boardTitle:'佛堂留言板',boardHint:'留下一句此刻的心情，與來訪的人分享平靜。',
       count:n=>'留言 '+n+' / 999 則',capacity:'最多保存999則；額滿後最早的留言會自動移除。',
       loading:'正在讀取留言…',empty:'這裡還沒有留言，寫下第一句祝福吧。',
