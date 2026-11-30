@@ -1073,12 +1073,12 @@ window.createTempleWellArt=function(T,well){
       onStart:()=>{keys.clear();releaseLook();setOverview(0);const seat=roomActivities?.active?.seat;if(seat)yaw=seat.yaw+Math.PI;pitch=.22;},onStop:()=>{keys.clear();},onNotice:message=>toast(message),releaseLook,
       claimSeat:id=>onlineMode?network?.requestSeat(id):Promise.resolve(true),releaseSeat:id=>onlineMode?network?.releaseSeat(id):Promise.resolve(true)
     })||null;
-    shengbei=window.TempleShengbei?.create({THREE:T,layout,world,audio,
+    shengbei=window.TempleShengbei?.create({THREE:T,layout,world,audio,player,
       canStart:()=>started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!motion?.busy&&!companions.mountSubject&&!network?.status.pendingComplete&&(!onlineMode||network?.status.connected),
       onOpen:()=>{keys.clear();isMoving=false;releaseLook();},
       onClose:()=>{keys.clear();isMoving=false;updatePrompt();}
     })||null;
-    motion=window.TemplePlayerMotion.create({player,navigation,isMounted:()=>!!companions.mountSubject,canStart:kind=>(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
+    motion=window.TemplePlayerMotion.create({player,navigation,isMounted:()=>!!companions.mountSubject,canStart:kind=>(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
     function locateMat() {
       let result = null, best = 1.35;
       for (const m of world.mats) {
@@ -1110,7 +1110,7 @@ window.createTempleWellArt=function(T,well){
       }
       requestHallDecor();
       nearest = locateMat();
-      const busy=!!prayer||!!rituals.active||!!roomActivities?.isBusy||!!network?.status.pendingComplete;
+      const busy=!!prayer||!!rituals.active||!!roomActivities?.isBusy||!!shengbei?.isAnimating||!!network?.status.pendingComplete;
       roomActivities?.setEnabled(!companions.mountSubject&&started&&!paused&&!profileOpen&&!motion?.busy&&!prayer&&!rituals.active&&!network?.status.pendingComplete&&(!nearest||roomActivities.isBusy));
       profilePanel?.setStarted(started&&!paused);profilePanel?.setBusy(busy||!network?.status.connected);
       const disconnected=onlineMode&&!network?.status.connected;
@@ -1120,7 +1120,7 @@ window.createTempleWellArt=function(T,well){
       const guideNear=atFortuneGuide();
       const shengbeiNear=!!shengbei?.near(player.root.position);
       $('interact').disabled = !started || paused || profileOpen || busy || companions.transitioning || (animal?.spec.kind==='alpaca' && onlineMode && !network?.canRoam) || (!animal && !guideNear && !shengbeiNear && (!nearest || nearest.npc || disconnected));
-      const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!rituals.active||!!roomActivities?.isBusy||network?.status.pendingComplete||disconnected;
+      const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!shengbei?.isAnimating||!!rituals.active||!!roomActivities?.isBusy||network?.status.pendingComplete||disconnected;
       $('practice').disabled=ritualBlocked||!insideRitualHall();
       $('offer-incense').disabled=ritualBlocked||!(insideRitualHall()||insideWealthHall());
       $('practice').classList.toggle('active',rituals.active?.kind==='woodfish');
@@ -1529,7 +1529,7 @@ window.createTempleWellArt=function(T,well){
         pets.update(dt,player.root);
       }
       if (!paused || !started) world.update(started ? clock : now / 1000, dt, started ? player.root.position : null,camera.position,gpuBudget.settings.effects);
-      shengbei?.update(dt);
+      shengbei?.update(dt,player,clock);
       if(started&&!paused){rituals.updateIncense?.(dt);replacementStatue?.updateBlessing?.(dt);}
       playerRing.position.x = player.root.position.x; playerRing.position.z = player.root.position.z;
       playerRing.position.y = player.root.position.y+.017;
