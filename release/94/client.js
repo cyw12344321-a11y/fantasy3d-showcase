@@ -549,7 +549,8 @@ window.createTempleWellArt=function(T,well){
           console.warn('Temple guide:', error.message);
         } finally { loading = false; }
       }
-      return {near,open,label:()=>wording().title,get isOpen(){return !!dialog?.open;},diagnostics(){return {modelLoaded:!!model,handLoaded:!!hand,tubeReady:!!fortuneTube,loading,retryAt:nextAttempt,updateCalls,lastClock,lastDistance,lastLoadGate};}, update(dt, position, clock, allowGreeting, camera) {\n        updateCalls++;lastClock=clock;lastDistance=Math.hypot(position.x-x,position.z-z);lastLoadGate=clock>2&&lastDistance<55;
+      return {near,open,label:()=>wording().title,get isOpen(){return !!dialog?.open;},diagnostics(){return {modelLoaded:!!model,handLoaded:!!hand,tubeReady:!!fortuneTube,loading,retryAt:nextAttempt,updateCalls,lastClock,lastDistance,lastLoadGate};}, update(dt, position, clock, allowGreeting, camera) {
+        updateCalls++;lastClock=clock;lastDistance=Math.hypot(position.x-x,position.z-z);lastLoadGate=clock>2&&lastDistance<55;
         const dx=position.x-x, dz=position.z-z, d2=dx*dx+dz*dz;
         if(!model) {
           // Warm the novice asset as the player approaches the west pavilion;
