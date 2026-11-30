@@ -1715,7 +1715,7 @@
   architecture.shell=window.TempleInteriorShell.create(T,{parent:interiorRoot,materials:{plaster,wood,redwood,darkwood,bronze,roof:finish?.roof??wood},cameraBox,obstacle});
   // The fitted leaves fold back along the room-side frontage, clear of the sill.
   const leafWidth=entryHalf-.042,leafDepth=.15;
-  const leafBottom=entry.thresholdY-L.character.groundInset+.039,leafTop=entry.clearHeight-.033;
+  const leafBottom=entry.thresholdY-L.character.groundInset+.005,leafTop=entry.clearHeight-.033;
   const leafHeight=leafTop-leafBottom,leafCentreY=(leafBottom+leafTop)/2;
   const frame=architecture.entryFrame,jambEdge=frame?.roomSideOuterHalfWidth??entryHalf+.58;
   const casingZ=frame?.roomSideFaceZ??architecture.shell.spec.portal.fromZ;
