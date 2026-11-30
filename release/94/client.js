@@ -882,12 +882,14 @@ window.createTempleWellArt=function(T,well){
         draw(r,clock,seatHeight,jumpHeight){
           figures++;const a=r.action,c=r.colors,phase=r.phase,wave=Math.sin((clock+phase)*(a==='run'?13.2:8.8));
           const t=a==='pray'?r.progress:0;
+          const throwP=a==='shengbei'?Math.min(1,r.progress+(clock-(r.receivedAt??clock))/1.62):0;
+          const throwGather=smooth(throwP/.22),throwDraw=smooth((throwP-.20)/.28),throwRelease=smooth((throwP-.48)/.18),throwRecover=smooth((throwP-.68)/.28);
           const kneel=a==='woodfish'?1:smooth((t-.18)/.18)*(1-smooth((t-.70)/.18));
           const bow=smooth((t-.30)/.18)*(1-smooth((t-.65)/.20));
           const join=a==='greet'?1:a==='incense'?.9:smooth(t/.16)*(1-smooth((t-.87)/.13));
           const sitting=['sit','read','tea'].includes(a),stride=a==='walk'||a==='run'?wave:0;
           const hip=sitting?seatHeight:.46-.215*kneel+Math.abs(stride)*.024;
-          const lean=bow*1.18+(a==='run'?.12:a==='woodfish'?.10:join*.03);
+          const lean=bow*1.18+(a==='run'?.12:a==='woodfish'?.10:join*.03)+(a==='shengbei'?.04*throwDraw-.10*throwRelease+.025*throwRecover:0);
           transform.position.copy(r.anchor.position);transform.position.y+=jumpHeight;transform.quaternion.copy(r.anchor.quaternion);
           if(r.lieBlend){transform.rotateX(-Math.PI*.5*smooth(r.lieBlend));transform.position.y+=.34*smooth(r.lieBlend);}
           transform.scale.setScalar(1);transform.updateMatrix();worldMatrix.copy(transform.matrix);
@@ -905,6 +907,10 @@ window.createTempleWellArt=function(T,well){
             armTop.set(side*.25,.55,.01);
             elbow.set(side*(.31-.09*join),.30+.06*join,.015+.21*join+.07*swing);
             palm.set(side*(.32-.286*join),.12+.395*join,.032+.30*join+.16*swing);
+            if(a==='shengbei'){
+              elbow.set(side*.30,.31,.10).lerp(new T.Vector3(side*.25,.35,.34),throwGather).lerp(new T.Vector3(side*.30,.43,-.015),throwDraw).lerp(new T.Vector3(side*.28,.39,.39),throwRelease);
+              palm.set(side*.32,.18,.05).lerp(new T.Vector3(side*.12,.59,.24),throwGather).lerp(new T.Vector3(side*.15,.66,.035),throwDraw).lerp(new T.Vector3(side*.20,.48,.59),throwRelease).lerp(new T.Vector3(side*.30,.23,.13),throwRecover);
+            }
             if(bow){palm.y-=.18*bow;palm.z+=.26*bow;}
             if(sitting){elbow.set(side*.26,.29,.17);palm.set(side*(a==='sit'?.22:.15),a==='sit'?.14:.39,.32);}
             if(a==='tea'&&side===1){palm.y+=.13*(1+Math.sin(clock*1.8));}
