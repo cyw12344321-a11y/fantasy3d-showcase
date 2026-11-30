@@ -250,61 +250,83 @@
       rootGroup.removeFromParent();
     }};
   }
+  let lastClock=0;
   function startAnimation(thrown){
     const player=options.player,faces=[thrown.leftFace,thrown.rightFace];
+    // Sample the actual authored two-hand hold pose, then restore the start
+    // pose. The blocks will follow the live palm transforms during pickup.
+    if(player?.ritualPose&&player?.palmWorldPosition){
+      player.ritualPose(lastClock,'shengbei',.40);
+      player.root.updateMatrixWorld(true);
+    }
+    const hands=player?.palmWorldPosition?[
+      player.palmWorldPosition(-1,new T.Vector3()),
+      player.palmWorldPosition(1,new T.Vector3())
+    ]:null;
+    if(player?.ritualPose)player.ritualPose(lastClock,'shengbei',0);
     if(player?.root)player.root.updateMatrixWorld(true);
     root.updateMatrixWorld(true);
-    const pickupWorld=player?.root?[
-      player.root.localToWorld(new T.Vector3(-.065,.55,.37)),
-      player.root.localToWorld(new T.Vector3(.065,.55,.37))
-    ]:cups.map(c=>root.localToWorld(c.group.position.clone()));
     cups.forEach((cup,i)=>{
       cup.targetFace=faces[i];
       cup.pickupFrom=cup.group.position.clone();
-      cup.handPoint=root.worldToLocal(pickupWorld[i].clone());
-      cup.launchPoint=cup.pickupFrom.clone().add(new T.Vector3(i===0?-.16:.16,0,i===0?.035:-.035));
+      cup.side=i===0?-1:1;
+      cup.holdPoint=hands?root.worldToLocal(hands[i].clone()):cup.pickupFrom.clone();
+      cup.launchPoint=new T.Vector3(cup.baseX+(i===0?-.16:.16),cup.baseY,cup.baseZ+(i===0?.035:-.035));
       cup.velocity=new T.Vector3();
       cup.angular=new T.Vector3((Math.random()-.5)*13,(Math.random()-.5)*10,(Math.random()-.5)*13);
       cup.bounces=0;cup.settleElapsed=0;cup.phase='pickup';
-      cup.group.rotation.set(0,cup.group.rotation.y,0);
     });
-    animation={elapsed:0,pickupDuration:.34,flightElapsed:0,flightDuration:1.12,settleDuration:.34};
+    animation={elapsed:0,total:1.80,pickupDuration:.70,releaseAt:.99,flightDuration:.55,settleDuration:.26};
     state.animating=true;state.lastThrow=thrown;render();
   }
   function update(dt,player,clock=0){
     if(disposed||!animation)return;
     const step=Math.max(0,Math.min(.033,dt));
+    lastClock=clock;
     animation.elapsed+=step;
-    if(player?.freePose){
-      const pickup=Math.min(1,animation.elapsed/animation.pickupDuration);
-      const release=Math.max(0,Math.min(1,(animation.elapsed-animation.pickupDuration)/.18));
-      const blend=animation.elapsed<animation.pickupDuration?pickup:1-release;
-      player.freePose(clock,'greet',blend);
-    }
+    const progress=Math.min(1,animation.elapsed/animation.total);
+    // Dedicated authored reach / lift / cast / follow-through gesture.
+    if(player?.ritualPose)player.ritualPose(clock,'shengbei',progress);
+    if(player?.root)player.root.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
+    const handWorld=player?.palmWorldPosition?[
+      player.palmWorldPosition(-1,new T.Vector3()),
+      player.palmWorldPosition(1,new T.Vector3())
+    ]:null;
+    const handLocal=handWorld?.map(p=>root.worldToLocal(p.clone()));
     if(animation.elapsed<animation.pickupDuration){
       const p=Math.min(1,animation.elapsed/animation.pickupDuration),e=p*p*(3-2*p);
-      for(const cup of cups){
-        cup.group.position.lerpVectors(cup.pickupFrom,cup.handPoint,e);
-        cup.group.rotation.x=-.16*Math.sin(Math.PI*p);
-        cup.group.rotation.z=(cup===cups[0]?-.12:.12)*Math.sin(Math.PI*p);
+      for(let i=0;i<cups.length;i++){
+        const cup=cups[i],target=handLocal?.[i]||cup.holdPoint;
+        cup.group.position.lerpVectors(cup.pickupFrom,target,e);
+        cup.group.rotation.set(-.12*Math.sin(Math.PI*p),cup.group.rotation.y,(i===0?-.10:.10)*Math.sin(Math.PI*p));
         cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
-        cup.shadow.material.opacity=.82-.25*p;
+        cup.shadow.material.opacity=.82-.22*p;
       }
       return;
     }
-    if(animation.flightElapsed===0){
-      cups.forEach(cup=>{
-        cup.group.position.copy(cup.handPoint);
+    if(animation.elapsed<animation.releaseAt){
+      for(let i=0;i<cups.length;i++){
+        const cup=cups[i],target=handLocal?.[i]||cup.holdPoint;
+        cup.group.position.copy(target);
+        cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
+      }
+      return;
+    }
+    if(!animation.released){
+      animation.released=true;
+      for(const cup of cups){
+        cup.group.position.copy(cup.holdPoint);
         const duration=animation.flightDuration;
         cup.velocity.set(
-          (cup.launchPoint.x-cup.handPoint.x)/duration,
-          (cup.launchPoint.y-cup.handPoint.y+.5*9.81*duration*duration)/duration,
-          (cup.launchPoint.z-cup.handPoint.z)/duration
+          (cup.launchPoint.x-cup.group.position.x)/duration,
+          (cup.launchPoint.y-cup.group.position.y+.5*9.81*duration*duration)/duration,
+          (cup.launchPoint.z-cup.group.position.z)/duration
         );
         cup.phase='flight';
-      });
+      }
     }
-    animation.flightElapsed+=step;
+    animation.flightElapsed=(animation.flightElapsed||0)+step;
     for(const cup of cups){
       if(cup.phase==='flight'){
         cup.velocity.y-=9.81*step;
@@ -315,10 +337,8 @@
           cup.group.quaternion.premultiply(dq);
         }
         cup.angular.multiplyScalar(Math.pow(.986,step*60));
-        // Rounded support approximation for the crescent block; keeps the
-        // convex dome and flat face from tunnelling through the stone floor.
         const support=.055+.035*Math.abs(Math.sin(cup.group.rotation.x));
-        const floor= cup.baseY + support;
+        const floor=cup.baseY+support;
         if(cup.group.position.y<floor){
           cup.group.position.y=floor;
           if(cup.velocity.y<0){cup.velocity.y=-cup.velocity.y*.24;cup.bounces++;}
@@ -341,7 +361,7 @@
       cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
       cup.shadow.material.opacity=.82;
     }
-    if(cups.every(c=>c.phase==='done')||animation.flightElapsed>2.25){
+    if(cups.every(c=>c.phase==='done')||animation.flightElapsed>1.45){
       for(const cup of cups){
         cup.group.position.copy(cup.launchPoint);
         cup.group.position.y=cup.baseY+.055;
