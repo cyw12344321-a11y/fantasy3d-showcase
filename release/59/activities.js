@@ -764,8 +764,30 @@
        }
        updateOutfit();
       }
+      function throwPose(progress){
+       const p=Math.max(0,Math.min(1,progress)),smoothThrow=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+       pose(0,false);root.rotation.x=0;root.rotation.z=0;
+       const gather=smoothThrow(p/.22),draw=smoothThrow((p-.20)/.28),release=smoothThrow((p-.48)/.18),recover=smoothThrow((p-.68)/.28);
+       body.position.y=.46+Math.sin(Math.PI*p)*.025;
+       body.rotation.x=.04*draw-.10*release+.025*recover;
+       head.rotation.x=.025*draw;
+       arms.forEach(a=>{
+        const side=a.side,shoulder=new THREE.Vector3(side*.255,.55,.01);
+        const elbow=new THREE.Vector3(mix(side*.30,side*.34,draw),mix(.31,.43,draw),mix(.10,-.015,draw));
+        const hand=new THREE.Vector3(side*.32,.18,.05);
+        hand.lerp(new THREE.Vector3(side*.12,.59,.24),gather);
+        hand.lerp(new THREE.Vector3(side*.15,.66,.035),draw);
+        hand.lerp(new THREE.Vector3(side*.20,.48,.59),release);
+        hand.lerp(new THREE.Vector3(side*.30,.23,.13),recover);
+        elbow.lerp(new THREE.Vector3(side*.25,.35,.34),gather);
+        elbow.lerp(new THREE.Vector3(side*.30,.43,-.015),draw);
+        elbow.lerp(new THREE.Vector3(side*.28,.39,.39),release);
+        armPose(a,shoulder,elbow,hand);a.palm.rotation.x=-.22*release;
+       });
+       updateOutfit();
+      }
       const dressedPose=(...args)=>{pose(...args);updateOutfit();},dressedRitualPose=(...args)=>{ritualPose(...args);updateOutfit();},dressedLoungePose=(...args)=>{loungePose(...args);updateOutfit();};
-      return { root, body, head, pose:dressedPose, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
+      return { root, body, head, pose:dressedPose, throwPose, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
     }
   };
 })();
