@@ -194,7 +194,7 @@
     return base[index%4]+endings[result][Math.floor(index/4)];
   }
   function faceName(face){return face==='convex'?L().convex:L().flat;}
-  function buildModel(T,layout,world){
+  function buildModel(T,layout,world,audio){
     const table=layout.design.altar.frontOfferingTable,[tx,ty,tz]=table.position,[tw,th,td]=table.size;
     const topY=th+.045,rootGroup=new T.Group();rootGroup.name='Traditional Shengbei pair';rootGroup.position.set(tx,topY,tz+.19);world.interiorRoot.add(rootGroup);
     const grain=document.createElement('canvas');grain.width=512;grain.height=128;const ctx=grain.getContext('2d');
@@ -267,7 +267,7 @@
     if(animation.elapsed>=animation.duration){
       for(const cup of cups){cup.group.position.set(cup.baseX,cup.baseY,cup.baseZ);cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.startRotY,0);cup.shadow.position.x=cup.baseX;cup.shadow.position.z=cup.baseZ;cup.shadow.material.opacity=.82;}
       animation=null;state.animating=false;render();
-      options.audio?.step?.();options.audio?.bell?.('complete');
+      audio?.step?.();audio?.bell?.('complete');
     }
   }
   function renderThrow(thrown){
@@ -407,10 +407,27 @@
   function dispose(){
     disposed=true;animation=null;state.dialog?.close();scene.dispose();
   }
-  const scene=buildModel(options.THREE,options.layout,options.world);
+  const scene=buildModel(options.THREE,options.layout,options.world,options.audio);
   buildUI();identity();
   window.TempleI18n?.onChange?.(()=>{if(state.refs)render();});
   return {open,near,update,dispose,get isOpen(){return !!state.dialog?.open;},get isAnimating(){return state.animating;},diagnostics(){return {ready:true,near:!!state.dialog?.open,session:state.session?.id||null,throwCount:state.session?.throwCount||0,animating:state.animating};}};
-  function update(dt){if(!disposed)updateAnimation(dt);}
-  function updateAnimation(dt){update(dt);}
+  function update(dt){
+    if(disposed||!animation)return;
+    animation.elapsed=Math.min(animation.duration,animation.elapsed+Math.max(0,Math.min(.05,dt)));
+    const t=animation.elapsed/animation.duration,ease=t*t*(3-2*t),lift=Math.sin(Math.PI*t)*.47+Math.max(0,Math.sin(Math.PI*3*t))*.035*(1-t);
+    for(let i=0;i<cups.length;i++){
+      const cup=cups[i],targetX=cup.targetFace==='convex'?0:Math.PI;
+      cup.group.position.x=cup.startX+cup.driftX*Math.sin(Math.PI*t);
+      cup.group.position.z=cup.startZ+cup.driftZ*Math.sin(Math.PI*t);
+      cup.group.position.y=cup.baseY+lift;
+      cup.group.rotation.x=cup.startRotX+cup.spinX*(1-ease)+(targetX-cup.startRotX)*ease;
+      cup.group.rotation.y=cup.startRotY+cup.spinY*(1-ease);
+      cup.group.rotation.z=cup.startRotZ+cup.spinZ*(1-ease)+(i===0?-.035:.035)*ease;
+      cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;cup.shadow.material.opacity=.82-lift*.82;
+    }
+    if(animation.elapsed>=animation.duration){
+      for(const cup of cups){cup.group.position.set(cup.baseX,cup.baseY,cup.baseZ);cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.startRotY,0);cup.shadow.position.x=cup.baseX;cup.shadow.position.z=cup.baseZ;cup.shadow.material.opacity=.82;}
+      animation=null;state.animating=false;render();audio?.bell?.('complete');
+    }
+  }
 })();
