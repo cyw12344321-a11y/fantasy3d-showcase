@@ -386,7 +386,7 @@
     historyPrevious.type=historyNext.type='button';historyPrevious.addEventListener('click',()=>loadHistory(Math.max(0,state.historyPage-1)));historyNext.addEventListener('click',()=>loadHistory(Math.min(state.historyPages-1,state.historyPage+1)));
     historyPager.append(historyPrevious,historyPage,historyNext);historyView.append(historyTitle,historyList,historyPager);
     shell.append(header,subtitle,hint,tabs,askView,historyView);dialog.append(shell);document.body.append(dialog);
-    state.dialog=dialog;state.refs={title,subtitle,hint,askTab,historyTab,askView,category,questionLabel,question,draw:drawButton,status,error,resultView,resultTitle,resultMeaning,resultCount,faces,continue:continueButton,again:againButton,note,historyView,historyTitle,historyList,historyPage,historyPrevious,historyNext};
+    state.dialog=dialog;state.refs={title,subtitle,hint,askTab,historyTab,close,askView,category,questionLabel,question,draw:drawButton,status,error,resultView,resultTitle,resultMeaning,resultCount,faces,continue:continueButton,again:againButton,note,historyView,historyTitle,historyList,historyPage,historyPrevious,historyNext};
     dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
     dialog.addEventListener('close',()=>{options.onClose?.();});
     render();
