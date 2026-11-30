@@ -208,8 +208,11 @@
     const wood=new T.MeshStandardMaterial({map:texture,color:0xffffff,roughness:.72,metalness:.015});
     const edge=new T.MeshStandardMaterial({color:0x4c211d,roughness:.82});
     const shape=new T.Shape();shape.moveTo(-.235,-.085);shape.quadraticCurveTo(-.16,-.075,0,-.075);shape.quadraticCurveTo(.16,-.075,.235,-.085);shape.quadraticCurveTo(.205,.075,0,.087);shape.quadraticCurveTo(-.205,.075,-.235,-.085);
-    const geometry=new T.ExtrudeGeometry(shape,{depth:.18,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.014,bevelThickness:.012,curveSegments:28});
-    geometry.translate(0,0,-.09);
+    // The crescent footprint lies flat on the altar. The lower face is flat;
+    // a separate half-dome makes the upper face convex, so flipping the block
+    // visibly distinguishes the traditional convex and flat faces.
+    const geometry=new T.ExtrudeGeometry(shape,{depth:.075,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.006,bevelThickness:.006,curveSegments:28});
+    geometry.rotateX(-Math.PI/2);
     const plaqueCanvas=document.createElement('canvas');plaqueCanvas.width=512;plaqueCanvas.height=96;const pc=plaqueCanvas.getContext('2d');
     pc.fillStyle='#38251e';pc.fillRect(0,0,512,96);pc.strokeStyle='#c7a36a';pc.lineWidth=4;pc.strokeRect(7,7,498,82);pc.fillStyle='#e4cc9d';pc.textAlign='center';pc.textBaseline='middle';pc.font='bold 46px serif';pc.fillText('圣 杯 问 事',256,48);
     const plaqueMap=new T.CanvasTexture(plaqueCanvas);plaqueMap.colorSpace=T.SRGBColorSpace;
@@ -222,12 +225,14 @@
     const shadowMat=new T.MeshBasicMaterial({map:shadowMap,transparent:true,depthWrite:false,opacity:.85,polygonOffset:true,polygonOffsetFactor:-1});
     for(let i=0;i<2;i++){
       const group=new T.Group();group.name=(i===0?'Left':'Right')+' traditional moon block';
-      const mesh=new T.Mesh(geometry,wood);mesh.name=group.name+' carved redwood body';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
-      const line=new T.Mesh(new T.TorusGeometry(.045,.0025,5,24),new T.MeshStandardMaterial({color:0x5d2a24,roughness:.7}));
-      line.scale.set(1.5,.55,1);line.position.set(0,.002,i===0?.092:-.092);group.add(line);
-      group.position.set(i===0?-.255:.255,.088,-.015);group.rotation.y=i===0?-.08:.08;rootGroup.add(group);
+      const mesh=new T.Mesh(geometry,wood);mesh.name=group.name+' flat-bottom redwood body';mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+      const domeGeometry=new T.SphereGeometry(1,32,16,0,Math.PI*2,0,Math.PI/2);
+      const dome=new T.Mesh(domeGeometry,wood);dome.name=group.name+' rounded convex face';dome.scale.set(.235,.043,.085);dome.position.y=.075;dome.castShadow=dome.receiveShadow=true;group.add(dome);
+      const line=new T.Mesh(new T.TorusGeometry(.045,.0022,5,24),new T.MeshStandardMaterial({color:0x5d2a24,roughness:.7}));
+      line.rotation.x=-Math.PI/2;line.scale.set(1.5,1,1);line.position.set(0,.076,0);group.add(line);
+      group.position.set(i===0?-.255:.255,.002,-.015);group.rotation.y=i===0?-.08:.08;rootGroup.add(group);
       const shadow=new T.Mesh(new T.PlaneGeometry(.57,.28),shadowMat);shadow.rotation.x=-Math.PI/2;shadow.position.set(group.position.x,.008,group.position.z);shadow.renderOrder=2;rootGroup.add(shadow);
-      cups.push({group,mesh,shadow,baseX:group.position.x,baseZ:group.position.z,baseY:.088,targetFace:'convex'});
+      cups.push({group,mesh,shadow,baseX:group.position.x,baseZ:group.position.z,baseY:group.position.y,targetFace:'convex'});
       shadows.push(shadow);
     }
     return {root:rootGroup,table:{x:tx,z:tz,topY:topY,halfWidth:tw/2,halfDepth:td/2},dispose(){
