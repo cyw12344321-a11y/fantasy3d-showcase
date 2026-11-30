@@ -1553,7 +1553,7 @@
       const controller = new AbortController(); this._controller = controller;
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
-        const response = await fetch(new URL(route, window.TEMPLE_CONFIG.roomOrigin), { method: 'POST', credentials: 'omit', cache: 'no-store',
+        const response = await fetch(new URL(route, window.TEMPLE_CONFIG.roomOrigin), { method: 'POST', credentials: 'include', cache: 'no-store',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), signal: controller.signal });
         const raw = await response.text();
         if (raw.length > 200000) throw new Error('服务器消息过大');
@@ -1865,7 +1865,7 @@
       this._session = null; this._resumeSession = null; this._operations = []; this._players.clear();
       this._status.connected = false; this._status.connecting = false; this._status.id = null; this._status.pendingComplete = false;
       if (previous) {
-        fetch(new URL('/api/leave', window.TEMPLE_CONFIG.roomOrigin), {method:'POST', credentials:'omit', keepalive:true, headers:{'Content-Type':'application/json'}, body:JSON.stringify(previous)}).catch(()=>{});
+        fetch(new URL('/api/leave', window.TEMPLE_CONFIG.roomOrigin), {method:'POST', credentials:'include', keepalive:true, headers:{'Content-Type':'application/json'}, body:JSON.stringify(previous)}).catch(()=>{});
       }
       this._statusChanged();
     }
