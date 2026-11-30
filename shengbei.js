@@ -255,8 +255,8 @@
     if(player?.root)player.root.updateMatrixWorld(true);
     root.updateMatrixWorld(true);
     const pickupWorld=player?.root?[
-      player.root.localToWorld(new T.Vector3(-.13,.57,.36)),
-      player.root.localToWorld(new T.Vector3(.13,.57,.36))
+      player.root.localToWorld(new T.Vector3(-.065,.55,.37)),
+      player.root.localToWorld(new T.Vector3(.065,.55,.37))
     ]:cups.map(c=>root.localToWorld(c.group.position.clone()));
     cups.forEach((cup,i)=>{
       cup.targetFace=faces[i];
