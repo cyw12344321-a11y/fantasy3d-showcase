@@ -197,7 +197,7 @@
   }
   function faceName(face){return face==='convex'?L().convex:L().flat;}
   function buildModel(T,layout,world,audio){
-    const tx=-13.2,tz=-5.95,topY=.025,rootGroup=new T.Group();
+    const tx=-13.2,tz=-4.95,topY=.025,rootGroup=new T.Group();
     rootGroup.name='Ksitigarbha Shengbei throwing mat';rootGroup.position.set(tx,topY,tz);world.interiorRoot.add(rootGroup);
     const grain=document.createElement('canvas');grain.width=512;grain.height=128;const ctx=grain.getContext('2d');
     const gradient=ctx.createLinearGradient(0,0,0,128);gradient.addColorStop(0,'#71302a');gradient.addColorStop(.45,'#8a4033');gradient.addColorStop(1,'#57251f');ctx.fillStyle=gradient;ctx.fillRect(0,0,512,128);
