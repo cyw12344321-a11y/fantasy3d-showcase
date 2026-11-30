@@ -459,6 +459,39 @@
           carriedIncense.position.copy(arms[0].palm.position).add(arms[1].palm.position).multiplyScalar(.5);
           carriedIncense.rotation.x = -body.rotation.x;
         }
+        if (kind === 'shengbei') {
+          // Reach to the pair, lift both blocks to chest height, then make a
+          // clear forward-and-down casting gesture. All targets are actor-local.
+          const reach=smooth(progress/.19);
+          const lift=smooth((progress-.16)/.22);
+          const drawBack=smooth((progress-.39)/.13);
+          const cast=smooth((progress-.55)/.17);
+          const follow=smooth((progress-.76)/.20);
+          body.rotation.x=.045*reach+.035*lift+.105*cast*(1-follow);
+          arms.forEach(a=>{
+            const side=a.side,shoulder=new THREE.Vector3(side*.255,.55,.01);
+            const low=new THREE.Vector3(side*.28,.34,.27);
+            const reachElbow=new THREE.Vector3(side*.25,.43,.49);
+            const holdElbow=new THREE.Vector3(side*.25,.48,.32);
+            const castElbow=new THREE.Vector3(side*.29,.34,.52);
+            const finishElbow=new THREE.Vector3(side*.29,.31,.43);
+            const reachHand=new THREE.Vector3(side*.235,.66,.72);
+            const holdHand=new THREE.Vector3(side*.20,.75,.43);
+            const castHand=new THREE.Vector3(side*.25,.31,.88);
+            const finishHand=new THREE.Vector3(side*.25,.29,.68);
+            const elbow=low.clone().lerp(reachElbow,reach).lerp(holdElbow,lift).lerp(castElbow,cast).lerp(finishElbow,follow);
+            const hand=new THREE.Vector3(side*.32,.11,.025).lerp(reachHand,reach).lerp(holdHand,lift).lerp(castHand,cast).lerp(finishHand,follow);
+            armPose(a,shoulder,elbow,hand);
+            a.palm.rotation.x=-.12+.42*cast*(1-follow);
+            a.palm.scale.set(.063,.087,.05);
+          });
+        }
+      }
+      function palmWorldPosition(side,target=new THREE.Vector3()){
+        const arm=arms.find(item=>item.side===side);
+        if(!arm)return null;
+        root.updateMatrixWorld(true);
+        return target.copy(arm.palm.position).applyMatrix4(body.matrixWorld);
       }
       function hideProps() { mallet.visible = false; carriedIncense.visible = false; heldBook.visible=false;heldCup.visible=false; }
       let importedOutfit=null,wantedOutfit=canonicalOutfit(appearance.outfitId),disposed=false;
@@ -765,7 +798,7 @@
        updateOutfit();
       }
       const dressedPose=(...args)=>{pose(...args);updateOutfit();},dressedRitualPose=(...args)=>{ritualPose(...args);updateOutfit();},dressedLoungePose=(...args)=>{loungePose(...args);updateOutfit();};
-      return { root, body, head, pose:dressedPose, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
+      return { root, body, head, pose:dressedPose, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, palmWorldPosition, hideProps, setAppearance, appearance,dispose };
     }
   };
 })();
@@ -1426,7 +1459,7 @@
 (function () {
   'use strict';
   const CALLBACKS = ['onWelcome', 'onJoined', 'onLeft', 'onSnapshot', 'onChat', 'onPresence', 'onReward', 'onStatus', 'onError', 'onProfile', 'onSeats', 'onMotion'];
-  const ACTIONS = new Set(['idle', 'walk', 'run', 'jump', 'sit', 'lie', 'greet', 'pray', 'woodfish', 'incense', 'read', 'tea']);
+  const ACTIONS = new Set(['idle', 'walk', 'run', 'jump', 'sit', 'lie', 'greet', 'pray', 'woodfish', 'incense', 'shengbei', 'read', 'tea']);
   const RITUALS = new Set(['pray', 'woodfish', 'incense']);
   const VISITOR_KEY = 'quiet-temple-visitor-v1';
   const SAVE_KEY = window.TEMPLE_CONFIG?.multiplayer ? 'quiet-temple-rooms-v1' : 'quiet-temple-v1';
