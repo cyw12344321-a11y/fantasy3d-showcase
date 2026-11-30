@@ -512,6 +512,6 @@
   const scene=buildModel(options.THREE,options.layout,options.world,options.audio);
   buildUI();identity();
   window.TempleI18n?.onChange?.(()=>{if(state.refs)render();});
-  return {open,near,update,dispose,get isOpen(){return !!state.dialog?.open;},get isAnimating(){return state.animating;},diagnostics(){return {ready:true,near:!!state.dialog?.open,session:state.session?.id||null,throwCount:state.session?.throwCount||0,animating:state.animating,station:{x:scene.table.x,z:scene.table.z}};}};
+  return {open,near,update,dispose,get isOpen(){return !!state.dialog?.open;},get isAnimating(){return state.animating;},get progress(){return animation?Math.min(1,animation.elapsed/animation.total):0;},diagnostics(){return {ready:true,near:!!state.dialog?.open,session:state.session?.id||null,throwCount:state.session?.throwCount||0,animating:state.animating,progress:animation?Math.min(1,animation.elapsed/animation.total):0,station:{x:scene.table.x,z:scene.table.z}};}};
   }};
 })();
