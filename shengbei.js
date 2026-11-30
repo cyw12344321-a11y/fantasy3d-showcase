@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  window.TempleShengbei={create(options){
   const ROOM_API='https://yinian-temple-rooms.higgsfield.app';
   const VISITOR_KEY='quiet-temple-visitor-v1';
   const TOKEN_KEY='quiet-temple-fortune-key-v1';
@@ -430,4 +431,5 @@
       animation=null;state.animating=false;render();audio?.bell?.('complete');
     }
   }
+  }};
 })();
