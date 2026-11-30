@@ -461,7 +461,7 @@ window.createTempleWellArt=function(T,well){
       const {templeSceneLayout,templeIndoorArea}=window.TempleNavigation;
       const {x,z,room,yaw}=templeSceneLayout.props.fortuneGuide;
       let model, mixer, idle, bow, loading = false, nextAttempt = 0;
-      let accumulated = 0, greeted = false, animationClock = 0, readyToBow = true;
+      let accumulated = 0, greeted = false, animationClock = 0, readyToBow = true, updateCalls=0,lastClock=0,lastDistance=0,lastLoadGate=false;
       let hand, fortuneTube, dialog, drawn=-1, lifted=0;
       const guideEye = new T.Vector3(), palm = new T.Vector3();
       function inRoom(position){return templeIndoorArea(position.x,position.z)===room;}
@@ -549,7 +549,7 @@ window.createTempleWellArt=function(T,well){
           console.warn('Temple guide:', error.message);
         } finally { loading = false; }
       }
-      return {near,open,label:()=>wording().title,get isOpen(){return !!dialog?.open;},diagnostics(){return {modelLoaded:!!model,handLoaded:!!hand,tubeReady:!!fortuneTube,loading,retryAt:nextAttempt};}, update(dt, position, clock, allowGreeting, camera) {
+      return {near,open,label:()=>wording().title,get isOpen(){return !!dialog?.open;},diagnostics(){return {modelLoaded:!!model,handLoaded:!!hand,tubeReady:!!fortuneTube,loading,retryAt:nextAttempt,updateCalls,lastClock,lastDistance,lastLoadGate};}, update(dt, position, clock, allowGreeting, camera) {\n        updateCalls++;lastClock=clock;lastDistance=Math.hypot(position.x-x,position.z-z);lastLoadGate=clock>2&&lastDistance<55;
         const dx=position.x-x, dz=position.z-z, d2=dx*dx+dz*dz;
         if(!model) {
           // Warm the novice asset as the player approaches the west pavilion;
