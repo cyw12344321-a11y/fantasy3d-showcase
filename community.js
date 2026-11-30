@@ -6,7 +6,7 @@
   const AUTH_WARNING_KEY = 'quiet-temple-auth-warning-v1';
   const labels = {
     'zh-CN': {
-      guestIcon:'言',guestLabel:'留言板',accountIcon:'人',accountLabel:'注册 / 登录',
+      guestButtonText:'留言板',guestLabel:'留言板',accountIcon:'人',accountLabel:'注册 / 登录',
       boardTitle:'佛堂留言板',boardHint:'留下此刻的一句话，与来访的人分享平静。',
       count:n=>'留言 '+n+' / 999 条',capacity:'最多保存999条；满额后最早的留言会自动移除。',
       loading:'正在读取留言…',empty:'这里还没有留言，写下第一句祝福吧。',
@@ -23,7 +23,7 @@
       guestbookError:'留言板暂时不可用，请稍后重试。',loginRequired:'请先登录后再发布留言。',warning:'登录状态已过期，已切换到新的访客存档。'
     },
     'zh-TW': {
-      guestIcon:'言',guestLabel:'留言板',accountIcon:'人',accountLabel:'註冊 / 登入',
+      guestButtonText:'言',guestLabel:'留言板',accountIcon:'人',accountLabel:'註冊 / 登入',
       boardTitle:'佛堂留言板',boardHint:'留下一句此刻的心情，與來訪的人分享平靜。',
       count:n=>'留言 '+n+' / 999 則',capacity:'最多保存999則；額滿後最早的留言會自動移除。',
       loading:'正在讀取留言…',empty:'這裡還沒有留言，寫下第一句祝福吧。',
@@ -40,7 +40,7 @@
       guestbookError:'留言板暫時無法使用，請稍後再試。',loginRequired:'請先登入再發布留言。',warning:'登入狀態已過期，已切換至新的訪客存檔。'
     },
     en: {
-      guestIcon:'Msg',guestLabel:'Guestbook',accountIcon:'Me',accountLabel:'Account',
+      guestButtonText:'Guestbook',guestLabel:'Guestbook',accountIcon:'Me',accountLabel:'Account',
       boardTitle:'Temple Guestbook',boardHint:'Leave a kind thought for the next visitor.',
       count:n=>n+' / 999 messages',capacity:'Up to 999 messages are kept. The oldest is removed when the board is full.',
       loading:'Loading messages…',empty:'No messages yet. Leave the first kind thought.',
@@ -57,7 +57,7 @@
       guestbookError:'The guestbook is temporarily unavailable.',loginRequired:'Please sign in before posting.',warning:'Your sign-in expired. A fresh guest save has been started.'
     },
     ja: {
-      guestIcon:'伝',guestLabel:'伝言板',accountIcon:'人',accountLabel:'アカウント',
+      guestButtonText:'伝言板',guestLabel:'伝言板',accountIcon:'人',accountLabel:'アカウント',
       boardTitle:'お寺の伝言板',boardHint:'次に訪れる人へ、やさしい言葉を残しましょう。',
       count:n=>n+' / 999 件',capacity:'最大999件を保存します。満杯になると古い投稿から削除されます。',
       loading:'読み込み中…',empty:'まだ投稿はありません。最初の言葉を残してください。',
@@ -74,7 +74,7 @@
       guestbookError:'伝言板は一時的に利用できません。',loginRequired:'投稿するにはログインしてください。',warning:'ログイン期限が切れたため、新しいゲストデータに切り替えました。'
     },
     ko: {
-      guestIcon:'글',guestLabel:'방명록',accountIcon:'나',accountLabel:'계정',
+      guestButtonText:'방명록',guestLabel:'방명록',accountIcon:'나',accountLabel:'계정',
       boardTitle:'법당 방명록',boardHint:'다음 방문자에게 따뜻한 한마디를 남겨 주세요.',
       count:n=>n+' / 999개',capacity:'최대 999개를 보관합니다. 가득 차면 가장 오래된 글부터 삭제됩니다.',
       loading:'불러오는 중…',empty:'아직 글이 없습니다. 첫 번째 인사를 남겨 주세요.',
@@ -338,7 +338,7 @@
     if(!container||container.dataset.communityMounted==='1')return;
     const weather=container.querySelector('#ambience-toggle');if(!weather)return;
     container.dataset.communityMounted='1';container.classList.add('community-controls');
-    const guestbook=make('button','community-toggle',L().guestIcon);
+    const guestbook=make('button','community-toggle',L().guestButtonText);
     guestbook.id='guestbook-toggle';guestbook.type='button';guestbook.title=L().guestLabel;
     guestbook.setAttribute('aria-label',L().guestLabel);guestbook.setAttribute('aria-expanded','false');
     guestbook.addEventListener('click',()=>guestPanel?.hidden?openGuestbook():closeGuestbook());
@@ -362,7 +362,7 @@
     if(guestPanel&&!guestPanel.hidden&&!guestPanel.contains(event.target)&&!controls?.guestbook.contains(event.target)&&!controls?.account.contains(event.target))closeGuestbook();
   });
   window.TempleI18n?.onChange?.(()=>{
-    if(!controls)return;controls.guestbook.textContent=L().guestIcon;controls.guestbook.title=L().guestLabel;
+    if(!controls)return;controls.guestbook.textContent=L().guestButtonText;controls.guestbook.title=L().guestLabel;
     controls.guestbook.setAttribute('aria-label',L().guestLabel);renderAccountButton();renderGuestbook();
     if(accountDialog?.open)renderAccountDialog();
   });
