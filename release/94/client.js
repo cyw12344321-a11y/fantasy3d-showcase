@@ -1648,13 +1648,13 @@ window.createTempleWellArt=function(T,well){
   if(!menu){menu=document.createElement('details');menu.id='temple-menu';menu.innerHTML='<summary aria-label="游戏菜单">☰</summary><div><a href="https://yinian-quiet-temple.cyw12344321.chatgpt.site/">进入原站联机佛堂</a></div>';const switchMode=menu.querySelector('a');const welcomeMode=document.getElementById('temple-mode-link');switchMode.href=welcomeMode.href;switchMode.target='_top';switchMode.textContent=welcomeMode.textContent;document.querySelector('.top-actions').append(menu);}
   game.classList.add('clean-hud');
   const input=window.TempleTouchInput={x:0,y:0},top=document.querySelector('.top-actions'),content=menu.querySelector(':scope > div');
-  const names=document.createElement('button');names.id='player-text-toggle';names.className='icon-button';names.type='button';names.textContent='◉';top.insertBefore(names,menu);
+  const names=document.createElement('button');names.id='player-text-toggle';names.className='icon-button';names.type='button';names.textContent='◉';
   let showText=false;try{showText=localStorage.getItem('qt_player_text')==='1';}catch{}
   const t=key=>window.TempleI18n?.t(key)||key;
   function renderNames(){game.classList.toggle('hide-player-text',!showText);names.setAttribute('aria-pressed',String(showText));names.setAttribute('aria-label',t(showText?'hud.names.hide':'hud.names.show'));names.title=names.getAttribute('aria-label');}
   names.addEventListener('click',()=>{showText=!showText;renderNames();try{localStorage.setItem('qt_player_text',showText?'1':'0');}catch{}});renderNames();window.TempleI18n?.onChange(renderNames);
   const utility=document.createElement('div');utility.className='clean-menu-utility';
-  for(const button of [...top.querySelectorAll(':scope > button')])if(button!==names)utility.append(button);
+  utility.prepend(names);for(const button of [...top.querySelectorAll(':scope > button')])if(button!==names)utility.append(button);
   const ritual=document.querySelector('.ritual-actions'),stats=document.querySelector('.merit-panel'),language=document.querySelector('.language-picker'),sky=document.querySelector('.ambience-controls');
   const statsDetails=document.createElement('details'),statsTitle=document.createElement('summary');statsTitle.textContent='功德记录';statsDetails.className='clean-menu-stats';statsDetails.append(statsTitle,stats);
   game.append(ritual);content.prepend(utility,statsDetails,language);
@@ -1674,7 +1674,7 @@ window.createTempleWellArt=function(T,well){
   const overlay=document.getElementById('overlay');function ready(){game.classList.toggle('hud-ready',overlay.hidden);if(!overlay.hidden){reset();document.dispatchEvent(new Event('temple-hud-hidden'));}}
   new MutationObserver(ready).observe(overlay,{attributes:true,attributeFilter:['hidden']});ready();
   menu.addEventListener('toggle',()=>{if(menu.open){reset();document.exitPointerLock?.();}});
-  function renderLabels(){menu.querySelector(':scope > summary').setAttribute('aria-label',t('hud.menu'));const admin=menu.querySelector('a[href="/admin.html"]');if(admin)admin.textContent=t('hud.admin');statsTitle.textContent=t('hud.records');chatToggle.textContent=t('chat.icon');chatToggle.setAttribute('aria-label',t('hud.chat.open'));chatClose.setAttribute('aria-label',t('hud.chat.close'));stick.setAttribute('aria-label',t('hud.move'));document.getElementById('interact').dataset.label=t('hud.bow');}
+  function renderLabels(){menu.querySelector(':scope > summary').setAttribute('aria-label',t('hud.menu'));const admin=menu.querySelector('a[href="/admin.html"]');if(admin)admin.textContent=t('hud.admin');statsTitle.textContent=t('hud.records');chatToggle.textContent=t('hud.chat.open');chatToggle.setAttribute('aria-label',t('hud.chat.open'));chatClose.setAttribute('aria-label',t('hud.chat.close'));stick.setAttribute('aria-label',t('hud.move'));document.getElementById('interact').dataset.label=t('hud.bow');}
   renderLabels();window.TempleI18n?.onChange(renderLabels);
  }
  if(document.readyState==='interactive'||document.readyState==='complete')setup();
