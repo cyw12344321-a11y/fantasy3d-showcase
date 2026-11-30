@@ -1736,10 +1736,15 @@
     blocksStep(x,zNext){return hits(x,zNext,angle,radius);},
     update(dt,position,peers=[]){
      const nearby=approaches(position)?[position]:[];
-     for(const {target,actor} of peers){
-      const visible=actor.root.position;
-      if(approaches(target))nearby.push(target);
-      if(approaches(visible))nearby.push(visible);
+     for(const peer of peers){
+      if(!peer)continue;
+      // Remote roster entries expose target + anchor/detail, not actor.root.
+      // During asset loading either representation may be absent; door motion
+      // must remain safe while a visitor joins, leaves or streams in.
+      const target=peer.target||peer.anchor?.position||peer.actor?.root?.position;
+      const visible=peer.anchor?.position||peer.detail?.root?.position||peer.actor?.root?.position;
+      if(target&&approaches(target))nearby.push(target);
+      if(visible&&visible!==target&&approaches(visible))nearby.push(visible);
      }
      hold=nearby.length?2.1:Math.max(0,hold-dt);
      const next=T.MathUtils.clamp(progress+(hold>0?dt/.72:-dt/1.12),0,1);
