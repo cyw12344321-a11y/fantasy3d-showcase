@@ -143,6 +143,7 @@
     xiao:['可先把问题拆开，厘清真正需要决定的部分。','待信息更完整、心念更清楚后再作判断。','不妨暂缓片刻，听取可靠意见，再看下一步。'],
     yin:['先暂停高风险或不可逆的决定，重新检查条件。','不必强求，调整计划并为自己留出余地。','把安全、现实条件与长远影响放在首位。']
   };
+  const audio=options.audio;
   const state={dialog:null,mode:'ask',category:'wealth',session:null,lastThrow:null,message:'',history:[],historyPage:0,historyPages:1,historyTotal:0,loading:false,animating:false,error:'',auth:false,csrf:'',visitorId:'',visitorToken:'',refs:null};
   let root=null,cups=[],shadows=[],animation=null,disposed=false;
   const originalFetch=window.fetch.bind(window);
@@ -329,9 +330,8 @@
     if(state.loading)return;state.loading=true;state.error='';state.mode='history';render();
     try{
       await refreshAuth();
-      let path='/api/fortune/history?page='+page;
-      if(!state.auth)path+='&visitorId='+encodeURIComponent(state.visitorId)+'&visitorToken='+encodeURIComponent(state.visitorToken);
-      const data=await api(path);
+      const proof=state.auth?{}:{headers:{'X-Fortune-Visitor':state.visitorId+':'+state.visitorToken}};
+      const data=await api('/api/fortune/history?page='+page,proof);
       state.history=data.sessions||[];state.historyTotal=Number(data.total)||0;state.historyPage=Number(data.page)||0;state.historyPages=Math.max(1,Number(data.pages)||1);
     }catch(error){state.error=error.message||L().network;state.history=[];state.historyTotal=0;state.historyPages=1;state.historyPage=0;}
     finally{state.loading=false;render();}
