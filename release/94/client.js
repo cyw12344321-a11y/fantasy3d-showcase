@@ -465,7 +465,7 @@ window.createTempleWellArt=function(T,well){
       let hand, fortuneTube, dialog, drawn=-1, lifted=0;
       const guideEye = new T.Vector3(), palm = new T.Vector3();
       function inRoom(position){return templeIndoorArea(position.x,position.z)===room;}
-      function near(position){return !!fortuneTube&&Math.hypot(position.x-x,position.z-z)<2.65&&inRoom(position);}
+      function near(position){return !!position&&Math.hypot(position.x-x,position.z-z)<2.65&&inRoom(position);}
       function clearDraw(){
         if(drawn<0)return;
         fortuneTube.sticks[drawn].position.y-=lifted;
@@ -555,7 +555,7 @@ window.createTempleWellArt=function(T,well){
         if(!model) {
           // Warm the novice asset as the player approaches the west pavilion;
           // the model is already visible by the time the player reaches its door.
-          if(clock>2 && d2<55*55 && !loading && performance.now()>=nextAttempt && window.TempleGLB)load();
+          if(d2<55*55 && !loading && performance.now()>=nextAttempt && window.TempleGLB)load();
           return;
         }
         if(d2>=12*12)readyToBow=true;
