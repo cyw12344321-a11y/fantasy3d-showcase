@@ -1511,7 +1511,7 @@ window.createTempleWellArt=function(T,well){
       }
       audioEnvironment.position=player.root.position;audioEnvironment.indoors=!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
       audio?.update(dt,audioEnvironment.active&&insideRitualHall(),audioEnvironment);
-      if(network?.canRoam){network.sendState({x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:motion?.action||(isMoving&&!paused?'run':'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:motion?.action?motion.progress:rituals.progress});}
+      if(network?.canRoam){network.sendState({x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?'run':'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress});}
       if (!paused && now>=nextWorshipperPose) {
        nextWorshipperPose=now+50;
        npcs.forEach(npc => {
