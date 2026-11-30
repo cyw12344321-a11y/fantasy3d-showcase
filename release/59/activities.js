@@ -3615,6 +3615,22 @@
     const listeners = new Set();
     const trail = [];
     let disposed = false;
+    // A shared soft contact shadow keeps summoned pets visually grounded.
+    let petShadowMaterial = null, petShadowGeometry = null;
+    function makePetShadow(T) {
+      if (petShadowMaterial) return {material:petShadowMaterial,geometry:petShadowGeometry};
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createRadialGradient(32,32,2,32,32,31);
+      gradient.addColorStop(0,'rgba(24,18,14,.34)');
+      gradient.addColorStop(.48,'rgba(24,18,14,.17)');
+      gradient.addColorStop(1,'rgba(24,18,14,0)');
+      ctx.fillStyle = gradient; ctx.fillRect(0,0,64,64);
+      const texture = new T.CanvasTexture(canvas); texture.colorSpace = T.SRGBColorSpace;
+      petShadowMaterial = new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+      petShadowGeometry = new T.PlaneGeometry(1.15,1.35);
+      return {material:petShadowMaterial,geometry:petShadowGeometry};
+    }
     const notify = () => listeners.forEach(fn => fn());
     function remember() {
       try { localStorage.setItem(storageKey, JSON.stringify(slots.filter(s => s.enabled).map(s => s.id))); } catch {}
@@ -3641,6 +3657,13 @@
             if (node.isMesh) { node.castShadow = false; node.receiveShadow = true; }
           });
           anchor.add(model);
+          const contactSpec = makePetShadow(T);
+          const contact = new T.Mesh(contactSpec.geometry,contactSpec.material);
+          contact.name = 'Pet soft ground-contact shadow';
+          contact.rotation.x = -Math.PI/2;
+          contact.position.set(0,.012,0);
+          contact.renderOrder = 1;
+          anchor.add(contact);
           const mixer = new T.AnimationMixer(model);
           const actions = new Map(animations.map(clip => [clip.name, mixer.clipAction(clip)]));
           slot.actor = {anchor, model, mixer, actions};
