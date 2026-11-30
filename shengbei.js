@@ -232,7 +232,7 @@
       const dome=new T.Mesh(domeGeometry,wood);dome.name=group.name+' rounded convex face';dome.scale.set(.235,.043,.085);dome.position.y=.075;dome.castShadow=dome.receiveShadow=true;group.add(dome);
       const line=new T.Mesh(new T.TorusGeometry(.045,.0022,5,24),new T.MeshStandardMaterial({color:0x5d2a24,roughness:.7}));
       line.rotation.x=-Math.PI/2;line.scale.set(1.5,1,1);line.position.set(0,.076,0);group.add(line);
-      group.position.set(i===0?-.255:.255,.002,-.015);group.rotation.y=i===0?-.08:.08;rootGroup.add(group);
+      group.position.set(i===0?-.255:.255,.0715,-.015);group.rotation.y=i===0?-.08:.08;rootGroup.add(group);
       const shadow=new T.Mesh(new T.PlaneGeometry(.57,.28),shadowMat);shadow.rotation.x=-Math.PI/2;shadow.position.set(group.position.x,.008,group.position.z);shadow.renderOrder=2;rootGroup.add(shadow);
       cups.push({group,mesh,shadow,baseX:group.position.x,baseZ:group.position.z,baseY:group.position.y,targetFace:'convex'});
       shadows.push(shadow);
@@ -244,42 +244,116 @@
     }};
   }
   function startAnimation(thrown){
-    const faces=[thrown.leftFace,thrown.rightFace];
+    const player=options.player,faces=[thrown.leftFace,thrown.rightFace];
+    if(player?.root){
+      // Face the left Dizang altar and sample the monk's real palm transforms
+      // at the completed two-hand hold pose. The blocks remain on the mat
+      // while the hands reach, then follow the palms until the release.
+      player.root.rotation.y=Math.PI;
+      player.throwPose?.(.48);
+      player.root.updateMatrixWorld(true);
+      scene.root.updateMatrixWorld(true);
+    }
+    const hands=player?.palmWorldPosition?[
+      player.palmWorldPosition(-1,new T.Vector3()),
+      player.palmWorldPosition(1,new T.Vector3())
+    ]:null;
+    if(player?.throwPose)player.throwPose(0);
+    if(player?.root)player.root.updateMatrixWorld(true);
+    scene.root.updateMatrixWorld(true);
     cups.forEach((cup,i)=>{
-      const direction=i===0?-1:1;
       cup.targetFace=faces[i];
-      if(options.player?.root){
-        options.player.root.rotation.y=Math.PI;options.player.root.updateMatrixWorld(true);scene.root.updateMatrixWorld(true);
-        const hand=new options.THREE.Vector3(direction*.13,.64,.30).applyMatrix4(options.player.root.matrixWorld);
-        scene.root.worldToLocal(hand);cup.group.position.set(hand.x,hand.y,hand.z);cup.group.rotation.set(-.15,0,direction*.08);
-      }
-      cup.startX=cup.group.position.x;cup.startZ=cup.group.position.z;cup.startY=cup.group.position.y;
-      cup.driftX=direction*(.055+Math.random()*.035);
-      cup.driftZ=(i===0?1:-1)*(.025+Math.random()*.035);
-      cup.spinX=(Math.random()-.5)*5.8;cup.spinY=(Math.random()-.5)*3.8;cup.spinZ=(Math.random()-.5)*2.2;
-      cup.startRotX=cup.group.rotation.x;cup.startRotY=cup.group.rotation.y;cup.startRotZ=cup.group.rotation.z;
+      cup.pickupFrom=cup.group.position.clone();
+      cup.holdPoint=hands?.[i]?scene.root.worldToLocal(hands[i].clone()):cup.pickupFrom.clone();
+      cup.launchPoint=new T.Vector3(cup.baseX+(i===0?-.14:.14),cup.baseY,cup.baseZ+.11);
+      cup.velocity=new T.Vector3();
+      cup.angular=new T.Vector3((Math.random()-.5)*13,(Math.random()-.5)*10,(Math.random()-.5)*13);
+      cup.bounces=0;cup.settleElapsed=0;cup.phase='pickup';
     });
-    animation={elapsed:0,duration:1.62};
+    animation={elapsed:0,duration:1.62,pickupEnd:.48,flightDuration:.62,settleDuration:.22};
     state.animating=true;state.lastThrow=thrown;render();
   }
   function update(dt){
-    if(!animation)return;
-    animation.elapsed=Math.min(animation.duration,animation.elapsed+Math.max(0,Math.min(.05,dt)));
-    const t=animation.elapsed/animation.duration,ease=t*t*(3-2*t),flight=Math.min(1,t/.76),flightEase=flight*flight*(3-2*flight),arc=Math.sin(Math.PI*flight)*.62,bounce=t>.76?Math.abs(Math.sin((t-.76)*Math.PI*5))*.055*(1-(t-.76)/.24):0;
-    options.player?.throwPose?.(Math.min(1,t/.92));
-    for(const cup of cups){
-      const i=cups.indexOf(cup),targetX=cup.targetFace==='convex'?0:Math.PI;
-      cup.group.position.x=T.MathUtils.lerp(cup.startX,cup.baseX+cup.driftX,flightEase);
-      cup.group.position.z=T.MathUtils.lerp(cup.startZ,cup.baseZ+cup.driftZ,flightEase);
-      cup.group.position.y=T.MathUtils.lerp(cup.startY,cup.baseY,flightEase)+arc+bounce;
-      cup.group.rotation.x=cup.startRotX+cup.spinX*(1-flightEase)+(targetX-cup.startRotX)*flightEase;
-      cup.group.rotation.y=cup.startRotY+cup.spinY*(1-flightEase);
-      cup.group.rotation.z=cup.startRotZ+cup.spinZ*(1-flightEase)+(i===0?-.035:.035)*flightEase;
-      cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
-      cup.shadow.material.opacity=.82-lift*.82;
+    if(disposed||!animation)return;
+    const step=Math.max(0,Math.min(.033,dt));
+    animation.elapsed+=step;
+    const progress=Math.min(1,animation.elapsed/animation.duration);
+    options.player?.throwPose?.(progress);
+    if(options.player?.root)options.player.root.updateMatrixWorld(true);
+    scene.root.updateMatrixWorld(true);
+    const handWorld=options.player?.palmWorldPosition?[
+      options.player.palmWorldPosition(-1,new T.Vector3()),
+      options.player.palmWorldPosition(1,new T.Vector3())
+    ]:null;
+    const handLocal=handWorld?.map(p=>scene.root.worldToLocal(p.clone()));
+    if(progress<animation.pickupEnd){
+      const p=Math.min(1,progress/animation.pickupEnd),ease=p*p*(3-2*p);
+      for(let i=0;i<cups.length;i++){
+        const cup=cups[i],target=handLocal?.[i]||cup.holdPoint;
+        cup.group.position.lerpVectors(cup.pickupFrom,target,ease);
+        cup.group.rotation.x=-.14*Math.sin(Math.PI*p);
+        cup.group.rotation.z=(i===0?-.10:.10)*Math.sin(Math.PI*p);
+        cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
+        cup.shadow.material.opacity=.82-.18*p;
+      }
+      return;
     }
-    if(animation.elapsed>=animation.duration){
-      for(const cup of cups){cup.group.position.set(cup.baseX,cup.baseY,cup.baseZ);cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.startRotY,0);cup.shadow.position.x=cup.baseX;cup.shadow.position.z=cup.baseZ;cup.shadow.material.opacity=.82;}
+    if(!animation.released){
+      animation.released=true;
+      for(const cup of cups){
+        cup.group.position.copy(handLocal?.[cups.indexOf(cup)]||cup.holdPoint);
+        const duration=animation.flightDuration;
+        cup.velocity.set(
+          (cup.launchPoint.x-cup.group.position.x)/duration,
+          (cup.launchPoint.y-cup.group.position.y+.5*9.81*duration*duration)/duration,
+          (cup.launchPoint.z-cup.group.position.z)/duration
+        );
+        cup.phase='flight';
+      }
+    }
+    animation.flightElapsed=(animation.flightElapsed||0)+step;
+    for(const cup of cups){
+      if(cup.phase==='flight'){
+        cup.velocity.y-=9.81*step;
+        cup.group.position.addScaledVector(cup.velocity,step);
+        const spin=cup.angular.length();
+        if(spin>.0001){
+          const dq=new T.Quaternion().setFromAxisAngle(cup.angular.clone().normalize(),spin*step);
+          cup.group.quaternion.premultiply(dq);
+        }
+        cup.angular.multiplyScalar(Math.pow(.986,step*60));
+        // The group origin is calibrated so its flat underside rests on the
+        // mat surface. Clamp there to avoid tunnelling on low frame-rate phones.
+        const floor=cup.baseY;
+        if(cup.group.position.y<floor){
+          cup.group.position.y=floor;
+          if(cup.velocity.y<0){cup.velocity.y=-cup.velocity.y*.24;cup.bounces++;}
+          cup.velocity.x*=.62;cup.velocity.z*=.62;cup.angular.multiplyScalar(.62);
+          if(cup.bounces>=2||Math.abs(cup.velocity.y)<.42){
+            cup.phase='settling';cup.settleElapsed=0;
+            cup.settleFrom=cup.group.quaternion.clone();
+            cup.settleTo=new T.Quaternion().setFromEuler(new T.Euler(cup.targetFace==='convex'?0:Math.PI,cup.group.rotation.y,0));
+          }
+        }
+      }else if(cup.phase==='settling'){
+        cup.settleElapsed+=step;
+        const p=Math.min(1,cup.settleElapsed/animation.settleDuration),ease=p*p*(3-2*p);
+        cup.group.quaternion.slerpQuaternions(cup.settleFrom,cup.settleTo,ease);
+        cup.group.position.y=cup.baseY+.006*(1-ease);
+        cup.group.position.x=T.MathUtils.lerp(cup.group.position.x,cup.launchPoint.x,ease*.16);
+        cup.group.position.z=T.MathUtils.lerp(cup.group.position.z,cup.launchPoint.z,ease*.16);
+        if(p>=1)cup.phase='done';
+      }
+      cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;
+      cup.shadow.material.opacity=.82;
+    }
+    if(cups.every(c=>c.phase==='done')||animation.flightElapsed>1.30){
+      for(const cup of cups){
+        cup.group.position.copy(cup.launchPoint);
+        cup.group.position.y=cup.baseY;
+        cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.group.rotation.y,0);
+        cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;cup.shadow.material.opacity=.82;
+      }
       animation=null;state.animating=false;render();
       options.player?.pose?.(0,false);audio?.step?.();audio?.bell?.('complete');
     }
@@ -423,7 +497,7 @@
   const scene=buildModel(options.THREE,options.layout,options.world,options.audio);
   buildUI();identity();
   window.TempleI18n?.onChange?.(()=>{if(state.refs)render();});
-  return {open,near,update,dispose,get isOpen(){return !!state.dialog?.open;},get isAnimating(){return state.animating;},diagnostics(){return {ready:true,near:!!state.dialog?.open,session:state.session?.id||null,throwCount:state.session?.throwCount||0,animating:state.animating};}};
+  return {open,near,update,dispose,get isOpen(){return !!state.dialog?.open;},get isAnimating(){return state.animating;},get progress(){return animation?Math.min(1,animation.elapsed/animation.duration):0;},diagnostics(){return {ready:true,near:!!state.dialog?.open,session:state.session?.id||null,throwCount:state.session?.throwCount||0,animating:state.animating,progress:animation?Math.min(1,animation.elapsed/animation.duration):0};}};
   function update(dt){
     if(disposed||!animation)return;
     animation.elapsed=Math.min(animation.duration,animation.elapsed+Math.max(0,Math.min(.05,dt)));
