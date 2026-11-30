@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   window.TempleShengbei={create(options){
+  const T=options.THREE;
   const ROOM_API='https://yinian-temple-rooms.higgsfield.app';
   const VISITOR_KEY='quiet-temple-visitor-v1';
   const TOKEN_KEY='quiet-temple-fortune-key-v1';
