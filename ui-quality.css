@@ -1,0 +1,114 @@
+/* Yinian visual system — quiet jade, warm ivory and restrained brass. */
+:root{
+  --qt-jade-950:#111b18;--qt-jade-900:#182722;--qt-jade-800:#22372f;
+  --qt-ivory:#f5efdf;--qt-muted:#c7bea9;--qt-gold:#d6bb83;
+  --qt-line:rgba(224,202,155,.22);--qt-glass:rgba(23,35,30,.86);
+  --qt-shadow:0 14px 38px rgba(5,10,8,.28);
+}
+.clean-hud .top-actions{gap:8px}
+.clean-hud .top-actions>.icon-button,
+.clean-hud .top-actions>#temple-menu summary,
+.clean-hud .top-actions>#ambience-toggle,
+.clean-hud .top-actions>#pet-toggle,
+.clean-hud .top-actions>#guestbook-toggle,
+.clean-hud .top-actions>#account-toggle{
+  min-height:42px;height:42px;border:1px solid var(--qt-line);border-radius:13px;
+  background:rgba(24,39,33,.78);color:var(--qt-ivory);
+  box-shadow:0 4px 16px rgba(0,0,0,.12);
+  transition:background .18s ease,border-color .18s ease,transform .18s ease;
+}
+.clean-hud .top-actions>.icon-button:hover,
+.clean-hud .top-actions>#temple-menu summary:hover,
+.clean-hud .top-actions>#ambience-toggle:hover,
+.clean-hud .top-actions>#pet-toggle:hover,
+.clean-hud .top-actions>#guestbook-toggle:hover,
+.clean-hud .top-actions>#account-toggle:hover{
+  background:rgba(48,69,58,.94);border-color:rgba(224,202,155,.48);transform:translateY(-1px)
+}
+.clean-hud .top-actions>#ambience-toggle,
+.clean-hud .top-actions>#pet-toggle{padding:0 12px;font-size:13px;letter-spacing:.02em}
+.clean-hud .top-actions>#guestbook-toggle{width:auto;min-width:76px;padding:0 13px;font-size:13px;font-weight:600;letter-spacing:.04em}
+.clean-hud .top-actions>#account-toggle{width:auto;min-width:66px;padding:0 12px;font-size:13px;font-weight:600}
+.clean-hud .top-actions>#temple-menu summary{width:42px;height:42px;border-radius:50%;background:rgba(24,39,33,.62)}
+.clean-hud .top-actions>#player-text-toggle{width:100%;height:40px;min-height:40px;border-radius:9px;background:rgba(255,255,255,.035);border:1px solid var(--qt-line);font-size:13px}
+.clean-hud #temple-menu>div{
+  top:52px;width:286px;max-width:calc(100vw - 28px);padding:14px;
+  border:1px solid rgba(224,202,155,.28);border-radius:17px;
+  background:linear-gradient(155deg,rgba(35,53,45,.98),rgba(18,28,24,.98));
+  box-shadow:var(--qt-shadow);backdrop-filter:blur(18px)
+}
+.clean-hud .clean-menu-utility{gap:7px;margin-bottom:12px}
+.clean-hud #temple-menu .clean-menu-utility button{
+  min-height:42px;border:1px solid rgba(224,202,155,.14);border-radius:10px;
+  background:rgba(255,255,255,.045);color:#f2ead8;font-size:12px
+}
+.clean-hud #temple-menu .clean-menu-utility button:hover{background:rgba(222,198,145,.12);border-color:rgba(224,202,155,.34)}
+.clean-hud #temple-menu .clean-menu-utility button::after{font-size:11px;color:#d4c9b1}
+.clean-hud .clean-menu-stats{margin:8px 0 12px;border:1px solid rgba(224,202,155,.16);border-radius:11px;overflow:hidden;background:rgba(255,255,255,.035)}
+.clean-hud #temple-menu .clean-menu-stats>summary{padding:12px 13px;color:#f0dfb9;font-size:12px;letter-spacing:.04em}
+.clean-hud #temple-menu .clean-menu-stats>summary:hover{background:rgba(255,255,255,.04)}
+.clean-hud #temple-menu .clean-menu-stats .merit-panel{padding:12px 14px 14px}
+.clean-hud .language-picker{margin:8px 0 4px}
+.clean-hud .language-picker select{height:42px;max-width:none;border:1px solid rgba(224,202,155,.2);border-radius:10px;background:rgba(8,16,13,.42);color:#f2ead8;padding:0 12px;font-size:12px}
+.clean-hud #temple-menu a{margin-top:8px;padding:11px 12px;border:1px solid rgba(224,202,155,.16);border-radius:10px;color:#ead7ae;background:rgba(255,255,255,.035);font-size:12px}
+.clean-hud #temple-menu a:hover{background:rgba(224,202,155,.1)}
+.clean-hud>.ritual-actions{gap:9px}
+.clean-hud>.ritual-actions .ritual-button{
+  min-width:116px;min-height:48px;padding:9px 13px;border:1px solid rgba(224,202,155,.22);
+  border-radius:13px;background:rgba(25,38,32,.72);box-shadow:0 5px 18px rgba(0,0,0,.12)
+}
+.clean-hud>.ritual-actions .ritual-button b{font-size:13px;letter-spacing:.08em}
+.clean-hud>.ritual-actions .ritual-icon{border-color:rgba(224,202,155,.38);color:#e4cd9e}
+.clean-hud>.ritual-actions .ritual-button.active{background:rgba(112,91,54,.58);border-color:rgba(235,211,159,.58)}
+.clean-hud .interact-button{border:1px solid rgba(235,211,159,.6);background:rgba(28,43,35,.78);box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.clean-hud .interact-button:enabled{background:rgba(119,94,52,.88)}
+.clean-hud #chat-toggle{
+  width:auto;min-width:62px;height:38px;padding:0 13px;border-radius:20px;
+  border:1px solid rgba(224,202,155,.3);background:rgba(24,39,33,.78);
+  color:#f5efdf;font:600 12px/1 inherit;letter-spacing:.04em;box-shadow:0 5px 18px rgba(0,0,0,.12)
+}
+.clean-hud .chat-form{border:1px solid rgba(224,202,155,.32);border-radius:16px;background:rgba(20,32,27,.95);box-shadow:var(--qt-shadow);padding:8px 12px}
+.clean-hud .chat-form input{color:#f5efdf}
+.clean-hud .chat-form input::placeholder{color:#b9b19f}
+.clean-hud #chat-close{border-radius:50%;border:1px solid var(--qt-line);background:rgba(255,255,255,.06);color:#f5efdf}
+.community-toggle{border-color:rgba(224,202,155,.22);background:rgba(24,39,33,.84);color:#f5efdf;box-shadow:0 4px 16px rgba(0,0,0,.12);font-size:13px}
+.community-toggle#account-toggle{min-width:66px;width:auto;padding:0 12px}
+.community-panel{
+  border:1px solid rgba(224,202,155,.3);border-radius:18px;
+  background:linear-gradient(155deg,rgba(35,53,45,.98),rgba(17,27,23,.98));
+  box-shadow:0 20px 58px rgba(0,0,0,.38);backdrop-filter:blur(20px)
+}
+.community-message{border-color:rgba(224,202,155,.16);background:rgba(255,255,255,.035);border-radius:12px}
+.community-message-body{line-height:1.75}
+.community-dialog{
+  border:1px solid rgba(224,202,155,.34);border-radius:20px;
+  background:linear-gradient(155deg,#263a31,#17231e 76%);box-shadow:0 26px 90px rgba(0,0,0,.5)
+}
+.community-dialog::backdrop{background:rgba(7,13,10,.68);backdrop-filter:blur(8px)}
+.community-account-shell{padding:clamp(18px,3vw,26px);gap:16px}
+.community-account-form{gap:12px}
+.community-field{gap:7px;font-size:12px;letter-spacing:.02em}
+.community-field input{height:46px;border-radius:11px;border-color:rgba(224,202,155,.25);background:rgba(8,17,13,.42);padding:0 13px}
+.community-submit{min-height:44px;border-radius:11px;background:linear-gradient(135deg,#e8d6aa,#c5a36d);border-color:#e6d1a1;color:#2c281e;box-shadow:0 5px 14px rgba(0,0,0,.14)}
+.community-secondary,.community-page-button{border-radius:10px}
+.community-toggle:focus-visible,.community-panel button:focus-visible,.community-dialog button:focus-visible,.community-dialog input:focus-visible,.community-dialog textarea:focus-visible{outline:2px solid #f0d9a4;outline-offset:3px}
+@media(max-width:700px){
+  .clean-hud .top-actions{gap:5px}
+  .clean-hud .top-actions>#ambience-toggle,.clean-hud .top-actions>#pet-toggle{padding:0 8px;font-size:12px}
+  .clean-hud .top-actions>#guestbook-toggle{min-width:70px;padding:0 9px;font-size:12px}
+  .clean-hud .top-actions>#account-toggle{min-width:58px;padding:0 8px;font-size:12px}
+  .clean-hud #temple-menu>div{width:min(286px,calc(100vw - 24px));padding:12px}
+  .clean-hud>.ritual-actions .ritual-button{min-width:104px;min-height:44px;padding:7px 10px}
+  .clean-hud #chat-toggle{min-width:62px;height:38px}
+  .community-panel{width:min(360px,calc(100vw - 20px));max-height:calc(100dvh - 72px);padding:13px}
+  .community-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+}
+@media(max-width:390px){
+  .clean-hud .top-actions{gap:4px}
+  .clean-hud .top-actions>#ambience-toggle,.clean-hud .top-actions>#pet-toggle{padding:0 6px;font-size:11px}
+  .clean-hud .top-actions>#guestbook-toggle{min-width:64px;padding:0 7px;font-size:11px}
+  .clean-hud .top-actions>#account-toggle{min-width:52px;padding:0 6px;font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  .clean-hud .top-actions>*{transition:none!important}
+}
