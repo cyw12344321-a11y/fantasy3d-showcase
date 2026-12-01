@@ -272,7 +272,7 @@
       cup.bounces=0;cup.settleElapsed=0;cup.phase='pickup';
     });
     animation={elapsed:0,duration:1.62,pickupEnd:.48,flightDuration:.62,settleDuration:.22};
-    state.animating=true;state.lastThrow=thrown;render();
+    state.animating=true;state.lastThrow=thrown;state.dialog?.classList.add('is-throwing');render();
   }
   function update(dt){
     if(disposed||!animation)return;
@@ -355,7 +355,7 @@
         cup.group.rotation.set(cup.targetFace==='convex'?0:Math.PI,cup.group.rotation.y,0);
         cup.shadow.position.x=cup.group.position.x;cup.shadow.position.z=cup.group.position.z;cup.shadow.material.opacity=.82;
       }
-      animation=null;state.animating=false;render();
+      animation=null;state.animating=false;state.dialog?.classList.remove('is-throwing');render();
       options.player?.pose?.(0,false);audio?.step?.();audio?.bell?.('complete');
     }
   }
@@ -385,7 +385,7 @@
     r.draw.hidden=!!state.session;
     r.question.value=state.questionValue||r.question.value;
     r.note.textContent=l.note;r.error.textContent=state.error||'';r.status.textContent=state.loading?l.loading:state.animating?l.rolling:'';
-    r.resultView.hidden=!state.session;
+    r.resultView.hidden=!state.session||state.animating;
     if(state.session){
       const current=state.lastThrow||state.session.throws?.at(-1);
       r.resultTitle.textContent=resultText(state.session.finalResult||current?.result||'xiao');
