@@ -882,12 +882,14 @@ window.createTempleWellArt=function(T,well){
         draw(r,clock,seatHeight,jumpHeight){
           figures++;const a=r.action,c=r.colors,phase=r.phase,wave=Math.sin((clock+phase)*(a==='run'?13.2:8.8));
           const t=a==='pray'?r.progress:0;
+          const throwP=a==='shengbei'?Math.min(1,r.progress+(clock-(r.receivedAt??clock))/1.62):0;
+          const throwGather=smooth(throwP/.22),throwDraw=smooth((throwP-.20)/.28),throwRelease=smooth((throwP-.48)/.18),throwRecover=smooth((throwP-.68)/.28);
           const kneel=a==='woodfish'?1:smooth((t-.18)/.18)*(1-smooth((t-.70)/.18));
           const bow=smooth((t-.30)/.18)*(1-smooth((t-.65)/.20));
           const join=a==='greet'?1:a==='incense'?.9:smooth(t/.16)*(1-smooth((t-.87)/.13));
           const sitting=['sit','read','tea'].includes(a),stride=a==='walk'||a==='run'?wave:0;
           const hip=sitting?seatHeight:.46-.215*kneel+Math.abs(stride)*.024;
-          const lean=bow*1.18+(a==='run'?.12:a==='woodfish'?.10:join*.03);
+          const lean=bow*1.18+(a==='run'?.12:a==='woodfish'?.10:join*.03)+(a==='shengbei'?.04*throwDraw-.10*throwRelease+.025*throwRecover:0);
           transform.position.copy(r.anchor.position);transform.position.y+=jumpHeight;transform.quaternion.copy(r.anchor.quaternion);
           if(r.lieBlend){transform.rotateX(-Math.PI*.5*smooth(r.lieBlend));transform.position.y+=.34*smooth(r.lieBlend);}
           transform.scale.setScalar(1);transform.updateMatrix();worldMatrix.copy(transform.matrix);
@@ -905,6 +907,10 @@ window.createTempleWellArt=function(T,well){
             armTop.set(side*.25,.55,.01);
             elbow.set(side*(.31-.09*join),.30+.06*join,.015+.21*join+.07*swing);
             palm.set(side*(.32-.286*join),.12+.395*join,.032+.30*join+.16*swing);
+            if(a==='shengbei'){
+              elbow.set(side*.30,.31,.10).lerp(new T.Vector3(side*.25,.35,.34),throwGather).lerp(new T.Vector3(side*.30,.43,-.015),throwDraw).lerp(new T.Vector3(side*.28,.39,.39),throwRelease);
+              palm.set(side*.32,.18,.05).lerp(new T.Vector3(side*.12,.59,.24),throwGather).lerp(new T.Vector3(side*.15,.66,.035),throwDraw).lerp(new T.Vector3(side*.20,.48,.59),throwRelease).lerp(new T.Vector3(side*.30,.23,.13),throwRecover);
+            }
             if(bow){palm.y-=.18*bow;palm.z+=.26*bow;}
             if(sitting){elbow.set(side*.26,.29,.17);palm.set(side*(a==='sit'?.22:.15),a==='sit'?.14:.39,.32);}
             if(a==='tea'&&side===1){palm.y+=.13*(1+Math.sin(clock*1.8));}
@@ -1078,7 +1084,7 @@ window.createTempleWellArt=function(T,well){
       onOpen:()=>{keys.clear();isMoving=false;releaseLook();},
       onClose:()=>{keys.clear();isMoving=false;updatePrompt();}
     })||null;
-    motion=window.TemplePlayerMotion.create({player,navigation,isMounted:()=>!!companions.mountSubject,canStart:kind=>(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
+    motion=window.TemplePlayerMotion.create({player,navigation,isMounted:()=>!!companions.mountSubject,canStart:kind=>(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
     function locateMat() {
       let result = null, best = 1.35;
       for (const m of world.mats) {
@@ -1110,7 +1116,7 @@ window.createTempleWellArt=function(T,well){
       }
       requestHallDecor();
       nearest = locateMat();
-      const busy=!!prayer||!!rituals.active||!!roomActivities?.isBusy||!!network?.status.pendingComplete;
+      const busy=!!prayer||!!rituals.active||!!roomActivities?.isBusy||!!shengbei?.isAnimating||!!network?.status.pendingComplete;
       roomActivities?.setEnabled(!companions.mountSubject&&started&&!paused&&!profileOpen&&!motion?.busy&&!prayer&&!rituals.active&&!network?.status.pendingComplete&&(!nearest||roomActivities.isBusy));
       profilePanel?.setStarted(started&&!paused);profilePanel?.setBusy(busy||!network?.status.connected);
       const disconnected=onlineMode&&!network?.status.connected;
@@ -1120,7 +1126,7 @@ window.createTempleWellArt=function(T,well){
       const guideNear=atFortuneGuide();
       const shengbeiNear=!!shengbei?.near(player.root.position);
       $('interact').disabled = !started || paused || profileOpen || busy || companions.transitioning || (animal?.spec.kind==='alpaca' && onlineMode && !network?.canRoam) || (!animal && !guideNear && !shengbeiNear && (!nearest || nearest.npc || disconnected));
-      const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!rituals.active||!!roomActivities?.isBusy||network?.status.pendingComplete||disconnected;
+      const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!shengbei?.isAnimating||!!rituals.active||!!roomActivities?.isBusy||network?.status.pendingComplete||disconnected;
       $('practice').disabled=ritualBlocked||!insideRitualHall();
       $('offer-incense').disabled=ritualBlocked||!(insideRitualHall()||insideWealthHall());
       $('practice').classList.toggle('active',rituals.active?.kind==='woodfish');
@@ -1437,6 +1443,7 @@ window.createTempleWellArt=function(T,well){
       if(companions.transitioning){isMoving=false;return;}
       if(roomActivities?.isBusy){isMoving=false;roomActivities.update(dt,clock);return;}
       if(wishes.isOpen||profileOpen||guide.isOpen||shengbei?.isOpen){isMoving=false;player.pose(clock,false);return;}
+      if(shengbei?.isAnimating){isMoving=false;return;}
       if(prayer&&network?.status.pendingComplete){isMoving=false;player.hideProps();player.pose(clock,false);return;}
       if(rituals.active){rituals.update(dt,clock);$('prayer-status').hidden=rituals.active?.stage!=='acting';if(rituals.active?.stage==='acting'){$('prayer-word').textContent=rituals.active.kind==='woodfish'?t('木鱼静心'):t('敬香合掌');$('prayer-progress').style.width=`${rituals.progress*100}%`;}return;}
       if (prayer) {
@@ -1511,7 +1518,7 @@ window.createTempleWellArt=function(T,well){
       }
       audioEnvironment.position=player.root.position;audioEnvironment.indoors=!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
       audio?.update(dt,audioEnvironment.active&&insideRitualHall(),audioEnvironment);
-      if(network?.canRoam){network.sendState({x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:motion?.action||(isMoving&&!paused?'run':'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:motion?.action?motion.progress:rituals.progress});}
+      if(network?.canRoam){network.sendState({x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?'run':'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress});}
       if (!paused && now>=nextWorshipperPose) {
        nextWorshipperPose=now+50;
        npcs.forEach(npc => {
@@ -1520,7 +1527,7 @@ window.createTempleWellArt=function(T,well){
         npc.pose(clock + npc.phase, false, cycle < PRAYER_DURATION ? cycle / PRAYER_DURATION : null);
       });
       }
-      if(started&&!paused)guide.update(dt,player.root.position,clock,!prayer&&!rituals.active&&!roomActivities?.isBusy&&!profileOpen&&!guide.isOpen&&!shengbei?.isOpen,camera);
+      if(started&&!paused)guide.update(dt,player.root.position,clock,!prayer&&!rituals.active&&!roomActivities?.isBusy&&!profileOpen&&!guide.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating,camera);
       const stormEvent=ambience?.update(dt,started?clock:now/1000,player.root.position,camera.position);if(stormEvent?.thunder&&audioEnvironment.active)audio?.thunder(stormEvent.thunder);
       garden?.update(dt,clock,player.root.position);
       if(started&&!paused){
@@ -1575,6 +1582,7 @@ window.createTempleWellArt=function(T,well){
         if(drawnDetail){
           actor.root.position.y=jumpHeight;actor.hideProps();
           if(r.action==='woodfish'||r.action==='incense')actor.ritualPose(r.progress*(r.action==='woodfish'?7.2:5.8),r.action,r.progress);
+          else if(r.action==='shengbei')actor.throwPose(Math.min(1,r.progress+(clock-(r.receivedAt??clock))/1.62));
           else if(lounging)actor.loungePose(clock,r.action,r.progress,{seatHeight:seat?.seatHeight??.16});
           else if(r.lieBlend>0)window.TemplePlayerMotion.applySupinePose(actor,clock,r.lieBlend);
           else if(['run','jump','sit','greet'].includes(r.action))actor.freePose(clock,r.action);

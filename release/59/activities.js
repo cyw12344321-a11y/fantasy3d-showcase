@@ -786,8 +786,14 @@
        });
        updateOutfit();
       }
+      function palmWorldPosition(side,target=new THREE.Vector3()){
+       const arm=arms.find(item=>item.side===side);
+       if(!arm)return null;
+       root.updateMatrixWorld(true);
+       return target.copy(arm.palm.position).applyMatrix4(body.matrixWorld);
+      }
       const dressedPose=(...args)=>{pose(...args);updateOutfit();},dressedRitualPose=(...args)=>{ritualPose(...args);updateOutfit();},dressedLoungePose=(...args)=>{loungePose(...args);updateOutfit();};
-      return { root, body, head, pose:dressedPose, throwPose, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
+      return { root, body, head, pose:dressedPose, throwPose, palmWorldPosition, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
     }
   };
 })();
@@ -1448,7 +1454,7 @@
 (function () {
   'use strict';
   const CALLBACKS = ['onWelcome', 'onJoined', 'onLeft', 'onSnapshot', 'onChat', 'onPresence', 'onReward', 'onStatus', 'onError', 'onProfile', 'onSeats', 'onMotion'];
-  const ACTIONS = new Set(['idle', 'walk', 'run', 'jump', 'sit', 'lie', 'greet', 'pray', 'woodfish', 'incense', 'read', 'tea']);
+  const ACTIONS = new Set(['idle', 'walk', 'run', 'jump', 'sit', 'lie', 'greet', 'pray', 'woodfish', 'incense', 'shengbei', 'read', 'tea']);
   const RITUALS = new Set(['pray', 'woodfish', 'incense']);
   const VISITOR_KEY = 'quiet-temple-visitor-v1';
   const SAVE_KEY = window.TEMPLE_CONFIG?.multiplayer ? 'quiet-temple-rooms-v1' : 'quiet-temple-v1';
