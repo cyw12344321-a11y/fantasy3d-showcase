@@ -67,3 +67,25 @@
   .shengbei-history-list{max-height:24dvh}
 }
 @media(prefers-reduced-motion:reduce){.shengbei-dialog *{animation:none!important;transition:none!important}}
+
+/* During a cast, let the live 3D scene carry the moment. The modal must not
+   cover the monk or the flying blocks with the opaque result card. */
+.shengbei-dialog.is-throwing{
+  position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;
+  padding:0;border:0;border-radius:0;overflow:hidden;background:transparent;
+  box-shadow:none;pointer-events:none
+}
+.shengbei-dialog.is-throwing::backdrop{background:transparent;backdrop-filter:none}
+.shengbei-dialog.is-throwing .shengbei-shell{
+  position:fixed;inset:0;display:block;padding:0;background:transparent;pointer-events:none
+}
+.shengbei-dialog.is-throwing .shengbei-shell>*:not(.shengbei-ask-view){display:none!important}
+.shengbei-dialog.is-throwing .shengbei-ask-view{display:block!important}
+.shengbei-dialog.is-throwing .shengbei-ask-view>*:not(.shengbei-status){display:none!important}
+.shengbei-dialog.is-throwing .shengbei-status{
+  position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  display:block!important;width:max-content;max-width:calc(100vw - 32px);min-height:0;
+  margin:0;padding:10px 18px;border:1px solid rgba(224,202,155,.32);border-radius:999px;
+  background:rgba(18,31,25,.88);box-shadow:0 8px 28px rgba(0,0,0,.3);
+  color:#f0d9a7;font-size:13px;text-align:center;backdrop-filter:blur(8px)
+}
