@@ -2498,7 +2498,38 @@
   }
   const tasks=[
    coreReady.then(()=>TempleAssets.yieldFrame()).then(()=>load('caishen',.12,.56)).then(asset=>place(asset,'财神',L.props.caishen.position,L.props.caishen.height)),
-   coreReady.then(()=>TempleAssets.yieldFrame()).then(()=>load('wishing-tree',0,.92)).then(asset=>{const spec=L.props.wishingTree,[x,,z]=spec.position;return place(asset,'祈愿树',[x,nav.templeStoneHeight(x,z)+.025,z],spec.height,true);}),
+   coreReady.then(()=>TempleAssets.yieldFrame()).then(()=>load('wishing-tree',0,.92)).then(asset=>{
+    const spec=L.props.wishingTree,[x,,z]=spec.position;
+    const ground=(px,pz)=>nav.templeGroundHeight(px,pz);
+    const tree=place(asset,'祈愿树',[x,ground(x,z),z],spec.height,true);
+    // Blend the exposed root flare into the existing terrain with a low,
+    // terrain-conforming soil collar. The original tree mesh and anchor stay intact.
+    const rings=[.52,.72,1.02,1.42,1.95,2.55,3.15],heights=[.17,.29,.30,.24,.15,.065,0],segments=48;
+    const positions=[],colors=[],indices=[];
+    const innerColor=new T.Color(0x463522),outerColor=new T.Color(0x69543a);
+    for(let ring=0;ring<rings.length;ring++){
+      for(let i=0;i<segments;i++){
+        const a=i*Math.PI*2/segments,px=x+Math.cos(a)*rings[ring],pz=z+Math.sin(a)*rings[ring];
+        const radial=(rings.length-1-ring)/(rings.length-1),noise=.018*Math.sin(a*5+ring*.7)+.012*Math.cos(a*9-ring);
+        positions.push(px,ground(px,pz)+heights[ring]+noise,pz);
+        const color=innerColor.clone().lerp(outerColor,ring/(rings.length-1));
+        colors.push(color.r,color.g,color.b);
+      }
+    }
+    for(let ring=0;ring<rings.length-1;ring++)for(let i=0;i<segments;i++){
+      const a=ring*segments+i,b=ring*segments+(i+1)%segments,c=(ring+1)*segments+(i+1)%segments,d=(ring+1)*segments+i;
+      indices.push(a,d,b,b,d,c);
+    }
+    const soilGeometry=new T.BufferGeometry();
+    soilGeometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    soilGeometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    soilGeometry.setIndex(indices);soilGeometry.computeVertexNormals();
+    const soilMaterial=new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,metalness:0,side:T.DoubleSide});
+    const soil=new T.Mesh(soilGeometry,soilMaterial);soil.name='Wishing tree roots embedded in earth';soil.receiveShadow=true;soil.castShadow=false;soil.layers.set(1);
+    world.scene.add(soil);
+    state.wishingTreeSoil={rings:rings.length,segments,triangles:indices.length/3,terrainSampled:true,rootCollarRadius:3.15,peakHeight:.30,treeAnchor:tree.position.toArray()};
+    return tree;
+   }),
    coreReady.then(()=>load('incense-burner',.35,.52)).then(asset=>{const anchor=world.propAnchors.burner,main=place(asset,'上传的香炉',anchor.position,L.props.burner.height);fillIncenseAsh(main,anchor,world.rituals.incense.burner,'hall');anchor.fallback.visible=false;const wealth=world.propAnchors.wealthBurner,second=place(asset,'财神殿香炉',wealth.position,L.props.wealthBurner.height);fillIncenseAsh(second,wealth,world.rituals.wealthIncense.burner,'wealth');wealth.fallback.visible=false;}),
    coreReady.then(()=>load('oil-lamp',.25,.57)).then(asset=>{
     const flame=enlargeOilFlame(asset);
