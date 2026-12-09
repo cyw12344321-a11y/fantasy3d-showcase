@@ -3484,6 +3484,107 @@
     try{data=read();}catch(_){}
     const mark=new T.Group();mark.name='Personal wish ribbon and flowers';scene.add(mark);
     const ground=(a,b)=>navigation.templeGroundHeight(a,b);
+    // Four-colour blessing aura and lightweight falling heart / treasure illusions.
+    // Purely cosmetic: no inventory, currency, collision, or network state is changed.
+    function createBlessingFX(){
+      const fx=new T.Group();fx.name='Wishing tree four-colour blessing aura';scene.add(fx);
+      const rings=[],colours=[0xffd36a,0xf05a68,0x65d6ad,0xa88aff];
+      const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches||false;
+      const mobile=window.matchMedia?.('(pointer: coarse)').matches||false;
+      const ringCount=4,ringGeo=new T.TorusGeometry(1,.018,6,64);ringGeo.rotateX(Math.PI/2);
+      for(let i=0;i<ringCount;i++){
+        const material=new T.MeshBasicMaterial({color:colours[i],transparent:true,opacity:.18,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,toneMapped:false});
+        const mesh=new T.Mesh(ringGeo,material);mesh.name='Blessing halo '+i;
+        mesh.position.set(x,ground(x,z)+[2.1,5.6,9.8,14.2][i],z);
+        const radius=[2.35,2.85,3.45,4.05][i];mesh.scale.set(radius,radius,radius);
+        mesh.rotation.y=i*Math.PI/4;fx.add(mesh);rings.push(mesh);
+      }
+      const particleCount=reduced?16:(mobile?28:48),positions=new Float32Array(particleCount*3),base=[];
+      const particleColours=new Float32Array(particleCount*3);
+      for(let i=0;i<particleCount;i++){
+        const a=i*2.399963,rad=1.4+(i%7)*.43,h=1.2+(i%13)*1.25;
+        const px=x+Math.cos(a)*rad,pz=z+Math.sin(a)*rad;
+        base.push({x:px,z:pz,y:h,phase:i*1.71,rad});
+        positions.set([px,ground(px,pz)+h,pz],i*3);
+        const colour=new T.Color(colours[i%4]);particleColours.set([colour.r,colour.g,colour.b],i*3);
+      }
+      const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(positions,3));pg.setAttribute('color',new T.BufferAttribute(particleColours,3));
+      const pm=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,uniforms:{uTime:{value:0},uSize:{value:reduced?5:(mobile?7:9)}},
+        vertexShader:'attribute vec3 color; varying vec3 vColor; uniform float uTime,uSize; void main(){vColor=color;vec4 mv=modelViewMatrix*vec4(position,1.0);gl_PointSize=uSize*(.75+.25*sin(uTime*1.8+position.y));gl_Position=projectionMatrix*mv;}',
+        fragmentShader:'varying vec3 vColor; void main(){float d=length(gl_PointCoord-.5);float a=(1.0-smoothstep(.12,.5,d))*.82;gl_FragColor=vec4(vColor,a);}'});
+      const points=new T.Points(pg,pm);points.name='Four-colour blessing motes';points.frustumCulled=false;fx.add(points);
+      const heartShape=new T.Shape();heartShape.moveTo(0,.16);heartShape.bezierCurveTo(-.08,.27,-.25,.19,-.23,.045);heartShape.bezierCurveTo(-.21,-.07,-.07,-.17,0,-.25);heartShape.bezierCurveTo(.07,-.17,.21,-.07,.23,.045);heartShape.bezierCurveTo(.25,.19,.08,.27,0,.16);
+      const heartGeo=new T.ExtrudeGeometry(heartShape,{depth:.045,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.012,bevelThickness:.012,curveSegments:8});
+      heartGeo.computeVertexNormals();
+      const hearts=[];
+      for(let i=0;i<(reduced?3:6);i++){
+        const mat=new T.MeshStandardMaterial({color:0xe94755,emissive:0x9d152b,emissiveIntensity:.72,roughness:.34,metalness:.08,transparent:true,opacity:0,depthWrite:false});
+        const mesh=new T.Mesh(heartGeo,mat);mesh.name='Falling blessing heart';mesh.visible=false;mesh.scale.setScalar(.42);fx.add(mesh);hearts.push(mesh);
+      }
+      const treasureGold=new T.MeshStandardMaterial({color:0xf3c76d,emissive:0xa76a18,emissiveIntensity:.68,metalness:.62,roughness:.27,transparent:true,opacity:0,depthWrite:false});
+      const treasureRed=new T.MeshStandardMaterial({color:0xc94746,emissive:0x701d25,emissiveIntensity:.32,metalness:.18,roughness:.38});
+      function artifact(kind){
+        const g=new T.Group();g.name='Blessing treasure '+kind;
+        if(kind==='ruyi'){
+          const arc=new T.Mesh(new T.TorusGeometry(.16,.026,8,24,Math.PI*1.55),treasureGold);arc.rotation.z=-.45;g.add(arc);
+          const stem=new T.Mesh(new T.CylinderGeometry(.022,.032,.38,8),treasureGold);stem.position.y=-.12;stem.rotation.z=-.48;g.add(stem);
+          const head=new T.Mesh(new T.SphereGeometry(.075,12,8),treasureRed);head.position.set(.12,.14,0);g.add(head);
+        }else if(kind==='gourd'){
+          const lower=new T.Mesh(new T.SphereGeometry(.105,12,10),treasureRed);lower.scale.set(.82,1.05,.72);lower.position.y=-.04;g.add(lower);
+          const upper=new T.Mesh(new T.SphereGeometry(.072,12,10),treasureRed);upper.scale.set(.8,1,.75);upper.position.y=.105;g.add(upper);
+          const neck=new T.Mesh(new T.CylinderGeometry(.025,.035,.09,8),treasureGold);neck.position.y=.20;g.add(neck);
+          const cap=new T.Mesh(new T.SphereGeometry(.04,10,8),treasureGold);cap.position.y=.255;g.add(cap);
+        }else if(kind==='lotus'){
+          for(let i=0;i<7;i++){const a=i*Math.PI*2/7,p=new T.Mesh(new T.SphereGeometry(.095,10,8),i%2?treasureRed:treasureGold);p.scale.set(.48,1,.7);p.position.set(Math.cos(a)*.085,.015,Math.sin(a)*.085);p.rotation.z=-Math.cos(a)*.55;g.add(p);}
+          const pearl=new T.Mesh(new T.SphereGeometry(.055,12,8),treasureGold);pearl.position.y=.075;g.add(pearl);
+        }else{
+          const pearl=new T.Mesh(new T.IcosahedronGeometry(.13,1),treasureGold);g.add(pearl);
+          const halo=new T.Mesh(new T.TorusGeometry(.19,.012,6,24),treasureRed);halo.rotation.x=Math.PI/2;g.add(halo);
+        }
+        g.scale.setScalar(.72);g.visible=false;fx.add(g);return g;
+      }
+      const artifacts=['ruyi','gourd','lotus','pearl'].map(artifact),drops=[];let nextArtifact=0,lastTime=0,burstUntil=0;
+      function launch(mesh,kind,index,now){
+        const a=index*2.399963,sourceY=ground(x,z)+(kind==='heart'?11+(index%4)*1.55:13+(index%3)*1.8);
+        const radius=kind==='heart'?1.1+(index%3)*.5:.8;
+        const from=new T.Vector3(x+Math.cos(a)*radius,sourceY,z+Math.sin(a)*radius);
+        const to=new T.Vector3(x+Math.cos(a+1.1)*(radius+1.1),ground(x,z)+(kind==='heart'?.6:1.0),z+Math.sin(a+1.1)*(radius+1.1));
+        mesh.position.copy(from);mesh.rotation.set(0,a,0);mesh.visible=true;
+        if(kind==='heart'){mesh.material.opacity=.95;mesh.scale.setScalar(.38+(index%3)*.055);}
+        else{mesh.traverse(o=>{if(o.isMesh&&o.material===treasureGold){o.material=treasureGold.clone();o.material.opacity=.98;}else if(o.isMesh&&o.material===treasureRed){o.material=treasureRed.clone();o.material.transparent=true;o.material.opacity=.98;}});}
+        drops.push({mesh,kind,from,to,start:now,duration:kind==='heart'?3.8:4.8,phase:a});
+      }
+      function bless(power=1){
+        const now=performance.now()/1000;burstUntil=Math.max(burstUntil,now+5.5);
+        const count=reduced?2:(mobile?3:5);
+        for(let i=0;i<count;i++)launch(hearts[(Math.floor(now*10)+i)%hearts.length],'heart',i+Math.floor(now*3),now+i*.16);
+        const treasure=artifacts[nextArtifact++%artifacts.length];launch(treasure,'artifact',nextArtifact,now+.22);
+        fx.userData.lastBlessing=Date.now();fx.userData.power=power;
+      }
+      let frame=0;
+      rings[0].onBeforeRender=()=>{
+        if(reduced)return;
+        const now=performance.now()/1000,dt=lastTime?Math.min(.05,now-lastTime):0;lastTime=now;frame+=dt;
+        for(let i=0;i<rings.length;i++){const r=rings[i];r.rotation.y=frame*(i%2?-.12:.16)*(i+1);const pulse=.5+.5*Math.sin(frame*.9+i*1.4);r.material.opacity=.105+pulse*.085;r.scale.setScalar([2.35,2.85,3.45,4.05][i]*(1+.012*Math.sin(frame*.6+i)));}
+        pm.uniforms.uTime.value=frame;
+        const attr=pg.attributes.position;
+        for(let i=0;i<base.length;i++){const b=base[i],a=b.phase+frame*.18,y=b.y+.18*Math.sin(frame*.7+b.phase)+((frame*.12+b.phase)%1)*.55;attr.setXYZ(i,x+Math.cos(a)*b.rad,ground(x+Math.cos(a)*b.rad,z+Math.sin(a)*b.rad)+y,z+Math.sin(a)*b.rad);}
+        attr.needsUpdate=true;
+        for(let i=drops.length-1;i>=0;i--){
+          const d=drops[i],t=(now-d.start)/d.duration;
+          if(t>=1){d.mesh.visible=false;if(d.kind==='heart')d.mesh.material.opacity=0;drops.splice(i,1);continue;}
+          const ease=t*t*(3-2*t),arc=Math.sin(t*Math.PI)*(.75+(d.kind==='heart'?.35:.65));
+          d.mesh.position.lerpVectors(d.from,d.to,ease);d.mesh.position.y+=arc;
+          d.mesh.rotation.y+=dt*(d.kind==='heart'?1.1:.8);d.mesh.rotation.z=Math.sin(t*Math.PI*2+d.phase)*.18;
+          const fade=Math.min(1,t*5,(1-t)*4);d.mesh.scale.setScalar((d.kind==='heart'?.40:.72)*(1+.12*Math.sin(t*Math.PI))*fade);
+          if(d.kind==='heart')d.mesh.material.opacity=.95*fade;
+          else d.mesh.traverse(o=>{if(o.isMesh&&o.material.transparent)o.material.opacity=.98*fade;});
+        }
+        if(now>burstUntil&&drops.length===0)fx.userData.idle=true;
+      };
+      return{group:fx,bless};
+    }
+    const blessing=createBlessingFX();
     const crimson=new T.MeshStandardMaterial({color:0xa63838,side:T.DoubleSide,roughness:.84});
     const ribbon=new T.Group();ribbon.name='Tied wish ribbon';mark.add(ribbon);
     const ribbonX=x+tree.collisionRadius-.45;
@@ -3530,7 +3631,7 @@
         const current=read();
         if(current.wish!==expected){data=current;syncScene();renderForm();return;}
         const next=expected?{wish:'',flowers:current.flowers+1}:{wish,flowers:current.flowers};
-        localStorage.setItem(key,JSON.stringify(next));data=next;syncScene();ui.close();notice(words()[expected?8:7]);
+        localStorage.setItem(key,JSON.stringify(next));data=next;syncScene();blessing.bless(expected?1.25:1);ui.close();notice(words()[expected?8:7]);
       };
       try{if(navigator.locks)await navigator.locks.request(key,commit);else commit();}
       catch(_){hint.textContent=words()[9];}
@@ -3538,7 +3639,11 @@
     window.addEventListener('storage',e=>{if(e.key===key||e.key===null){try{data=read();syncScene();if(ui.open)renderForm();}catch(_){}}});
     syncScene();
     return {
-      near(p){return Math.hypot(p.x-x,p.z-z)<=tree.collisionRadius+2.6;},
+      near(p){
+        const distance=Math.hypot(p.x-x,p.z-z),inside=distance<=tree.collisionRadius+2.6;
+        if(inside&&!this._near&&Date.now()-(this._lastBlessing||0)>12000){blessing.bless(.8);this._lastBlessing=Date.now();}
+        this._near=inside;return inside;
+      },
       label(){return words()[data.wish?2:1];},
       open(){
         if(ui.open)return;
