@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>一念佛堂 · 访问管理</title>
+<link rel="stylesheet" href="admin.css?v=admin-20261209">
+</head>
+<body>
+<header><a href="./">一念 · 静心佛堂</a><span>站点管理</span></header>
+<main>
+<section class="intro"><div><p class="eyebrow">QUIET TEMPLE · SITE ANALYTICS</p><h1>访问统计</h1><p class="sub">了解来访人数、入场情况和推广来源。</p></div><button id="refresh" class="refresh">刷新数据</button></section>
+<div id="status" class="status" role="status">正在连接统计服务…</div>
+<section id="dashboard" hidden>
+<div class="filters"><label>统计范围 <select id="range"><option value="today">今天</option><option value="7d">最近 7 天</option><option value="30d" selected>最近 30 天</option><option value="all">全部</option></select></label><span id="updated"></span></div>
+<div class="cards">
+<article class="metric"><span>独立访客</span><strong id="visitors">—</strong><small>按匿名浏览器标识去重</small></article>
+<article class="metric"><span>访问次数</span><strong id="visits">—</strong><small>进入游戏页面的访问</small></article>
+<article class="metric"><span>成功入场</span><strong id="entries">—</strong><small>实际启动并进入佛堂</small></article>
+<article class="metric"><span>累计游玩时间</span><strong id="playtime">—</strong><small>仅统计页面前台活动时间</small></article>
+</div>
+<div class="grid">
+<article class="panel"><h2>每日访问趋势</h2><div id="trend" class="trend"><p>暂无趋势数据</p></div></article>
+<article class="panel"><h2>推广来源</h2><div id="sources" class="bars"><p>暂无来源数据</p></div></article>
+<article class="panel"><h2>设备分布</h2><div id="devices" class="bars"><p>暂无设备数据</p></div></article>
+<article class="panel"><h2>入场与加载</h2><div id="quality" class="quality">等待数据…</div></article>
+</div>
+<p class="privacy">统计采用随机匿名标识，不展示姓名、邮箱、手机号、聊天内容或原始 IP。用户可以在游戏菜单关闭统计；浏览器启用“不跟踪”或全局隐私控制时不采集。管理数据必须由服务器端鉴权保护。</p>
+</section>
+<section id="unavailable" class="panel unavailable" hidden><h2>统计服务暂不可用</h2><p id="reason">无法读取访问统计。</p><p>此页面不会伪造历史访问数字。请确认统计 API 已部署，并由服务器验证站主权限后再开放数据。</p></section>
+</main>
+<script defer src="admin.js?v=admin-20261209"></script>
+</body></html>
