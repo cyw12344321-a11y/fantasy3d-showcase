@@ -1068,6 +1068,12 @@
     const brass=new T.MeshStandardMaterial({color:0xa27642,roughness:.56,metalness:.44});
     const lacquer=new T.MeshStandardMaterial({color:0x382622,roughness:.56});
     const paper=new T.MeshStandardMaterial({color:0xe7bd7d,emissive:0xef9a48,emissiveIntensity:.49,roughness:.80});
+    // Shared low-poly silk tassel assembly: every hanging interior lantern receives the same finish.
+    const tasselRing=new T.TorusGeometry(.058,.007,6,20);tasselRing.rotateX(Math.PI/2);
+    const tasselKnot=new T.SphereGeometry(.034,10,8);
+    const tasselStem=new T.CylinderGeometry(.004,.003,.17,6);
+    const tasselFringe=new T.CylinderGeometry(.0028,.0012,.12,5);
+    const tasselTip=new T.SphereGeometry(.004,6,5);
     const contact=new T.PlaneGeometry(2,2);
     contact.rotateX(-Math.PI/2);
     const contactMat=new T.MeshBasicMaterial({map:lightFalloff(T),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
@@ -1082,6 +1088,16 @@
       batch.add(hex,paper,[lampX,4.34,z],[.47,.68,.47],Math.PI/8);
       batch.add(cap,brass,[lampX,4.775,z],[.72,.90,.72],Math.PI/8);
       batch.add(hex,brass,[lampX,3.974,z],[.58,.09,.58],Math.PI/8);
+      // Matching collar, knot, hanging cord and eight fine fringe strands.
+      batch.add(tasselRing,brass,[lampX,3.904,z],[1,1,1]);
+      batch.add(tasselKnot,brass,[lampX,3.855,z],[1,1,1]);
+      batch.add(tasselStem,lacquer,[lampX,3.748,z],[1,1,1]);
+      for(let i=0;i<8;i++){
+        const angle=i*Math.PI/4+Math.PI/8;
+        const px=lampX+Math.cos(angle)*.027,pz=z+Math.sin(angle)*.027;
+        batch.add(tasselFringe,brass,[px,3.625,pz],[1,1,1]);
+        batch.add(tasselTip,brass,[px,3.558,pz],[1,1,1]);
+      }
       for(let i=0;i<8;i++){
         const angle=i*Math.PI/4+Math.PI/8;
         const dx=Math.cos(angle)*.224,dz=Math.sin(angle)*.224;
@@ -1167,12 +1183,17 @@
     const shelf=new T.CylinderGeometry(.32,.27,.13,8);
     const roof=new T.CylinderGeometry(.16,.48,.21,8);
     const tile=new T.BoxGeometry(1,1,1);
+    // Matching foot ring and crown finial applied to every outdoor lantern.
+    const footRing=new T.TorusGeometry(.405,.018,6,24);footRing.rotateX(Math.PI/2);
+    const finialStem=new T.CylinderGeometry(.026,.038,.12,8);
+    const finial=new T.SphereGeometry(.075,10,8);
     const stone=new T.MeshStandardMaterial({color:0x737d77,roughness:.94});
     const rim=new T.MeshStandardMaterial({color:0x545f57,roughness:.83});
     const warm=new T.MeshStandardMaterial({color:0xc2a376,emissive:0xe3a356,emissiveIntensity:.33,roughness:.94});
     const windows=new T.CylinderGeometry(.29,.29,.32,8);
     for(const [x,z,y] of world.architecture.forecourtLanterns){
       batch.add(base,stone,[x,y+.07,z],[1,1,1]);
+      batch.add(footRing,rim,[x,y+.145,z],[1,1,1]);
       batch.add(post,stone,[x,y+.45,z],[1,1,1]);
       batch.add(shelf,rim,[x,y+.84,z],[1,1,1]);
       batch.add(windows,warm,[x,y+1.065,z],[1,1,1]);
@@ -1182,6 +1203,8 @@
       }
       batch.add(roof,stone,[x,y+1.405,z],[1,1,1]);
       batch.add(shelf,rim,[x,y+1.548,z],[.38,.7,.38]);
+      batch.add(finialStem,rim,[x,y+1.655,z],[1,1,1]);
+      batch.add(finial,stone,[x,y+1.755,z],[1,1,1]);
     }
     batch.finish();
     const drums=instances(T,root,1);
