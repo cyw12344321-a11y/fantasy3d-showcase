@@ -1124,7 +1124,7 @@ window.createTempleWellArt=function(T,well){
       }
       requestHallDecor();
       nearest = locateMat();
-      const busy=!!prayer||!!rituals.active||!!roomActivities?.isBusy||!!chess?.isBusy&&!chess?.isBusy||!!shengbei?.isAnimating||!!network?.status.pendingComplete;
+      const busy=!!prayer||!!rituals.active||!!roomActivities?.isBusy||!!chess?.isBusy||!!shengbei?.isAnimating||!!network?.status.pendingComplete;
       roomActivities?.setEnabled(!chess?.isBusy&&!companions.mountSubject&&started&&!paused&&!profileOpen&&!motion?.busy&&!prayer&&!rituals.active&&!network?.status.pendingComplete&&(!nearest||roomActivities.isBusy));
       profilePanel?.setStarted(started&&!paused);profilePanel?.setBusy(busy||!network?.status.connected);
       const disconnected=onlineMode&&!network?.status.connected;
@@ -1134,7 +1134,7 @@ window.createTempleWellArt=function(T,well){
       const guideNear=atFortuneGuide();
       const shengbeiNear=!!shengbei?.near(player.root.position);
       $('interact').disabled = !started || paused || profileOpen || busy || companions.transitioning || (animal?.spec.kind==='alpaca' && onlineMode && !network?.canRoam) || (!animal && !guideNear && !shengbeiNear && (!nearest || nearest.npc || disconnected));
-      const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!shengbei?.isAnimating||!!rituals.active||!!roomActivities?.isBusy||!!chess?.isBusy&&!chess?.isBusy||network?.status.pendingComplete||disconnected;
+      const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!shengbei?.isAnimating||!!rituals.active||!!roomActivities?.isBusy||!!chess?.isBusy||network?.status.pendingComplete||disconnected;
       $('practice').disabled=ritualBlocked||!insideRitualHall();
       $('offer-incense').disabled=ritualBlocked||!(insideRitualHall()||insideWealthHall());
       $('practice').classList.toggle('active',rituals.active?.kind==='woodfish');
