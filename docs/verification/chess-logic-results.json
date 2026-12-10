@@ -1,0 +1,113 @@
+{
+  "date": "2026-12-10T21:02:28.218Z",
+  "scope": "Node source logic and real Three.js geometry only; not a live browser or rendered playtest",
+  "limitations": [
+    "No jsdom/linkedom/happy-dom is installed in the primary runtime.",
+    "UI DOM events, animated transitions, visual clipping, mobile touch and online play were not executed.",
+    "The GLB was parsed and inspected, not rendered; collision tests used the built-in furniture geometry and real navigation."
+  ],
+  "checksums": {
+    "vendor/three.offline.js": "6fcd0db3f51c7de6c8cfe4a9e234f6355337a8525139789cdceac73d987643ad",
+    "release/94/navigation.js": "9cc190bf66c502c2795f6d063c04984527220250b3aeb6ef26d2b45f56ca7f3a",
+    "xiangqi-engine.js": "d7f1a79672f91dda0b1deef869c39d2f20e778c024313c3a3f13515bb7a41b7c",
+    "stone-chess-world.js": "0d358d23cb12076e599fa61801216a6391a821767ef3aa21c727ae2399c913e9"
+  },
+  "passed": 16,
+  "total": 16,
+  "results": [
+    {
+      "name": "Initial game has 32 pieces, red turn and 44 legal openings",
+      "passed": true
+    },
+    {
+      "name": "Horse leg blocks both affected destinations",
+      "passed": true
+    },
+    {
+      "name": "Elephant eye and river restrictions",
+      "passed": true
+    },
+    {
+      "name": "Cannon captures only with exactly one screen",
+      "passed": true
+    },
+    {
+      "name": "Pawn sideways after river and never backwards",
+      "passed": true
+    },
+    {
+      "name": "A move exposing flying generals is rejected",
+      "passed": true
+    },
+    {
+      "name": "Illegal move rejected and source state unchanged",
+      "passed": true
+    },
+    {
+      "name": "AI returns a legal move without changing caller state",
+      "passed": true,
+      "details": {
+        "depth": 2,
+        "nodes": 173,
+        "elapsedMs": 44.576246999999995
+      }
+    },
+    {
+      "name": "Forty AI half-moves remain legal",
+      "passed": true,
+      "details": {
+        "ply": 40,
+        "status": "playing",
+        "pieces": 15
+      }
+    },
+    {
+      "name": "Third repetition produces the documented casual draw",
+      "passed": true,
+      "details": {
+        "ply": 8
+      }
+    },
+    {
+      "name": "120 half-moves without capture produce the documented draw",
+      "passed": true
+    },
+    {
+      "name": "tree-chess-north allows approach, owned-seat entry and exit, blocking ordinary entry",
+      "passed": true,
+      "details": {
+        "ground": -0.13499999642372132,
+        "seatHeight": 0.391
+      }
+    },
+    {
+      "name": "tree-chess-south allows approach, owned-seat entry and exit, blocking ordinary entry",
+      "passed": true,
+      "details": {
+        "ground": -0.13499999642372132,
+        "seatHeight": 0.391
+      }
+    },
+    {
+      "name": "Table collision blocks walking through its centre",
+      "passed": true
+    },
+    {
+      "name": "Collision wrapper is restored on disposal",
+      "passed": true
+    },
+    {
+      "name": "Real stone table GLB is valid and contains required groups",
+      "passed": true,
+      "details": {
+        "bytes": 219424,
+        "generator": "Khronos glTF Blender I/O v4.3.47",
+        "groups": [
+          "Table",
+          "StoolA",
+          "StoolB"
+        ]
+      }
+    }
+  ]
+}

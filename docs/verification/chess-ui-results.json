@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-10T21:05:31.664Z",
+  "scope": "jsdom interaction and frame-driven state machine using the real UI source, real Xiangqi engine, real Three.js furniture/navigation; simulated player and controlled timer callbacks",
+  "limitations": [
+    "This is not a WebGL render or a production browser playtest.",
+    "The table is the real fallback collision geometry; GLB visual loading and 3D chess-piece painting were not exercised.",
+    "3D board updates were recorded instead of rendering CanvasTexture glyphs.",
+    "AI timer callbacks were invoked deterministically; real 180 ms scheduling latency was not measured.",
+    "Player pose calls were observed, but character skinning/cloth clipping, actual touch targets, network authority and latency were not rendered or tested."
+  ],
+  "checksums": {
+    "vendor/three.offline.js": "6fcd0db3f51c7de6c8cfe4a9e234f6355337a8525139789cdceac73d987643ad",
+    "release/94/navigation.js": "9cc190bf66c502c2795f6d063c04984527220250b3aeb6ef26d2b45f56ca7f3a",
+    "xiangqi-engine.js": "d7f1a79672f91dda0b1deef869c39d2f20e778c024313c3a3f13515bb7a41b7c",
+    "stone-chess-world.js": "0d358d23cb12076e599fa61801216a6391a821767ef3aa21c727ae2399c913e9",
+    "stone-chess-ui.js": "34b3f469f177b3222edb2c4ee3ffd39b7321624953689cc91387a6797a356265"
+  },
+  "passed": 16,
+  "total": 16,
+  "callbacks": {
+    "opened": 6,
+    "closed": 6,
+    "boardUpdates": 10
+  },
+  "results": [
+    {
+      "name": "Creates 90 cells and synchronizes initial 32-piece board",
+      "passed": true
+    },
+    {
+      "name": "Prompt responds to proximity and canStart gate",
+      "passed": true
+    },
+    {
+      "name": "Click prompt walks, blends sitting, opens board and focuses first pawn",
+      "passed": true,
+      "details": {
+        "maximumMovementPerFrame": 0.09499999999999886
+      }
+    },
+    {
+      "name": "Movement keys are intercepted while seated",
+      "passed": true
+    },
+    {
+      "name": "Red selection highlights legal destination and moving schedules AI",
+      "passed": true
+    },
+    {
+      "name": "Actual AI engine responds and enables the red turn",
+      "passed": true
+    },
+    {
+      "name": "Undo restores both moves and 3D board synchronization",
+      "passed": true
+    },
+    {
+      "name": "Restart cancels a pending AI callback and resets selection",
+      "passed": true
+    },
+    {
+      "name": "Leave cancels AI, stands, walks out and releases movement controls",
+      "passed": true
+    },
+    {
+      "name": "Reopening preserves game and resumes the pending black turn",
+      "passed": true
+    },
+    {
+      "name": "Escape closes board and completes departure",
+      "passed": true
+    },
+    {
+      "name": "South seat also walks in, seats at opposite facing and exits",
+      "passed": true
+    },
+    {
+      "name": "Unavailable approach path rejects entry without trapping state",
+      "passed": true
+    },
+    {
+      "name": "Waiting for movement acknowledgment does not trigger blocked-path timeout",
+      "passed": true
+    },
+    {
+      "name": "Immediate reset preserves stool escape allowance until player clears it",
+      "passed": true
+    },
+    {
+      "name": "Dispose cancels timers, removes DOM/listeners and restores navigation",
+      "passed": true
+    }
+  ]
+}

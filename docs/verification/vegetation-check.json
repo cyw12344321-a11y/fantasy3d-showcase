@@ -1,0 +1,112 @@
+[
+  {
+    "compact": false,
+    "treeState": {
+      "style": "natural-coastal-1",
+      "trees": 48,
+      "spraysPerTree": 18,
+      "triangles": 104832,
+      "drawCalls": 2
+    },
+    "grassTriangles": 15,
+    "grassCapacity": 16641,
+    "grassWork": {
+      "lastMs": 1.9468070000002626,
+      "maxMs": 2.546320999999807,
+      "builds": 4
+    },
+    "samples": [
+      {
+        "camera": {
+          "x": 80,
+          "y": 0,
+          "z": 100
+        },
+        "oldClumps": 13315,
+        "newClumps": 7776,
+        "oldTriangles": 133150,
+        "newTriangles": 116640
+      },
+      {
+        "camera": {
+          "x": -95,
+          "y": 0,
+          "z": 140
+        },
+        "oldClumps": 13299,
+        "newClumps": 7796,
+        "oldTriangles": 132990,
+        "newTriangles": 116940
+      },
+      {
+        "camera": {
+          "x": 30,
+          "y": 0,
+          "z": 220
+        },
+        "oldClumps": 13370,
+        "newClumps": 7804,
+        "oldTriangles": 133700,
+        "newTriangles": 117060
+      }
+    ],
+    "geometryFinite": true,
+    "cameraObstaclesUnchanged": true,
+    "snowRoundTrip": true
+  },
+  {
+    "compact": true,
+    "treeState": {
+      "style": "natural-coastal-1",
+      "trees": 48,
+      "spraysPerTree": 14,
+      "triangles": 65472,
+      "drawCalls": 2
+    },
+    "grassTriangles": 15,
+    "grassCapacity": 8649,
+    "grassWork": {
+      "lastMs": 0.8875889999999345,
+      "maxMs": 2.065404999999373,
+      "builds": 3
+    },
+    "samples": [
+      {
+        "camera": {
+          "x": 80,
+          "y": 0,
+          "z": 100
+        },
+        "oldClumps": 6088,
+        "newClumps": 3593,
+        "oldTriangles": 60880,
+        "newTriangles": 53895
+      },
+      {
+        "camera": {
+          "x": -95,
+          "y": 0,
+          "z": 140
+        },
+        "oldClumps": 6020,
+        "newClumps": 3505,
+        "oldTriangles": 60200,
+        "newTriangles": 52575
+      },
+      {
+        "camera": {
+          "x": 30,
+          "y": 0,
+          "z": 220
+        },
+        "oldClumps": 6080,
+        "newClumps": 3519,
+        "oldTriangles": 60800,
+        "newTriangles": 52785
+      }
+    ],
+    "geometryFinite": true,
+    "cameraObstaclesUnchanged": true,
+    "snowRoundTrip": true
+  }
+]
