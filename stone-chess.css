@@ -35,3 +35,22 @@
 .stone-chess-playing #touch-controls,.stone-chess-playing #motion-controls{visibility:hidden;pointer-events:none}
 @media(max-width:700px){.stone-chess-panel{padding:8px;align-items:flex-start}.stone-chess-card{padding:13px 12px 17px;max-height:calc(100dvh - 16px);border-radius:16px}.stone-chess-header{margin-bottom:12px;gap:8px}.stone-chess-eyebrow{font-size:10px}.stone-chess-header h2{font-size:23px}.stone-chess-layout{grid-template-columns:1fr;gap:14px}.stone-chess-board{width:min(100%,52dvh);border-width:7px}.stone-chess-side{display:grid;grid-template-columns:1fr auto;gap:5px 12px}.stone-chess-side-label{grid-column:1/-1;padding-bottom:5px}.stone-chess-status{font-size:17px;min-height:0;margin:4px 0}.stone-chess-hint{grid-column:1/-1;min-height:0;margin:0;font-size:14px}.stone-chess-count{margin:0;grid-column:2;grid-row:2;align-self:center}.stone-chess-buttons{grid-column:1/-1;margin:8px 0}.stone-chess-rules,.stone-chess-footnote{grid-column:1/-1;margin:0}.stone-chess-footnote{font-size:11px}.stone-chess-cell{font-size:clamp(18px,5.5vw,30px)!important}}
 @media(max-height:520px) and (min-width:701px){.stone-chess-panel{padding:8px}.stone-chess-card{padding:10px 18px;max-height:calc(100dvh - 16px)}.stone-chess-header{margin-bottom:8px}.stone-chess-header h2{font-size:22px}.stone-chess-board{width:min(100%,76dvh)}.stone-chess-status{min-height:0;margin:8px 0}.stone-chess-hint{min-height:0;margin:4px 0}.stone-chess-layout{grid-template-columns:1fr 260px}.stone-chess-rules{padding-top:4px}.stone-chess-buttons{margin:8px 0}}
+/* Keep the board and match controls side by side on short landscape screens. */
+@media(orientation:landscape) and (max-height:520px) and (min-width:480px){
+ .stone-chess-panel{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));align-items:center}
+ .stone-chess-card{padding:8px 12px;max-height:calc(100dvh - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)));border-radius:16px}
+ .stone-chess-header{margin-bottom:6px;gap:8px}
+ .stone-chess-header h2{font-size:21px;line-height:1.2}
+ .stone-chess-eyebrow{font-size:10px;margin-bottom:2px}
+ .stone-chess-layout{grid-template-columns:minmax(0,1fr) minmax(150px,34%);gap:12px;align-items:start}
+ .stone-chess-board{width:min(100%,calc((100dvh - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)) - 72px)*.9));border-width:6px}
+ .stone-chess-side{display:block;min-width:0;max-height:calc(100dvh - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)) - 72px);overflow:auto;overscroll-behavior:contain}
+ .stone-chess-side-label{padding-bottom:4px;font-size:12px}
+ .stone-chess-status{margin:6px 0;min-height:0;font-size:17px;line-height:1.3}
+ .stone-chess-hint{margin:4px 0;min-height:0;font-size:13px;line-height:1.4}
+ .stone-chess-buttons{margin:6px 0;gap:6px}
+ .stone-chess-buttons button{padding:6px 9px;font-size:13px}
+ .stone-chess-count,.stone-chess-footnote{font-size:11px;margin:4px 0}
+ .stone-chess-rules{padding-top:4px}
+ .stone-chess-cell{font-size:clamp(13px,4.8dvh,25px)!important}
+}
