@@ -299,9 +299,9 @@
       }
       const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
       const mix = THREE.MathUtils.lerp;
-      let joinedPalms=0,groundSitBlend=0,kneelingHemBlend=0;
+      let joinedPalms=0,groundSitBlend=0,kneelingHemBlend=0,stoneStoolHemBlend=0;
       function pose(t, walking, prayerProgress = null) {
-        joinedPalms=0;groundSitBlend=0;
+        joinedPalms=0;groundSitBlend=0;stoneStoolHemBlend=0;
         root.userData.loungeBlend=0;
         root.rotation.x=0;root.rotation.z=0;
         legs.forEach(leg=>leg.visible=true);
@@ -391,6 +391,7 @@
         pose(t,false);mallet.visible=false;carriedIncense.visible=false;
         const seat=Number.isFinite(options.seatHeight)?options.seatHeight:.42,blend=smooth(options.blend??1);root.userData.loungeBlend=blend;
         if(kind==='sit'&&seat<=.18)groundSitBlend=blend;
+        if(kind==='sit'&&options.stoneStool===true)stoneStoolHemBlend=blend;
         body.position.y=mix(.46,seat,blend);body.rotation.set(kind==='read'?.025:0,0,0);head.rotation.x=kind==='read'?.17:.035;
         loungeLegs.visible=blend>.001;legs.forEach(leg=>leg.visible=blend<=.001);
         loungeLimbs.forEach((limb,i)=>{
@@ -545,7 +546,30 @@
         }
         const kneelingHem = new THREE.BufferAttribute(kneelingOffsets, 3);
         kneelingHem.name = 'Kneeling hem';
-        geometry.morphAttributes.position = [target, kneelingHem];
+        // At the stone table the thighs fold through 90 degrees. Lift the loose
+        // panel in the seated frame, then invert the torso/thigh blend so a lift
+        // does not turn into a backwards shove after skinning. Gather over the
+        // stool's rounded cap and fade into the free-hanging outside skirt.
+        const stoolOffsets = new Float32Array(p.count * 3);
+        const skin = geometry.attributes.skinIndex, weights = geometry.attributes.skinWeight;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+          const indices = [skin.getX(i),skin.getY(i),skin.getZ(i),skin.getW(i)];
+          const values = [weights.getX(i),weights.getY(i),weights.getZ(i),weights.getW(i)];
+          const total = values.reduce((sum,w)=>sum+w,0) || 1;
+          const thigh = values.reduce((sum,w,j)=>sum+((indices[j]===5||indices[j]===6)?w:0),0)/total;
+          const torso = 1-thigh;
+          const seatedY = torso*y+thigh*(z+.020);
+          const seatedZ = torso*z+thigh*(-y+.020);
+          const radial = Math.hypot(x,seatedZ+.160);
+          const lift = Math.max(0,.012-seatedY)*smooth((.430-radial)/.080);
+          const inverse = 1/(torso*torso+thigh*thigh);
+          stoolOffsets[3*i+1] = lift*torso*inverse;
+          stoolOffsets[3*i+2] = lift*thigh*inverse;
+        }
+        const stoneStoolHem = new THREE.BufferAttribute(stoolOffsets, 3);
+        stoneStoolHem.name = 'Stone stool seated hem';
+        geometry.morphAttributes.position = [target, kneelingHem, stoneStoolHem];
         geometry.morphTargetsRelative = true;
       }
       function refreshOutfit(){
@@ -683,6 +707,7 @@
        if(hem && !importedOutfit.fullAvatar){
         hem[0] = groundSitBlend;
         hem[1] = kneelingHemBlend;
+        hem[2] = stoneStoolHemBlend;
        }
        if(importedOutfit.fullAvatar)updateLegDrivers();
        root.updateMatrixWorld(true);outfitRootInverse.copy(root.matrixWorld).invert();
