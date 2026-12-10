@@ -1,0 +1,29 @@
+name: Blender wardrobe review
+on:
+  push:
+    branches:
+      - blender/quiet-temple-wardrobe-review-v2
+  workflow_dispatch:
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Build editable review scene and renders
+        run: blender --background --python tools/blender/build_wardrobe_review.py
+      - name: Upload Blender project and review evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: quiet-temple-blender-wardrobe-review
+          path: |
+            tools/blender/output/quiet-temple-wardrobe-review.blend
+            tools/blender/output/wardrobe-*.png
+            tools/blender/output/wardrobe-report.json
+          if-no-files-found: error
+          retention-days: 30
