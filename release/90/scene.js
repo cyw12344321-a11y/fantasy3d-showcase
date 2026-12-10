@@ -1167,12 +1167,17 @@
     const shelf=new T.CylinderGeometry(.32,.27,.13,8);
     const roof=new T.CylinderGeometry(.16,.48,.21,8);
     const tile=new T.BoxGeometry(1,1,1);
+    const footRing=new T.TorusGeometry(.405,.018,6,24);
+    footRing.rotateX(Math.PI/2);
+    const finialStem=new T.CylinderGeometry(.026,.038,.12,8);
+    const finial=new T.SphereGeometry(.075,10,8);
     const stone=new T.MeshStandardMaterial({color:0x737d77,roughness:.94});
     const rim=new T.MeshStandardMaterial({color:0x545f57,roughness:.83});
     const warm=new T.MeshStandardMaterial({color:0xc2a376,emissive:0xe3a356,emissiveIntensity:.33,roughness:.94});
     const windows=new T.CylinderGeometry(.29,.29,.32,8);
     for(const [x,z,y] of world.architecture.forecourtLanterns){
       batch.add(base,stone,[x,y+.07,z],[1,1,1]);
+      batch.add(footRing,rim,[x,y+.145,z],[1,1,1]);
       batch.add(post,stone,[x,y+.45,z],[1,1,1]);
       batch.add(shelf,rim,[x,y+.84,z],[1,1,1]);
       batch.add(windows,warm,[x,y+1.065,z],[1,1,1]);
@@ -1182,6 +1187,8 @@
       }
       batch.add(roof,stone,[x,y+1.405,z],[1,1,1]);
       batch.add(shelf,rim,[x,y+1.548,z],[.38,.7,.38]);
+      batch.add(finialStem,rim,[x,y+1.655,z],[1,1,1]);
+      batch.add(finial,stone,[x,y+1.755,z],[1,1,1]);
     }
     batch.finish();
     const drums=instances(T,root,1);

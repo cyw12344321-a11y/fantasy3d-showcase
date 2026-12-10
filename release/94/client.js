@@ -1093,7 +1093,7 @@ window.createTempleWellArt=function(T,well){
       }
       return result;
     }
-    const wishes=TempleWishRibbon.create(T,world.scene,navigation,toast);
+    const wishes=TempleWishRibbon.create(T,world.scene,navigation,toast,uploadedProps?.treeReady);
     function atWishTree(){
       return started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!companions.mountSubject&&wishes.near(player.root.position);
     }
@@ -1535,6 +1535,8 @@ window.createTempleWellArt=function(T,well){
         companions.updateRide(dt,clock,player,isMoving,isMoving,(x,z)=>(!onlineMode||network?.canRoam)&&!blocked(x,z));
         pets.update(dt,player.root);
       }
+      // Synced prayer tree visual update.
+      uploadedProps?.update(started?clock:now/1000,dt,started&&!paused?player.root.position:null,camera.position,gpuBudget.settings.effects);
       if (!paused || !started) world.update(started ? clock : now / 1000, dt, started ? player.root.position : null,camera.position,gpuBudget.settings.effects);
       shengbei?.update(dt);
       if(started&&!paused){rituals.updateIncense?.(dt);replacementStatue?.updateBlessing?.(dt);}
@@ -1625,7 +1627,7 @@ window.createTempleWellArt=function(T,well){
       requestHallDecor();
     }).catch(()=>{});
     addEventListener('online',()=>requestHallDecor(true));
-    addEventListener('pagehide',event=>{if(!event.persisted){world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();pets.dispose();}});
+    addEventListener('pagehide',event=>{if(!event.persisted){uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
       guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",

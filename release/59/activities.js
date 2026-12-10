@@ -403,7 +403,8 @@
           // Seated legs blend from the same ankle height as the visible standing shoe.
           // The scanned avatar uses these helpers as drivers with a different rest origin.
           const standingShoeY=importedOutfit?.fullAvatar ? .03 : -.035;
-          limb.shoe.position.copy(ankle).add(new THREE.Vector3(0,mix(standingShoeY,seat>.3?-.007:.003,blend),mix(.055,seat>.3?.055:-.055,blend)));limb.shoe.rotation.y=seat>.3?0:Math.PI*blend;
+          const seatedShoeZ=seat>.3?.055:importedOutfit?.fullAvatar?-.055:0;
+          limb.shoe.position.copy(ankle).add(new THREE.Vector3(0,mix(standingShoeY,seat>.3?-.007:.003,blend),mix(.055,seatedShoeZ,blend)));limb.shoe.rotation.y=seat>.3?0:Math.PI*blend;
           legs[i].position.copy(hip);legs[i].quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),knee.clone().sub(hip).normalize());
         });
         heldBook.visible=kind==='read'&&blend>.7;
@@ -629,7 +630,7 @@
       ];
       let cloudArmRest;
       const liveAxis=new THREE.Vector3(),swing=new THREE.Quaternion();
-      function alignCloudArm(matrix,index){
+      function alignClothArm(matrix,index){
         const left=index===1||index===3||index===8,arm=arms[left?0:1],palm=index>=8;
         const joint=index<3?arm.upper:arm.lower,pivot=palm?arm.palm:joint;
         const rest=cloudArmRest[left?0:1][index<3?'upper':palm?'palm':'lower'];
@@ -704,9 +705,11 @@
              e[13]+=Math.max(0,.001-floor);
              e[14]-=.055*kneel;
            }
-           if((i>=1&&i<=4)||i===8||i===9)alignCloudArm(matrix,i);
+           if((i>=1&&i<=4)||i===8||i===9)alignClothArm(matrix,i);
            if(joinedPalms>0&&(i===8||i===9))alignCloudPalm(matrix,i-8);
          }
+         // Grey sleeves use the same direct swing without downward-axis twist.
+         else if(i>=1&&i<=4)alignClothArm(matrix,i);
          importedOutfit.bones[i].matrix.copy(matrix);
          importedOutfit.bones[i].matrixWorldNeedsUpdate=true;
        });
@@ -2438,6 +2441,386 @@
  }};
 })();
 ;
+/* Four-colour tree light and bounded, locally rendered keepsakes. No currency awards. */
+(function(){
+ 'use strict';
+ function create(T,scene,tree,soil){
+  const root=new T.Group();root.name='Four colour wishing tree blessing';
+  root.position.set(soil.centreX,tree.position.y,soil.centreZ);root.layers.set(1);scene.add(root);
+  const palette=[0xffcc73,0x76e1d6,0xf29bcb,0xb5a1ff],colors=palette.map(c=>new T.Color(c));
+  const state={ready:false,loading:false,error:null,colours:4,activeDrops:0,collected:0,maxDrops:8,source:'assets/tree-treasures.glb'};
+  const ownedGeometries=new Set(),ownedMaterials=new Set(),templates=new Map(),drops=[];
+  const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let templateScene=null,disposed=false,nextLoad=0,nextDrop=0,sequence=0,seed=128271,pulse=0;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const add=mesh=>{mesh.layers.set(1);root.add(mesh);if(mesh.geometry&&!mesh.isSprite)ownedGeometries.add(mesh.geometry);if(mesh.material)ownedMaterials.add(mesh.material);return mesh;};
+  const pixels=new Uint8Array(32*32*4);
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+   const d=Math.hypot((x-15.5)/15.5,(y-15.5)/15.5),a=Math.pow(Math.max(0,1-d),2.4),i=(y*32+x)*4;
+   pixels.set([255,255,255,Math.round(a*255)],i);
+  }
+  const glow=new T.DataTexture(pixels,32,32);glow.needsUpdate=true;
+  const ribbons=[];
+  for(let k=0;k<4;k++){
+   const p=[],ix=[];
+   for(let i=0;i<=80;i++){
+    const t=i/80,a=k*Math.PI/2+t*Math.PI*2.15,r=2.7+Math.sin(t*Math.PI)*5.1,y=1.4+t*19.4;
+    const width=.035+.055*Math.sin(t*Math.PI);
+    for(const sign of [-1,1])p.push(Math.cos(a)*r,y+sign*width,Math.sin(a)*r);
+    if(i<80){const j=i*2;ix.push(j,j+1,j+2,j+1,j+3,j+2);}
+   }
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeBoundingSphere();
+   const material=new T.MeshBasicMaterial({color:palette[k],side:T.DoubleSide,transparent:true,opacity:.25,depthWrite:false,blending:T.AdditiveBlending});
+   const ribbon=add(new T.Mesh(g,material));ribbon.name='Blessing light ribbon '+k;ribbons.push(ribbon);
+  }
+  const halos=[];
+  for(let i=0;i<4;i++){
+   const halo=add(new T.Sprite(new T.SpriteMaterial({map:glow,color:palette[i],transparent:true,opacity:.13,depthWrite:false,blending:T.AdditiveBlending})));
+   const a=i*Math.PI/2;halo.position.set(Math.cos(a)*4.6,12+i*.7,Math.sin(a)*4.6);halo.scale.set(12,12,1);halos.push(halo);
+  }
+  const count=144,positions=new Float32Array(count*3),rgb=new Float32Array(count*3),specks=[];
+  for(let i=0;i<count;i++){const c=colors[i%4];rgb.set([c.r,c.g,c.b],i*3);specks.push({a:random()*Math.PI*2,r:2+random()*7,y:1.5+random()*19,s:.55+random()*.7});}
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(positions,3));geometry.setAttribute('color',new T.BufferAttribute(rgb,3));
+  geometry.boundingSphere=new T.Sphere(new T.Vector3(0,11,0),17);
+  const sparks=add(new T.Points(geometry,new T.PointsMaterial({map:glow,color:0xffffff,vertexColors:true,size:.27,transparent:true,opacity:.8,depthWrite:false,blending:T.AdditiveBlending})));
+  sparks.name='Four colour drifting lights';
+  const dropRoot=new T.Group();dropRoot.name='Wishing tree falling keepsakes';dropRoot.layers.set(1);scene.add(dropRoot);
+  const shadowGeometry=new T.CircleGeometry(.22,20);ownedGeometries.add(shadowGeometry);
+  function releaseModel(model){
+   if(!model)return;
+   const geometries=new Set(),materials=new Set();
+   model.traverse(o=>{if(o.isMesh){if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);}});
+   for(const g of geometries)g.dispose();for(const m of materials)m.dispose();model.clear();
+  }
+  async function load(){
+   if(disposed||state.loading||state.ready||!window.TempleGLB||Date.now()<nextLoad)return;
+   state.loading=true;let candidate;
+   try{
+    candidate=await window.TempleGLB.load(state.source);
+    if(disposed){releaseModel(candidate.scene);return;}
+    const groups=['Heart','Lotus','Gourd'].map(name=>{const group=candidate.scene.getObjectByName(name);if(!group)throw Error('Missing tree keepsake '+name);return [name,group];});
+    for(const [name,group] of groups)templates.set(name,group);
+    templateScene=candidate.scene;candidate=null;state.ready=true;state.error=null;
+   }catch(error){releaseModel(candidate?.scene);state.error=String(error?.message||error);nextLoad=Date.now()+15000;}
+   finally{state.loading=false;}
+  }
+  function landing(){
+   const nav=window.TempleNavigation;
+   for(let i=0;i<16;i++){
+    const a=random()*Math.PI*2,r=6.5+random()*2.1,x=soil.centreX+Math.cos(a)*r,z=soil.centreZ+Math.sin(a)*r;
+    if(!nav?.templeCanStand||nav.templeCanStand(x,z))return new T.Vector3(x,nav?.templeGroundHeight?.(x,z)??tree.position.y,z);
+   }
+   return null;
+  }
+  function spawn(){
+   const end=landing();if(!end)return;
+   const names=['Heart','Heart','Lotus','Gourd'],name=names[sequence++%names.length],source=templates.get(name);if(!source)return;
+   const model=source.clone(true),materials=[];
+   model.name='Falling '+name;
+   model.traverse(o=>{o.layers.set(1);if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.material=(Array.isArray(o.material)?o.material:[o.material]).map(m=>{const copy=m.clone();copy.transparent=true;materials.push(copy);return copy;});if(o.material.length===1)o.material=o.material[0];}});
+   model.scale.setScalar(1.3);dropRoot.add(model);
+   const a=Math.atan2(end.z-soil.centreZ,end.x-soil.centreX),r=3.8+random()*2.2;
+   const start=new T.Vector3(soil.centreX+Math.cos(a)*r,tree.position.y+11+random()*7,soil.centreZ+Math.sin(a)*r);
+   const shadowMaterial=new T.MeshBasicMaterial({color:0x352c25,transparent:true,opacity:0,depthWrite:false});
+   const shadow=new T.Mesh(shadowGeometry,shadowMaterial);shadow.name='Keepsake contact shadow';shadow.layers.set(1);shadow.rotation.x=-Math.PI/2;shadow.position.copy(end);shadow.position.y+=.025;dropRoot.add(shadow);
+   drops.push({model,materials,shadow,start,end,age:0,fall:3.8+random()*1.2,ttl:17+random()*4,phase:random()*Math.PI*2,collecting:false,collectedAge:0});
+  }
+  function remove(i){const d=drops[i];d.model.removeFromParent();d.shadow.removeFromParent();for(const m of d.materials)m.dispose();d.shadow.material.dispose();drops.splice(i,1);}
+  function update(time,dt=0,player,camera,quality=1){
+   if(disposed)return;
+   const view=camera||player,distance=view?Math.hypot(view.x-soil.centreX,view.z-soil.centreZ):0;
+   root.visible=distance<100;dropRoot.visible=distance<80;
+   const active=!!player&&Math.hypot(player.x-soil.centreX,player.z-soil.centreZ)<31;
+   if(active)load();
+   const step=Math.max(0,Math.min(Number.isFinite(dt)?dt:0,.08));
+   pulse=Math.max(0,pulse-step*1.2);
+   if(root.visible){
+    const motionTime=reduced?0:time;
+    ribbons.forEach((r,i)=>{r.rotation.y=motionTime*.045;r.material.opacity=(.19+Math.sin(motionTime*.7+i)*.045)*(quality<.6?.72:1)+pulse*.08;});
+    halos.forEach((h,i)=>{h.material.opacity=.10+Math.sin(motionTime*.5+i)*.025+pulse*.02;});
+    const limit=quality<.6?56:quality<.85?96:count;geometry.setDrawRange(0,limit);
+    for(let i=0;i<limit;i++){const p=specks[i],a=p.a+motionTime*.075*p.s;positions[i*3]=Math.cos(a)*p.r;positions[i*3+1]=1.4+(p.y+motionTime*.20*p.s)%20;positions[i*3+2]=Math.sin(a)*p.r;}
+    geometry.attributes.position.needsUpdate=true;
+   }
+   const capacity=quality<.6?4:8;state.maxDrops=capacity;
+   while(drops.length>capacity)remove(0);
+   if(active&&state.ready&&time>=nextDrop&&drops.length<capacity){spawn();nextDrop=time+(reduced?6:quality<.6?4.2:2.8);}
+   for(let i=drops.length-1;i>=0;i--){
+    const d=drops[i];if(player)d.age+=step;
+    const f=Math.min(1,d.age/d.fall);
+    if(d.collecting){
+     d.collectedAge+=step;const t=Math.min(1,d.collectedAge/.65);
+     if(player){d.model.position.lerp(new T.Vector3(player.x,player.y+1.15,player.z),Math.min(1,step*9));}
+     d.model.scale.setScalar(1.3*(1-t));d.shadow.material.opacity*=1-t;
+     if(t>=1){remove(i);continue;}
+    }else{
+     d.model.position.lerpVectors(d.start,d.end,f);
+     d.model.position.y=d.start.y+(d.end.y+.34-d.start.y)*f*f;
+     if(f<1&&!reduced){d.model.position.x+=Math.sin(d.age*1.5+d.phase)*.16;d.model.rotation.z=Math.sin(d.age*1.6+d.phase)*.14;}
+     else if(!reduced)d.model.position.y+=Math.sin(d.age*1.8+d.phase)*.055;
+     d.model.rotation.y=reduced?d.phase:d.age*.7+d.phase;
+     d.shadow.material.opacity=Math.max(0,f-.35)*.24;
+     if(f===1&&player&&Math.hypot(d.model.position.x-player.x,d.model.position.z-player.z)<1.15){d.collecting=true;state.collected++;pulse=1;}
+     const fade=Math.min(1,d.age/.45,Math.max(0,(d.ttl-d.age)/2));for(const m of d.materials)m.opacity=fade;
+     if(d.age>=d.ttl){remove(i);continue;}
+    }
+   }
+   state.activeDrops=drops.length;
+  }
+  function dispose(){
+   if(disposed)return;disposed=true;while(drops.length)remove(drops.length-1);state.activeDrops=0;state.ready=false;
+   releaseModel(templateScene);templateScene=null;templates.clear();
+   for(const g of ownedGeometries)g.dispose();for(const m of ownedMaterials)m.dispose();ownedGeometries.clear();ownedMaterials.clear();glow.dispose();root.removeFromParent();dropRoot.removeFromParent();root.clear();dropRoot.clear();
+  }
+  return {root,state,update,dispose};
+ }
+ window.TempleTreeBlessings={create};
+})();
+;
+(function(){
+ 'use strict';
+
+ function groundRoots(T,mesh,heightAt,stoneVertexRanges){
+  const g=mesh.geometry,p=g.attributes.position,scale=mesh.scale.y;
+  // The original stone ring is a single shell after welding duplicate UV seam vertices.
+  const stoneVertices=new Uint8Array(p.count);
+  for(const [start,count] of stoneVertexRanges)stoneVertices.fill(1,start,start+count);
+  const oldRibbons=[[.262,.297,.322,.362],[.357,.387,-.333,-.290]];
+  const indices=g.index.array,kept=[];
+  function oldRibbonAt(i,bounds){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   return y>.17&&y<.42&&x>=bounds[0]&&x<=bounds[1]&&z>=bounds[2]&&z<=bounds[3];
+  }
+  for(let i=0;i<indices.length;i+=3){
+   const a=indices[i],b=indices[i+1],c=indices[i+2];
+   if(!oldRibbons.some(box=>oldRibbonAt(a,box)&&oldRibbonAt(b,box)&&oldRibbonAt(c,box)))kept.push(a,b,c);
+  }
+  g.setIndex(kept);
+  const base=heightAt(mesh.position.x,mesh.position.z);
+  for(let i=0;i<p.count;i++){
+   const y=p.getY(i);
+   if(stoneVertices[i]||y>=.14)continue;
+   const x=p.getX(i)*scale,z=p.getZ(i)*scale;
+   const ground=heightAt(mesh.position.x+x,mesh.position.z+z);
+   // Lower the long, flat root runs more than the raised flare beside the trunk.
+   // The imported trunk axis is 0.65 m east of the placement origin.
+   const distance=Math.hypot(x-.65,z);
+   const depth=1.14+.52*T.MathUtils.smoothstep(distance,1.6,4);
+   const weight=1-T.MathUtils.smoothstep(y,.042,.14);
+   p.setY(i,y+(ground-base-depth)*weight/scale);
+  }
+  p.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();
+  return (indices.length-kept.length)/3;
+ }
+
+ function fillSoil(T,mesh,scene,heightAt,stoneVertexRanges){
+  const p=mesh.geometry.attributes.position,scale=mesh.scale.y,segments=192,rings=12;
+  const centreX=mesh.position.x+.65,centreZ=mesh.position.z;
+  const stone=new Uint8Array(p.count);
+  for(const [start,count] of stoneVertexRanges)stone.fill(1,start,start+count);
+  // Baked against the original stone wall at the soil height, including its
+  // folded inner surfaces. Independent perimeter rays in tree-upgrade.mjs
+  // verify this profile; mobile clients perform no wall-fitting raycasts.
+  const perimeterKey='57112|30eef0a2|22.002414234|44.000000|-0.167600|-12.000000|-0.1600|-0.1600|-0.1600|-0.1600|-0.1600|-0.1600|-0.1600|-0.1600';
+  const radius=[
+   5.0874306,5.0890147,5.1009193,5.1125639,5.0934847,5.0600838,4.9627723,4.9196869,
+   5.0965283,5.1760476,5.2318925,5.2722067,5.2860074,5.3071396,5.3384901,5.3607395,
+   5.3786513,5.3638651,5.3258346,5.2289479,5.1048765,5.2107196,5.343797,5.4081545,
+   5.4589816,5.4880382,5.5009607,5.4940351,5.4639674,5.4173936,5.3352559,5.1573708,
+   5.1638516,5.4057108,5.5246155,5.612476,5.6448464,5.6586854,5.680373,5.6849766,
+   5.6518187,5.5747647,5.3820891,5.3951877,5.5529839,5.5961062,5.6266181,5.6236383,
+   5.618042,5.6284493,5.6269344,5.618433,5.6030013,5.5562108,5.4825166,5.4484971,
+   5.413803,5.318587,5.1801067,4.6825151,4.5637962,4.6791223,4.9544404,5.2941833,
+   5.4132139,5.4867701,5.510855,5.5326736,5.5533386,5.5671278,5.5612994,5.5303789,
+   5.4383417,5.2687415,5.2392775,5.3585047,5.3848842,5.3668966,5.3542078,5.3317021,
+   5.2932334,5.1949381,5.0570097,5.0330357,5.1222892,5.1767083,5.1724769,5.1720416,
+   5.1243517,5.0674728,4.9754488,4.9998549,5.068045,5.1067997,5.1021128,5.1053053,
+   5.0874428,5.0744508,5.0273066,4.9373972,4.8305857,4.955798,5.0290063,5.0662625,
+   5.1192216,5.1745812,5.2230222,5.267337,5.3204606,5.3807027,5.4496053,5.4998078,
+   5.5324908,5.5408908,5.4965929,5.489346,5.6597561,5.783252,5.8736052,5.9245483,
+   5.9610212,5.9621512,5.9104516,5.8701559,6.0745173,6.1994993,6.2772053,6.3073583,
+   6.2609885,6.2034069,6.1389937,6.0875344,6.0130357,5.9176632,5.8262444,5.7112889,
+   5.8528526,6.0173306,6.1326284,6.2136759,6.2667554,6.2990371,6.3229748,6.3040497,
+   6.2544098,6.2422853,6.3008096,6.3380606,6.3629957,6.3517297,6.3285795,6.2722293,
+   6.2326693,6.1296538,5.9054054,5.9763073,6.1044451,6.1539488,6.1577731,6.1564764,
+   6.1414501,6.1179998,6.0560549,5.9985084,5.8899788,5.703106,5.7419115,5.8251642,
+   5.8421787,5.8248073,5.7597228,5.6527296,5.5894437,5.6178533,5.6303064,5.5858505,
+   5.5390666,5.5001049,5.4342241,5.3767102,5.2778198,5.1761001,5.0015918,4.9782964,
+   5.074468,5.1250955,5.1351636,5.1354387,5.1299332,5.1193525,5.1082019,5.0965451
+  ];
+  const grainAt=(dx,dz)=>.018*Math.sin(dx*6.1+dz*1.7)*Math.sin(dz*5.2-dx*.6);
+  function surface(x,z){
+   const dx=x-centreX,dz=z-centreZ,r=Math.hypot(dx,dz);
+   const angle=(Math.atan2(dz,dx)+Math.PI*2)/(Math.PI*2)*segments,index=Math.floor(angle)%segments;
+   const edge=T.MathUtils.lerp(radius[index],radius[(index+1)%segments],angle-Math.floor(angle));
+   const grain=grainAt(dx,dz);
+   return heightAt(x,z)+.67+.43*Math.pow(Math.max(0,1-r/edge),1.3)+grain;
+  }
+  const positions=[],colors=[],indices=[],uv=[];
+  const earth=new T.Color(0x685137),shade=new T.Color(0x3b3022),moss=new T.Color(0x59603a),color=new T.Color();
+  for(let ring=0;ring<=rings;ring++)for(let i=0;i<segments;i++){
+   const a=i/segments*Math.PI*2,t=ring/rings,r=radius[i]*t;
+   const x=centreX+Math.cos(a)*r,z=centreZ+Math.sin(a)*r;
+   positions.push(x,surface(x,z),z);uv.push((x-centreX)*.5,(z-centreZ)*.5);
+   color.copy(earth).lerp(shade,.13+.24*(.5+.5*Math.sin(x*9.7+z*14.3)));
+   if(t>.76)color.lerp(moss,.34*(.5+.5*Math.sin(i*1.7)));
+   colors.push(color.r,color.g,color.b);
+   if(ring<rings){const a0=ring*segments+i,b0=ring*segments+(i+1)%segments;indices.push(a0,b0,a0+segments,b0,b0+segments,a0+segments);}
+  }
+  const skirt=positions.length/3;
+  for(let i=0;i<segments;i++){
+   const a=i/segments*Math.PI*2,x=centreX+Math.cos(a)*radius[i],z=centreZ+Math.sin(a)*radius[i];
+   positions.push(x,heightAt(x,z)-.13,z);uv.push(0,0);colors.push(shade.r,shade.g,shade.b);
+   const top=rings*segments+i,next=rings*segments+(i+1)%segments;
+   indices.push(top,next,skirt+i,next,skirt+(i+1)%segments,skirt+i);
+  }
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  const pixels=new Uint8Array(64*64*4);let seed=260121;
+  for(let i=0;i<pixels.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=186+seed%70;pixels.set([v,v,v,255],i);}
+  const texture=new T.DataTexture(pixels,64,64);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.needsUpdate=true;
+  const material=new T.MeshStandardMaterial({vertexColors:true,map:texture,bumpMap:texture,bumpScale:.045,roughness:1});
+  const soil=new T.Mesh(geometry,material);soil.name='Wishing tree full soil bed';soil.layers.set(1);soil.receiveShadow=true;scene.add(soil);
+  let buriedVertices=0;
+  for(let i=0;i<p.count;i++)if(!stone[i]&&p.getY(i)<.17){
+   const x=mesh.position.x+p.getX(i)*scale,z=mesh.position.z+p.getZ(i)*scale;
+   const r=Math.hypot(x-centreX,z-centreZ),weight=T.MathUtils.smoothstep(r,1.1,1.9)*(1-T.MathUtils.smoothstep(p.getY(i),.14,.17));
+   const cap=(surface(x,z)-mesh.position.y-.12)/scale,old=p.getY(i);
+   if(old>cap&&weight>0){p.setY(i,old+(cap-old)*weight);buriedVertices++;}
+  }
+  p.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+  return {mesh:soil,heightAt:surface,centreX,centreZ,radius,perimeterKey,buriedVertices,triangles:indices.length/3};
+ }
+
+ function decorate(T,mesh,scene){
+  const root=new T.Group();root.name='Wishing tree branches and ribbons';root.position.copy(mesh.position);scene.add(root);
+  const add=part=>{part.layers.set(1);root.add(part);return part;};
+  let seed=624117;
+  const random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+  const vector=(x,y,z)=>new T.Vector3(x,y,z);
+  const dummy=new T.Object3D(),time={value:0};
+  const limbs=[
+   [[.61,5.7,.18],[2.2,6.3,.06],[4.5,6.7,.18],[6.9,8.8,1.15],.29],
+   [[.68,7.9,.03],[2.2,8.7,-2.3],[4.3,9.9,-4.6],[6.8,13,-5.65],.39],
+   [[.31,8.8,-.35],[-1.9,9.9,-1.9],[-4.5,11.4,-4],[-6.4,14.5,-4.25],.37],
+   [[.42,8.2,.12],[-2.2,8.9,1.3],[-4.9,11.1,2.7],[-7.25,13.3,3.15],.39],
+   [[.67,8.8,.43],[1.7,9.9,2.9],[2.5,11.8,6.6],[4.65,14.5,7.75],.35],
+   [[.04,9.65,-.5],[.1,11.2,-3],[-1.55,13.7,-6.5],[-2.9,16,-8],.31],
+   [[.09,10.7,.12],[-1,13.2,1.3],[-2.7,15.1,4],[-3.95,17,5.85],.28],
+   [[.89,10.8,-.45],[1.9,14.1,-.4],[3.9,16.9,-2.1],[5.2,18.9,-2.35],.27]
+  ];
+  const radius=(thickness,t)=>.022+(thickness-.022)*Math.pow(1-t,1.23);
+  const points=[],indices=[],barkColors=[],sprays=[];
+  const bark=new T.Color(0x65533b),barkShade=new T.Color(0x443526),color=new T.Color();
+  function branch(curve,thickness,steps,sides){
+   const frames=curve.computeFrenetFrames(steps,false),start=points.length/3;
+   for(let i=0;i<=steps;i++){
+    const t=i/steps,centre=curve.getPointAt(t),r=radius(thickness,t);
+    for(let j=0;j<sides;j++){
+     const angle=j/sides*Math.PI*2,ridge=r*(.94+.11*Math.sin(j*5.2+i*.81));
+     const p=centre.clone().addScaledVector(frames.normals[i],ridge*Math.cos(angle)).addScaledVector(frames.binormals[i],ridge*Math.sin(angle));
+     points.push(p.x,p.y,p.z);color.copy(bark).lerp(barkShade,.12+.36*(.5+.5*Math.sin(j*3.4+i*.91)));barkColors.push(color.r,color.g,color.b);
+     if(i===steps)continue;
+     const a=start+i*sides+j,b=start+i*sides+(j+1)%sides;
+     indices.push(a,b,a+sides,b,b+sides,a+sides);
+    }
+   }
+  }
+  function tie(curve,thickness,t){
+   const p=curve.getPointAt(t),axis=curve.getTangentAt(t);
+   const down=vector(0,-1,0).addScaledVector(axis,axis.y).normalize();
+   return {position:p.addScaledVector(down,radius(thickness,t)*.92),yaw:Math.atan2(-axis.z,axis.x)};
+  }
+  const anchors=[];
+  let playerAnchor;
+  limbs.forEach(([a,b,c,d,thickness],i)=>{
+   const limb=new T.CubicBezierCurve3(vector(...a),vector(...b),vector(...c),vector(...d));
+   branch(limb,thickness,15,8);
+   for(const t of [.48,.62,.77,.91]){
+    if(i===0&&t===.77){playerAnchor=tie(limb,thickness,t);continue;}
+    anchors.push(tie(limb,thickness,t));
+   }
+   for(const [j,t] of [.48,.65,.79,.92].entries()){
+    const origin=limb.getPointAt(t),direction=limb.getTangentAt(t);
+    const side=vector(-direction.z,0,direction.x).normalize().multiplyScalar((j+i)%2===0?1:-1);
+    const end=origin.clone().addScaledVector(direction,.62+random()*1.1).addScaledVector(side,1.12+random()*1.12);
+    end.y+=.95+random()*1.4;
+    const twig=new T.CubicBezierCurve3(origin,origin.clone().addScaledVector(direction,.57),end.clone().addScaledVector(side,-.45).add(vector(0,-.57,0)),end);
+    const twigRadius=radius(thickness,t)*.66;
+    branch(twig,twigRadius,7,6);
+    anchors.push(tie(twig,twigRadius,.56+random()*.24));
+    sprays.push(twig.getPointAt(.68),end);
+   }
+   sprays.push(limb.getPointAt(1));
+  });
+  const woodGeometry=new T.BufferGeometry();
+  woodGeometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  woodGeometry.setAttribute('color',new T.Float32BufferAttribute(barkColors,3));
+  woodGeometry.setIndex(indices);woodGeometry.computeVertexNormals();
+  const wood=add(new T.Mesh(woodGeometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.97,side:T.DoubleSide})));
+  wood.name='Wishing tree connected boughs';wood.receiveShadow=true;
+
+  const leafGeometry=new T.BufferGeometry();
+  leafGeometry.setAttribute('position',new T.Float32BufferAttribute([0,0,0,-.19,.025,.37,-.13,.012,.72,0,0,1,.13,.012,.72,.19,.025,.37,0,.078,.48],3));
+  leafGeometry.setIndex([0,1,6,1,2,6,2,3,6,3,4,6,4,5,6,5,0,6]);leafGeometry.computeVertexNormals();
+  const leavesPerSpray=24,greens=[0x435d22,0x587829,0x718c31,0x849e43,0x526928].map(value=>new T.Color(value));
+  const foliage=add(new T.InstancedMesh(leafGeometry,new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.84}),sprays.length*leavesPerSpray));
+  foliage.name='Wishing tree layered foliage';
+  let leaf=0;
+  for(const centre of sprays)for(let i=0;i<leavesPerSpray;i++){
+   const yaw=random()*Math.PI*2,length=.52+random()*.82;
+   const spread=Math.sqrt(random())*1.12;
+   dummy.position.copy(centre).add(vector(Math.sin(yaw)*spread,(random()-.45)*1.14,Math.cos(yaw)*spread));
+   dummy.rotation.set((random()-.46)*1.4,yaw,(random()-.5)*.85);dummy.scale.set(.66+random()*.66,1,length);dummy.updateMatrix();
+   foliage.setMatrixAt(leaf,dummy.matrix);foliage.setColorAt(leaf++,greens[Math.floor(random()*greens.length)]);
+  }
+  foliage.computeBoundingSphere();
+
+  const clothGeometry=new T.BufferGeometry(),cloth=[],triangles=[];
+  for(const side of [-1,1]){
+   const start=cloth.length/3;
+   for(let i=0;i<=8;i++){
+    const t=i/8,width=.072*(1-.19*t),x=side*(.016+.118*t)+.024*Math.sin(t*5.6);
+    for(const edge of [-1,1])cloth.push(x+edge*width,.019-t*(side===1?1:.73),side*.024+.065*Math.sin(t*4.9)+edge*.17*width*Math.sin(t*7.2));
+    if(i<8){const a=start+i*2;triangles.push(a,a+1,a+2,a+1,a+3,a+2);}
+   }
+  }
+  const knotSource=new T.SphereGeometry(1,8,5).scale(.10,.075,.062).translate(0,.022,0);
+  const knotStart=cloth.length/3;
+  cloth.push(...knotSource.attributes.position.array);
+  for(const i of knotSource.index.array)triangles.push(knotStart+i);
+  clothGeometry.setAttribute('position',new T.Float32BufferAttribute(cloth,3));clothGeometry.setIndex(triangles);clothGeometry.computeVertexNormals();knotSource.dispose();
+  const silk=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.61});
+  silk.onBeforeCompile=shader=>{
+   shader.uniforms.ribbonTime=time;shader.vertexShader='uniform float ribbonTime;\n'+shader.vertexShader;
+   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    float phase=0.0;
+    #ifdef USE_INSTANCING
+     phase=dot(instanceMatrix[3].xz,vec2(.71,.89));
+    #endif
+    float tail=max(0.0,-position.y-.08);
+    transformed.z+=sin(ribbonTime*1.9+phase+tail*3.2)*tail*tail*.16;
+    transformed.x+=sin(ribbonTime*1.1+phase)*tail*tail*.08;
+   `);
+  };
+  silk.customProgramCacheKey=()=> 'wishing-tree-ribbon-wind';
+  const reds=[0x9c2427,0xba292e,0xd0343b,0x8f1826,0xc9403e].map(value=>new T.Color(value));
+  const ribbons=add(new T.InstancedMesh(clothGeometry,silk,anchors.length));ribbons.name='Branch-tied red ribbons';
+  anchors.forEach(({position,yaw},i)=>{
+   dummy.position.copy(position);dummy.rotation.set(0,yaw,0);dummy.scale.set(.84+random()*.45,.72+random()*.76,1);dummy.updateMatrix();
+   ribbons.setMatrixAt(i,dummy.matrix);ribbons.setColorAt(i,reds[Math.floor(random()*reds.length)]);
+  });
+  ribbons.computeBoundingSphere();ribbons.boundingSphere.radius+=.22;
+  const personal=add(new T.Mesh(clothGeometry,silk.clone()));personal.name='Tied wish ribbon';
+  personal.material.color.setHex(0xe94444);personal.material.onBeforeCompile=silk.onBeforeCompile;personal.material.customProgramCacheKey=silk.customProgramCacheKey;
+  personal.position.copy(playerAnchor.position);personal.rotation.y=playerAnchor.yaw;personal.scale.set(1.5,1.32,1.16);personal.visible=false;
+  return {personal,update:t=>{time.value=t;},branches:limbs.length*5,leaves:leaf,ribbons:anchors.length};
+ }
+
+ window.TempleWishingTree={groundRoots,fillSoil,decorate};
+})();
+;
 /* User-supplied models; originals remain untouched. Shared geometry for both oil lamps. */
 (function(){
  'use strict';
@@ -2450,7 +2833,7 @@
    for(const key of['position','uv']){const a=m.attributes[key],size=key==='position'?3:2,packed=new Uint16Array(bytes,a.byteOffset,a.length),values=new Float32Array(a.length);for(let i=0;i<values.length;i++)values[i]=a.min[i%size]+packed[i]/65535*a.scale[i%size];geometry.setAttribute(key,new T.BufferAttribute(values,size));}
    const normal=m.attributes.normal,index=m.attributes.index;geometry.setAttribute('normal',new T.BufferAttribute(new Int8Array(bytes,normal.byteOffset,normal.length),3,true));geometry.setIndex(new T.BufferAttribute(new Uint32Array(bytes,index.byteOffset,index.length),1));geometry.computeBoundingBox();geometry.computeBoundingSphere();
    const texture=await TempleAssets.texture(T,'assets/'+m.texture);texture.colorSpace=T.SRGBColorSpace;texture.flipY=true;texture.anisotropy=4;
-   const material=new T.MeshStandardMaterial({map:texture,metalness,roughness,side:T.DoubleSide});state.assets[name]={ready:true,triangles:m.triangleCount,bytes:m.compressedBytes,sourceSha256:m.sourceSha256};return{geometry,material};
+   const material=new T.MeshStandardMaterial({map:texture,metalness,roughness,side:T.DoubleSide});state.assets[name]={ready:true,triangles:m.triangleCount,bytes:m.compressedBytes,sourceSha256:m.sourceSha256};return{geometry,material,stoneVertexRanges:m.stoneVertexRanges};
   }
   function place(asset,name,position,height,exterior=false){
    const mesh=new T.Mesh(asset.geometry,asset.material),bounds=asset.sourceBounds||asset.geometry.boundingBox,scale=height/(bounds.max.y-bounds.min.y),supportY=position[1],inset=.004;
@@ -2496,9 +2879,21 @@
    p.needsUpdate=n.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();
    state.oilFlame={widthScale:sx,heightScale:sy,vertices:count,baseY:bounds.min.y,tipY:bounds.min.y+(bounds.max.y-bounds.min.y)*sy};return state.oilFlame;
   }
+  let tree,blessings,disposed=false;
+  const treeReady=coreReady.then(()=>TempleAssets.yieldFrame()).then(()=>load('wishing-tree',0,.92)).then(asset=>{
+   const spec=L.props.wishingTree,[x,,z]=spec.position;
+   const mesh=place(asset,'祈愿树',[x,nav.templeStoneHeight(x,z),z],spec.height,true);
+   const retiredRibbons=TempleWishingTree.groundRoots(T,mesh,nav.templeStoneHeight,asset.stoneVertexRanges);
+   const soil=TempleWishingTree.fillSoil(T,mesh,world.scene,nav.templeStoneHeight,asset.stoneVertexRanges);
+   tree=TempleWishingTree.decorate(T,mesh,world.scene);
+   if(!disposed)blessings=window.TempleTreeBlessings?.create(T,world.scene,mesh,soil);
+   state.wishingTree={branches:tree.branches,leaves:tree.leaves,branchRibbons:tree.ribbons,retiredRibbonTriangles:retiredRibbons,soil:{triangles:soil.triangles,buriedVertices:soil.buriedVertices},blessings:blessings?.state};
+   tree.soil=soil;
+   return tree;
+  });
   const tasks=[
    coreReady.then(()=>TempleAssets.yieldFrame()).then(()=>load('caishen',.12,.56)).then(asset=>place(asset,'财神',L.props.caishen.position,L.props.caishen.height)),
-   coreReady.then(()=>TempleAssets.yieldFrame()).then(()=>load('wishing-tree',0,.92)).then(asset=>{const spec=L.props.wishingTree,[x,,z]=spec.position;return place(asset,'祈愿树',[x,nav.templeStoneHeight(x,z)+.025,z],spec.height,true);}),
+   treeReady,
    coreReady.then(()=>load('incense-burner',.35,.52)).then(asset=>{const anchor=world.propAnchors.burner,main=place(asset,'上传的香炉',anchor.position,L.props.burner.height);fillIncenseAsh(main,anchor,world.rituals.incense.burner,'hall');anchor.fallback.visible=false;const wealth=world.propAnchors.wealthBurner,second=place(asset,'财神殿香炉',wealth.position,L.props.wealthBurner.height);fillIncenseAsh(second,wealth,world.rituals.wealthIncense.burner,'wealth');wealth.fallback.visible=false;}),
    coreReady.then(()=>load('oil-lamp',.25,.57)).then(asset=>{
     const flame=enlargeOilFlame(asset);
@@ -2507,7 +2902,7 @@
    })
   ];
   const ready=Promise.all(tasks.map(p=>p.catch(e=>{state.errors.push(String(e.message||e));console.error('Uploaded prop:',e);}))).then(()=>{state.ready=state.errors.length===0;});
-  return{state,ready};
+  return{state,ready,treeReady,update:(time,dt,player,camera,quality=1)=>{if(disposed)return;tree?.update(time);blessings?.update(time,dt,player,camera,quality);},dispose:()=>{if(disposed)return;disposed=true;blessings?.dispose();}};
  }};
 })();
 ;
@@ -3442,26 +3837,17 @@
     if(!data || typeof data.wish!=='string'||!Number.isSafeInteger(data.flowers)||data.flowers<0)return empty();
     return {wish:data.wish.slice(0,240),flowers:data.flowers};
   }
-  function create(T,scene,navigation,notice){
+  function create(T,scene,navigation,notice,treeReady){
     const tree=navigation.templeSceneLayout.props.wishingTree;
     const [x,,z]=tree.position;
     const ui=document.getElementById('wish-dialog'),form=ui.querySelector('form');
     const heading=ui.querySelector('h2'),label=ui.querySelector('label'),input=ui.querySelector('textarea');
     const written=ui.querySelector('blockquote'),submit=ui.querySelector('[type=submit]'),close=ui.querySelector('[type=button]'),hint=ui.querySelector('small');
     const words=()=>copy[window.TempleI18n?.locale]||copy[document.documentElement.lang]||copy[document.documentElement.lang.split('-')[0]]||copy.en;
-    let data=empty(),openedWish='';
+    let data=empty(),openedWish='',ribbon;
     try{data=read();}catch(_){}
-    const mark=new T.Group();mark.name='Personal wish ribbon and flowers';scene.add(mark);
+    const mark=new T.Group();mark.name='Personal wish flowers';scene.add(mark);
     const ground=(a,b)=>navigation.templeGroundHeight(a,b);
-    const crimson=new T.MeshStandardMaterial({color:0xa63838,side:T.DoubleSide,roughness:.84});
-    const ribbon=new T.Group();ribbon.name='Tied wish ribbon';mark.add(ribbon);
-    const ribbonX=x+tree.collisionRadius-.45;
-    ribbon.position.set(ribbonX,ground(ribbonX,z)+2.12,z);
-    for(const side of [-1,1]){
-      const tail=new T.Mesh(new T.PlaneGeometry(.13,.68),crimson);
-      tail.position.set(side*.074,-.29,.025);tail.rotation.z=side*.18;tail.rotation.y=Math.PI/2-.25;ribbon.add(tail);
-    }
-    ribbon.add(new T.Mesh(new T.SphereGeometry(.11,8,5),crimson));
     const flowers=new T.Group();mark.add(flowers);
     const petals=new T.MeshStandardMaterial({color:0xf3b78c,roughness:.85});
     const gold=new T.MeshStandardMaterial({color:0xd99b43,roughness:.85});
@@ -3475,7 +3861,7 @@
     }
     const centre=new T.Mesh(petalGeometry,gold);centre.scale.set(.65,.43,.65);centre.position.y=.415;flower.add(centre);
     function syncScene(){
-      ribbon.visible=!!data.wish;
+      if(ribbon)ribbon.visible=!!data.wish;
       const count=Math.min(12,data.flowers);
       while(flowers.children.length>count)flowers.remove(flowers.children[flowers.children.length-1]);
       while(flowers.children.length<count){
@@ -3505,9 +3891,10 @@
       catch(_){hint.textContent=words()[9];}
     };
     window.addEventListener('storage',e=>{if(e.key===key||e.key===null){try{data=read();syncScene();if(ui.open)renderForm();}catch(_){}}});
+    treeReady?.then(tree=>{ribbon=tree.personal;syncScene();},()=>{});
     syncScene();
     return {
-      near(p){return Math.hypot(p.x-x,p.z-z)<=tree.collisionRadius+2.6;},
+      near(p){return !!ribbon&&Math.hypot(p.x-x,p.z-z)<=tree.collisionRadius+2.6;},
       label(){return words()[data.wish?2:1];},
       open(){
         if(ui.open)return;
