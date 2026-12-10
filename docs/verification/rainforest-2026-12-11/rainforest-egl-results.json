@@ -1,0 +1,882 @@
+{
+  "threeRevision": "186",
+  "sceneHash": "06de94e9ff8ec6961ec7e335782fb169bc09bb783456626b60cb9fe0f2a035ff",
+  "egl": "1.5",
+  "glVersion": "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
+  "renderer": "llvmpipe (LLVM 19.1.7, 256 bits)",
+  "requests": [
+    "assets/nature/sparse-grass-color-1k.webp",
+    "assets/nature/sparse-grass-normal-512.webp",
+    "assets/nature/bark-brown-color-1k.webp",
+    "assets/nature/bark-brown-normal-512.webp",
+    "assets/nature/shrub-03-leaf-256.webp",
+    "assets/nature/grass-medium-1k.webp"
+  ],
+  "grassAssets": {
+    "ready": true,
+    "nearTriangles": 139,
+    "farTriangles": 18,
+    "nearInstances": 0,
+    "farInstances": 0,
+    "error": null
+  },
+  "programs": 57,
+  "passed": 57,
+  "results": [
+    {
+      "label": "fallback / Continuous coastal island terrain",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Continuous coastal island terrain / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Coastal trees with tapered natural forks",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Coastal trees with tapered natural forks / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Open coastal canopies with folded leaves",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Open coastal canopies with folded leaves / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Wind brushed meadow grass",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Wind brushed meadow grass / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Close meadow grass with scanned blades",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Close meadow grass with scanned blades / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Rainforest broadleaf understory",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "fallback / Rainforest broadleaf understory / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Continuous coastal island terrain",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Continuous coastal island terrain / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Coastal trees with tapered natural forks",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Coastal trees with tapered natural forks / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Open coastal canopies with folded leaves",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Open coastal canopies with folded leaves / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Wind brushed meadow grass",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Wind brushed meadow grass / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Close meadow grass with scanned blades",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Close meadow grass with scanned blades / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest broadleaf understory",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest broadleaf understory / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest near TreeNearLeaves",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest near TreeNearLeaves / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest near TreeNearLeaves / depth",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest near TreeNearWood",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest near TreeNearWood / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest far TreeFarLeaves",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest far TreeFarLeaves / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest far TreeFarLeaves / depth",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest far TreeFarWood",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "normal-only / Rainforest far TreeFarWood / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Continuous coastal island terrain",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Continuous coastal island terrain / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Coastal trees with tapered natural forks",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Coastal trees with tapered natural forks / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Open coastal canopies with folded leaves",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Open coastal canopies with folded leaves / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Wind brushed meadow grass",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Wind brushed meadow grass / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Close meadow grass with scanned blades",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Close meadow grass with scanned blades / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Close meadow grass with scanned blades / depth",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest broadleaf understory",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest broadleaf understory / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest near TreeNearLeaves",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest near TreeNearLeaves / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest near TreeNearLeaves / depth",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest near TreeNearWood",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest near TreeNearWood / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest far TreeFarLeaves",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest far TreeFarLeaves / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest far TreeFarLeaves / depth",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest far TreeFarWood",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    },
+    {
+      "label": "all-loaded / Rainforest far TreeFarWood / shadows",
+      "vertex": {
+        "ok": true,
+        "log": ""
+      },
+      "fragment": {
+        "ok": true,
+        "log": ""
+      },
+      "link": {
+        "ok": true,
+        "log": ""
+      }
+    }
+  ]
+}

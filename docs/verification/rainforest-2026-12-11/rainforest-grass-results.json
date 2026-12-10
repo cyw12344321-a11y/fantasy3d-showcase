@@ -1,0 +1,115 @@
+{
+  "passed": true,
+  "sceneHash": "06de94e9ff8ec6961ec7e335782fb169bc09bb783456626b60cb9fe0f2a035ff",
+  "reports": [
+    {
+      "mode": "success",
+      "compact": false,
+      "fallbackCount": 8347,
+      "assetState": {
+        "ready": true,
+        "nearTriangles": 139,
+        "farTriangles": 18,
+        "nearInstances": 0,
+        "farInstances": 8347,
+        "error": null,
+        "understoryInstances": 471
+      },
+      "frames": 5,
+      "instances": {
+        "near": 1791,
+        "far": 7927,
+        "overlap": 1371
+      },
+      "stableSharedClumps": 8058,
+      "snowRoundTrip": true,
+      "teleportCounts": {
+        "near": 1784,
+        "far": 8079
+      },
+      "geometries": {
+        "nearVertices": 174,
+        "nearTriangles": 139,
+        "farVertices": 24,
+        "farTriangles": 18
+      }
+    },
+    {
+      "mode": "success",
+      "compact": true,
+      "fallbackCount": 4303,
+      "assetState": {
+        "ready": true,
+        "nearTriangles": 139,
+        "farTriangles": 18,
+        "nearInstances": 0,
+        "farInstances": 4303,
+        "error": null,
+        "understoryInstances": 216
+      },
+      "frames": 2,
+      "instances": {
+        "near": 1023,
+        "far": 4216,
+        "overlap": 936
+      },
+      "stableSharedClumps": 4032,
+      "snowRoundTrip": true,
+      "teleportCounts": {
+        "near": 1017,
+        "far": 4132
+      },
+      "geometries": {
+        "nearVertices": 174,
+        "nearTriangles": 139,
+        "farVertices": 24,
+        "farTriangles": 18
+      }
+    },
+    {
+      "mode": "texture-fail",
+      "compact": false,
+      "fallbackCount": 8347,
+      "assetState": {
+        "ready": false,
+        "nearTriangles": 15,
+        "farTriangles": 15,
+        "nearInstances": 0,
+        "farInstances": 8347,
+        "error": null,
+        "understoryInstances": 471
+      },
+      "fallbackRetained": true
+    },
+    {
+      "mode": "model-fail",
+      "compact": false,
+      "fallbackCount": 8347,
+      "assetState": {
+        "ready": false,
+        "nearTriangles": 15,
+        "farTriangles": 15,
+        "nearInstances": 0,
+        "farInstances": 8347,
+        "error": "QA model unavailable",
+        "understoryInstances": 471
+      },
+      "fallbackRetained": true
+    },
+    {
+      "mode": "bad-geometry",
+      "compact": false,
+      "fallbackCount": 8347,
+      "assetState": {
+        "ready": false,
+        "nearTriangles": 15,
+        "farTriangles": 15,
+        "nearInstances": 0,
+        "farInstances": 8347,
+        "error": "Incomplete grass geometry",
+        "understoryInstances": 471
+      },
+      "fallbackRetained": true
+    }
+  ]
+}

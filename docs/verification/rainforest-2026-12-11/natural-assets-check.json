@@ -1,0 +1,976 @@
+[
+  {
+    "baselineRef": "d2ccf6236c4051048bfb301cadea1540f5f527af",
+    "compact": false,
+    "treeState": {
+      "style": "natural-coastal-ph-1",
+      "trees": 252,
+      "spraysPerTree": 18,
+      "triangles": 731808,
+      "drawCalls": 2,
+      "texturedLeaves": true
+    },
+    "grassTriangles": 18,
+    "grassCapacity": 16641,
+    "grassWork": {
+      "lastMs": 1.7462130000003526,
+      "maxMs": 2.8348040000000765,
+      "builds": 4
+    },
+    "samples": [
+      {
+        "camera": {
+          "x": 80,
+          "y": 0,
+          "z": 100
+        },
+        "oldClumps": 7776,
+        "newClumps": 8068,
+        "oldTriangles": 116640,
+        "newTriangles": 145224
+      },
+      {
+        "camera": {
+          "x": -95,
+          "y": 0,
+          "z": 140
+        },
+        "oldClumps": 7796,
+        "newClumps": 7875,
+        "oldTriangles": 116940,
+        "newTriangles": 141750
+      },
+      {
+        "camera": {
+          "x": 30,
+          "y": 0,
+          "z": 220
+        },
+        "oldClumps": 7804,
+        "newClumps": 7817,
+        "oldTriangles": 117060,
+        "newTriangles": 140706
+      }
+    ],
+    "geometryFinite": true,
+    "cameraObstaclesUnchanged": true,
+    "snowRoundTrip": true,
+    "texturePaths": [
+      "assets/nature/sparse-grass-color-1k.webp",
+      "assets/nature/sparse-grass-normal-512.webp",
+      "assets/nature/bark-brown-color-1k.webp",
+      "assets/nature/bark-brown-normal-512.webp",
+      "assets/nature/shrub-03-leaf-256.webp",
+      "assets/nature/grass-medium-1k.webp"
+    ],
+    "materials": [
+      {
+        "name": "Left and right footprints in snow",
+        "map": null,
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": true,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Continuous coastal island terrain",
+        "map": {
+          "path": "assets/nature/sparse-grass-color-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": {
+          "path": "assets/nature/sparse-grass-normal-512.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": ""
+        },
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          0.16,
+          0.16
+        ],
+        "terrainTextureBlend": 0.46,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Coastal trees with tapered natural forks",
+        "map": {
+          "path": "assets/nature/bark-brown-color-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": {
+          "path": "assets/nature/bark-brown-normal-512.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": ""
+        },
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          0.38,
+          0.38
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Open coastal canopies with folded leaves",
+        "map": {
+          "path": "assets/nature/shrub-03-leaf-256.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Wind brushed meadow grass",
+        "map": {
+          "path": "assets/nature/grass-medium-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.38,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Close meadow grass with scanned blades",
+        "map": {
+          "path": "assets/nature/grass-medium-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.38,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest broadleaf understory",
+        "map": {
+          "path": "assets/nature/shrub-03-leaf-256.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Scattered beach stones",
+        "map": null,
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest near TreeNearLeaves",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-0.png",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest near TreeNearWood",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-1.jpg",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest far TreeFarLeaves",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-0.png",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest far TreeFarWood",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-1.jpg",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      }
+    ]
+  },
+  {
+    "baselineRef": "d2ccf6236c4051048bfb301cadea1540f5f527af",
+    "compact": true,
+    "treeState": {
+      "style": "natural-coastal-ph-1",
+      "trees": 252,
+      "spraysPerTree": 14,
+      "triangles": 449568,
+      "drawCalls": 2,
+      "texturedLeaves": true
+    },
+    "grassTriangles": 18,
+    "grassCapacity": 8649,
+    "grassWork": {
+      "lastMs": 1.652390999999625,
+      "maxMs": 2.342732000000069,
+      "builds": 3
+    },
+    "samples": [
+      {
+        "camera": {
+          "x": 80,
+          "y": 0,
+          "z": 100
+        },
+        "oldClumps": 3593,
+        "newClumps": 4237,
+        "oldTriangles": 53895,
+        "newTriangles": 76266
+      },
+      {
+        "camera": {
+          "x": -95,
+          "y": 0,
+          "z": 140
+        },
+        "oldClumps": 3505,
+        "newClumps": 4142,
+        "oldTriangles": 52575,
+        "newTriangles": 74556
+      },
+      {
+        "camera": {
+          "x": 30,
+          "y": 0,
+          "z": 220
+        },
+        "oldClumps": 3519,
+        "newClumps": 4298,
+        "oldTriangles": 52785,
+        "newTriangles": 77364
+      }
+    ],
+    "geometryFinite": true,
+    "cameraObstaclesUnchanged": true,
+    "snowRoundTrip": true,
+    "texturePaths": [
+      "assets/nature/sparse-grass-color-1k.webp",
+      "assets/nature/sparse-grass-normal-512.webp",
+      "assets/nature/bark-brown-color-1k.webp",
+      "assets/nature/bark-brown-normal-512.webp",
+      "assets/nature/shrub-03-leaf-256.webp",
+      "assets/nature/grass-medium-1k.webp"
+    ],
+    "materials": [
+      {
+        "name": "Left and right footprints in snow",
+        "map": null,
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": true,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Continuous coastal island terrain",
+        "map": {
+          "path": "assets/nature/sparse-grass-color-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": {
+          "path": "assets/nature/sparse-grass-normal-512.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": ""
+        },
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          0.16,
+          0.16
+        ],
+        "terrainTextureBlend": 0.46,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Coastal trees with tapered natural forks",
+        "map": {
+          "path": "assets/nature/bark-brown-color-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": {
+          "path": "assets/nature/bark-brown-normal-512.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": ""
+        },
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          0.38,
+          0.38
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Open coastal canopies with folded leaves",
+        "map": {
+          "path": "assets/nature/shrub-03-leaf-256.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Wind brushed meadow grass",
+        "map": {
+          "path": "assets/nature/grass-medium-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.38,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Close meadow grass with scanned blades",
+        "map": {
+          "path": "assets/nature/grass-medium-1k.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.38,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest broadleaf understory",
+        "map": {
+          "path": "assets/nature/shrub-03-leaf-256.webp",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": true,
+          "wrapS": 1001,
+          "wrapT": 1001,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Scattered beach stones",
+        "map": null,
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest near TreeNearLeaves",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-0.png",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest near TreeNearWood",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-1.jpg",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest far TreeFarLeaves",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-0.png",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0.42,
+        "opacity": 1,
+        "transparent": false,
+        "side": 2,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      },
+      {
+        "name": "Rainforest far TreeFarWood",
+        "map": {
+          "path": "/workspace/scratch/93ff07f7fc2e/tree-review-images/tree-small-02-game-1.jpg",
+          "repeat": [
+            1,
+            1
+          ],
+          "offset": [
+            0,
+            0
+          ],
+          "center": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "flipY": false,
+          "wrapS": 1000,
+          "wrapT": 1000,
+          "colorSpace": "srgb"
+        },
+        "normal": null,
+        "alphaMap": null,
+        "alphaTest": 0,
+        "opacity": 1,
+        "transparent": false,
+        "side": 0,
+        "normalScale": [
+          1,
+          1
+        ],
+        "terrainTextureBlend": null,
+        "terrainWorldRepeat": 2.8
+      }
+    ]
+  }
+]

@@ -1,0 +1,187 @@
+{
+  "passed": true,
+  "sceneHash": "06de94e9ff8ec6961ec7e335782fb169bc09bb783456626b60cb9fe0f2a035ff",
+  "navigation": "release/94/navigation.js",
+  "original48Preserved": true,
+  "forestTreesAdded": 204,
+  "reports": [
+    {
+      "mode": "success",
+      "compact": false,
+      "trees": 252,
+      "state": {
+        "ready": true,
+        "source": "Poly Haven Tree Small 02 / CC0",
+        "trees": 252,
+        "nearTrees": 15,
+        "farTrees": 237,
+        "nearTriangles": 17046,
+        "farTriangles": 1989,
+        "error": null,
+        "height": 4.619348993524909,
+        "trunkRadius": 0.18528800528222059
+      },
+      "lodTransitions": [
+        {
+          "distance": 39,
+          "level": "near"
+        },
+        {
+          "distance": 42,
+          "level": "near"
+        },
+        {
+          "distance": 45,
+          "level": "far"
+        },
+        {
+          "distance": 41,
+          "level": "far"
+        },
+        {
+          "distance": 39,
+          "level": "near"
+        },
+        {
+          "distance": 241,
+          "level": "culled"
+        }
+      ],
+      "placement": {
+        "referenceHeight": 4.619348993524909,
+        "sourceTrunkRadius": 0.18528800528222059,
+        "maxRenderedTrunkRadius": 0.4699999999999999,
+        "collisionRadius": 0.5,
+        "treeHeightPreserved": true,
+        "rootBurial": 0.28
+      },
+      "depthUniformsShared": true,
+      "snowRoundTrip": true,
+      "renderedState": {
+        "ready": true,
+        "source": "Poly Haven Tree Small 02 / CC0",
+        "trees": 252,
+        "nearTrees": 24,
+        "farTrees": 228,
+        "nearTriangles": 17046,
+        "farTriangles": 1989,
+        "error": null,
+        "height": 4.619348993524909,
+        "trunkRadius": 0.18528800528222059
+      }
+    },
+    {
+      "mode": "success",
+      "compact": true,
+      "trees": 252,
+      "state": {
+        "ready": true,
+        "source": "Poly Haven Tree Small 02 / CC0",
+        "trees": 252,
+        "nearTrees": 2,
+        "farTrees": 250,
+        "nearTriangles": 17046,
+        "farTriangles": 1989,
+        "error": null,
+        "height": 4.619348993524909,
+        "trunkRadius": 0.18528800528222059
+      },
+      "lodTransitions": [
+        {
+          "distance": 23,
+          "level": "near"
+        },
+        {
+          "distance": 26,
+          "level": "near"
+        },
+        {
+          "distance": 29,
+          "level": "far"
+        },
+        {
+          "distance": 25,
+          "level": "far"
+        },
+        {
+          "distance": 23,
+          "level": "near"
+        },
+        {
+          "distance": 181,
+          "level": "culled"
+        }
+      ],
+      "placement": {
+        "referenceHeight": 4.619348993524909,
+        "sourceTrunkRadius": 0.18528800528222059,
+        "maxRenderedTrunkRadius": 0.4699999999999999,
+        "collisionRadius": 0.5,
+        "treeHeightPreserved": true,
+        "rootBurial": 0.28
+      },
+      "depthUniformsShared": true,
+      "snowRoundTrip": true,
+      "renderedState": {
+        "ready": true,
+        "source": "Poly Haven Tree Small 02 / CC0",
+        "trees": 252,
+        "nearTrees": 7,
+        "farTrees": 191,
+        "nearTriangles": 17046,
+        "farTriangles": 1989,
+        "error": null,
+        "height": 4.619348993524909,
+        "trunkRadius": 0.18528800528222059
+      }
+    },
+    {
+      "mode": "load-fail",
+      "compact": false,
+      "trees": 252,
+      "state": {
+        "ready": false,
+        "source": "Poly Haven Tree Small 02 / CC0",
+        "trees": 252,
+        "nearTrees": 0,
+        "farTrees": 0,
+        "nearTriangles": 0,
+        "farTriangles": 0,
+        "error": "QA GLB unavailable"
+      },
+      "fallbackRetained": true
+    },
+    {
+      "mode": "missing-lod",
+      "compact": false,
+      "trees": 252,
+      "state": {
+        "ready": false,
+        "source": "Poly Haven Tree Small 02 / CC0",
+        "trees": 252,
+        "nearTrees": 0,
+        "farTrees": 0,
+        "nearTriangles": 0,
+        "farTriangles": 0,
+        "error": "Rainforest tree detail groups missing"
+      },
+      "fallbackRetained": true
+    },
+    {
+      "mode": "invalid-height",
+      "compact": false,
+      "trees": 252,
+      "state": {
+        "ready": false,
+        "source": "Poly Haven Tree Small 02 / CC0",
+        "trees": 252,
+        "nearTrees": 0,
+        "farTrees": 0,
+        "nearTriangles": 0,
+        "farTriangles": 0,
+        "error": "Invalid rainforest tree scale"
+      },
+      "fallbackRetained": true
+    }
+  ]
+}

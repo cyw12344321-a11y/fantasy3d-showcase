@@ -1,0 +1,101 @@
+{
+  "scope": "Executed actual navigation source in isolated Node VM. Geometry, collision and route checks; not a live WebGL playtest.",
+  "sha256": "1feb4a8f9f89c198397025e9aa951a8731e8c16c2fbaf4e09ec3222c2e662328",
+  "passed": 7,
+  "total": 7,
+  "checks": [
+    {
+      "name": "Spatial hash exactly matches full-scan navigation at random points, tree centres and cell boundaries",
+      "passed": true,
+      "details": {
+        "randomPoints": 4096,
+        "treeCentres": 252,
+        "nearCollisionBoundaries": 3024,
+        "cellBoundaryPoints": 384,
+        "totalComparisons": 7756,
+        "cellSize": 8
+      }
+    },
+    {
+      "name": "All original 48 tree fields are unchanged and full planting is deterministic",
+      "passed": true,
+      "details": {
+        "original": 48,
+        "added": 204,
+        "total": 252
+      }
+    },
+    {
+      "name": "New trees meet height, trunk, shoreline, slope, landmark and corridor exclusions",
+      "passed": true,
+      "details": {
+        "maxRadius": 0.7271681611944193,
+        "maxSlope": 0.43614542995841926,
+        "minCorridorClearanceFromCentreline": 9.735691216601143,
+        "minPavilionDistance": 13.166146486318432,
+        "heightRange": [
+          8.53026495699305,
+          11.995883148862049
+        ],
+        "bounds": {
+          "x": [
+            -130.1237512631928,
+            131.42434521595777
+          ],
+          "z": [
+            51.36035352348413,
+            266.64418032897146
+          ]
+        }
+      }
+    },
+    {
+      "name": "Every new tree respects old and new trunk spacing",
+      "passed": true,
+      "details": {
+        "minimumToOriginal": 4.56728388103811,
+        "minimumBetweenNew": 6.526201601978522
+      }
+    },
+    {
+      "name": "All 204 new centres were walkable before and now collide with real navigation",
+      "passed": true,
+      "details": {
+        "newCentresBlocked": 204,
+        "capsuleEdgeChecks": 816
+      }
+    },
+    {
+      "name": "Four protected corridor lanes remain fully traversable from z=65 through z=260",
+      "passed": true,
+      "details": {
+        "lanes": [
+          -8,
+          -4,
+          4,
+          8
+        ],
+        "range": [
+          65,
+          260
+        ],
+        "fiveMetreSegments": 156,
+        "landmarkDetourSegments": 3
+      }
+    },
+    {
+      "name": "All six existing pavilion seats retain approach, entry and exit",
+      "passed": true,
+      "details": {
+        "seats": [
+          "garden-east-west",
+          "garden-east-east",
+          "garden-west-north",
+          "garden-west-south",
+          "garden-sea-left",
+          "garden-sea-right"
+        ]
+      }
+    }
+  ]
+}

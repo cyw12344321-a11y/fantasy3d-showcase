@@ -48,6 +48,36 @@ for(let i=0;i<85;i++){
  if(r>.76||Math.abs(x)<70&&z<65||Math.abs(x)<15&&z>240||[[-105,135],[99,135]].some(p=>Math.hypot(x-p[0],z-p[1])<10))continue;
  islandTrees.push({id:'coastal-tree-'+i,x,z,radius:.5,height:4.8+islandRandom()*3,seed:islandRandom()});
 }
+// Keep the original coastal planting stable. Taller rainforest trees grow in
+// separate, seeded groves, with open approaches to the temple and rest areas.
+const coastalTreeCount=islandTrees.length;
+const rainforestGroves=[[-104,70,24],[-58,93,27],[-118,109,23],[88,80,26],[119,107,22],[-66,144,29],[55,142,31],[-118,174,24],[112,170,25],[-72,201,28],[51,207,29],[-39,245,24],[56,245,23],[-92,238,24],[84,222,24],[32,92,21],[-32,168,22],[30,179,22]];
+let rainforestSeed=783104;const rainforestRandom=()=>((rainforestSeed=Math.imul(rainforestSeed,1664525)+1013904223>>>0)/4294967296);
+for(let attempt=0;attempt<14000&&islandTrees.length<coastalTreeCount+204;attempt++){
+ const grove=rainforestGroves[Math.floor(rainforestRandom()*rainforestGroves.length)],angle=rainforestRandom()*Math.PI*2,spread=Math.sqrt(rainforestRandom())*grove[2];
+ const x=grove[0]+Math.cos(angle)*spread,z=grove[1]+Math.sin(angle)*spread;
+ // The extra metre also keeps each trunk and the walking capsule out of the
+ // 18-metre central corridor, rather than clearing only the trunk centres.
+ if(Math.abs(x)<10||Math.abs(x)<70&&z<65||islandRadius(x,z)>.73||[[-105,135],[99,135],[0,264]].some(p=>Math.hypot(x-p[0],z-p[1])<13))continue;
+ const dx=(islandHeight(x+1,z)-islandHeight(x-1,z))*.5,dz=(islandHeight(x,z+1)-islandHeight(x,z-1))*.5;
+ if(!Number.isFinite(dx)||!Number.isFinite(dz)||Math.hypot(dx,dz)>.5)continue;
+ let clear=true;
+ for(let j=0;j<islandTrees.length;j++){const tree=islandTrees[j],gap=j<coastalTreeCount?4.5:6.5;if((x-tree.x)**2+(z-tree.z)**2<gap*gap){clear=false;break;}}
+ if(!clear)continue;
+ islandTrees.push({id:'rainforest-tree-'+(islandTrees.length-coastalTreeCount),x,z,radius:.5,height:8.5+rainforestRandom()*3.5,seed:rainforestRandom()});
+}
+// Static planting is indexed once; pathfinding tests only neighbouring cells.
+// The exact trunk-plus-character radius test remains shared with movement.
+const islandTreeCellSize=8,islandTreeCells=new Map();
+for(const tree of islandTrees){const key=Math.floor(tree.x/islandTreeCellSize)+','+Math.floor(tree.z/islandTreeCellSize);let cell=islandTreeCells.get(key);if(!cell)islandTreeCells.set(key,cell=[]);cell.push(tree);}
+function islandTreeBlocks(x,z,characterRadius){
+ const cx=Math.floor(x/islandTreeCellSize),cz=Math.floor(z/islandTreeCellSize);
+ for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+  const cell=islandTreeCells.get((cx+dx)+','+(cz+dz));if(!cell)continue;
+  for(const tree of cell)if(Math.hypot(x-tree.x,z-tree.z)<tree.radius+characterRadius)return true;
+ }
+ return false;
+}
 function islandCanStand(x,z){return [[0,0],[-.34,0],[.34,0],[0,-.34],[0,.34]].every(([dx,dz])=>{const h=islandHeight(x+dx,z+dz);return Number.isFinite(h)&&h>islandLandscape.seaY+.15;});}
 
 // Garden additions are expressed as world-space support triangles. Browser and
@@ -6372,7 +6402,7 @@ function templeCanStand(x,z,ignoreSeatId=null){
  }
  const tree=L.props.wishingTree;if(Math.hypot(x-tree.position[0],z-tree.position[2])<tree.collisionRadius+L.character.radius)return false;
  for(const trunk of templeGardenLayout.treeObstacles)if(Math.hypot(x-trunk.x,z-trunk.z)<trunk.radius+L.character.radius)return false;
- for(const trunk of islandTrees)if(Math.hypot(x-trunk.x,z-trunk.z)<trunk.radius+L.character.radius)return false;
+ if(islandTreeBlocks(x,z,L.character.radius))return false;
  for(const o of movementObstacles){
   if(ignoreSeatId&&o.seatId===ignoreSeatId)continue;
   const dx=x-Math.max(o.x-o.hx,Math.min(o.x+o.hx,x)),dz=z-Math.max(o.z-o.hz,Math.min(o.z+o.hz,z));

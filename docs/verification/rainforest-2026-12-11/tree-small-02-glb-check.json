@@ -1,0 +1,196 @@
+{
+  "sha256": "64a8eefda1759303c4a8528c448ad403d8d96c4b9f65220fa760b8fa66ec5850",
+  "bytes": 2058624,
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "TreeNearLeaves"
+    },
+    {
+      "mesh": 1,
+      "name": "TreeNearWood"
+    },
+    {
+      "children": [
+        0,
+        1
+      ],
+      "name": "TreeNear"
+    },
+    {
+      "mesh": 2,
+      "name": "TreeFarLeaves"
+    },
+    {
+      "mesh": 3,
+      "name": "TreeFarWood"
+    },
+    {
+      "children": [
+        3,
+        4
+      ],
+      "name": "TreeFar"
+    }
+  ],
+  "materials": [
+    {
+      "alphaMode": "MASK",
+      "doubleSided": true,
+      "extras": {
+        "gltf_alpha_mode": "MASK",
+        "alphaCutoff": 0.42
+      },
+      "name": "TreeLeaves",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.9399999976158142
+      },
+      "alphaCutoff": 0.42
+    },
+    {
+      "doubleSided": false,
+      "name": "TreeWood",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 1
+        },
+        "metallicFactor": 0,
+        "roughnessFactor": 0.8999999761581421
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "TreeNearLeaves",
+      "triangles": 9748,
+      "vertices": 14622,
+      "zero_area": 0,
+      "min_triangle_area": 0.0008200897718779743,
+      "position_min": [
+        -1.3699150085449219,
+        1.46254301071167,
+        -1.3977935314178467
+      ],
+      "position_max": [
+        1.6604114770889282,
+        4.594363212585449,
+        2.9254143238067627
+      ],
+      "uv_min": [
+        0.0010000000474974513,
+        0.0009999871253967285
+      ],
+      "uv_max": [
+        0.9990000128746033,
+        0.9990000128746033
+      ],
+      "normal_length_min": 0.9999998807907104,
+      "normal_length_max": 1.0000001192092896
+    },
+    {
+      "name": "TreeNearTrunk",
+      "triangles": 7298,
+      "vertices": 7753,
+      "zero_area": 0,
+      "min_triangle_area": 2.3873651571193477e-06,
+      "position_min": [
+        -1.0027035474777222,
+        -0.0249857809394598,
+        -1.220474123954773
+      ],
+      "position_max": [
+        1.3576526641845703,
+        4.369134426116943,
+        2.7093441486358643
+      ],
+      "uv_min": [
+        0.0034753342624753714,
+        0.0009999871253967285
+      ],
+      "uv_max": [
+        0.9990000128746033,
+        0.9990000128746033
+      ],
+      "normal_length_min": 0.9999998807907104,
+      "normal_length_max": 1.0000001192092896
+    },
+    {
+      "name": "TreeFarLeaves",
+      "triangles": 966,
+      "vertices": 1932,
+      "zero_area": 0,
+      "min_triangle_area": 0.004244198091328144,
+      "position_min": [
+        -1.154069185256958,
+        1.375543475151062,
+        -1.4407062530517578
+      ],
+      "position_max": [
+        1.6798911094665527,
+        4.708107948303223,
+        2.9177329540252686
+      ],
+      "uv_min": [
+        0.0010000000474974513,
+        0.0009999871253967285
+      ],
+      "uv_max": [
+        0.9990000128746033,
+        0.9990000128746033
+      ],
+      "normal_length_min": 0.9999998807907104,
+      "normal_length_max": 1.0000001192092896
+    },
+    {
+      "name": "TreeFarTrunk",
+      "triangles": 1023,
+      "vertices": 2090,
+      "zero_area": 0,
+      "min_triangle_area": 2.872617642424302e-06,
+      "position_min": [
+        -0.8626895546913147,
+        -0.02614482305943966,
+        -1.220474123954773
+      ],
+      "position_max": [
+        1.3269426822662354,
+        4.359470844268799,
+        2.7093441486358643
+      ],
+      "uv_min": [
+        0.006876582745462656,
+        0.0009999871253967285
+      ],
+      "uv_max": [
+        0.9810172915458679,
+        0.9990000128746033
+      ],
+      "normal_length_min": 0.9999998807907104,
+      "normal_length_max": 1.0000001192092896
+    }
+  ],
+  "images": [
+    {
+      "name": "tree-small-02-leaf-clusters",
+      "format": "PNG",
+      "size": [
+        1024,
+        1024
+      ],
+      "bytes": 815804
+    },
+    {
+      "name": "tree-small-02-wood",
+      "format": "JPEG",
+      "size": [
+        1024,
+        1024
+      ],
+      "bytes": 273698
+    }
+  ]
+}

@@ -1,0 +1,539 @@
+{
+  "version": "20261211-rainforest-1",
+  "license": "CC0 1.0 Universal",
+  "provider": "Poly Haven",
+  "licenseSource": "https://polyhaven.com/license",
+  "licenseText": "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+  "runtimeRequests": "Same-origin assets/nature only. No runtime requests to the source websites.",
+  "runtimeBytes": 3826659,
+  "assets": [
+    {
+      "name": "Bark Brown 01",
+      "author": "Rob Tuytel",
+      "source": "https://polyhaven.com/a/bark_brown_01",
+      "appliedTo": "48 coastal trees: trunk and branches",
+      "sourceFiles": [
+        {
+          "asset": "bark_brown_01",
+          "map": "diff",
+          "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/bark_brown_01/bark_brown_01_diff_4k.jpg",
+          "bytes": 8193578,
+          "sha256": "545d3c48d3ad237d9fbb7eeaf7e5251cbf9520840e37e28e4e325d833c34bc0b",
+          "source_url": "https://polyhaven.com/a/bark_brown_01",
+          "author": "Rob Tuytel",
+          "license": "CC0 1.0",
+          "license_url": "https://polyhaven.com/license"
+        },
+        {
+          "asset": "bark_brown_01",
+          "map": "nor_gl",
+          "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/bark_brown_01/bark_brown_01_nor_gl_4k.jpg",
+          "bytes": 17791169,
+          "sha256": "9a3db0bd43ac5f46461b4bf0a0679eddaa71955b1b2cc4de1fdf527aee87d2ee",
+          "source_url": "https://polyhaven.com/a/bark_brown_01",
+          "author": "Rob Tuytel",
+          "license": "CC0 1.0",
+          "license_url": "https://polyhaven.com/license"
+        }
+      ]
+    },
+    {
+      "name": "Shrub 03 leaf atlas",
+      "author": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/shrub_03",
+      "appliedTo": "Coastal tree leaf cutouts, 256x256 RGBA; original model not included",
+      "sourceFiles": [
+        {
+          "file": "shrub_03_diff_1k.jpg",
+          "map": "Diffuse / base color",
+          "width": 1024,
+          "height": 1024,
+          "mode": "RGB",
+          "bytes": 481841,
+          "sha256": "3cadc7aba46d3aabbd7d6d2b1d04aa32e2a7da0bc87c2d38ef3cb1ee42cb03ec",
+          "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/shrub_03/shrub_03_diff_1k.jpg"
+        },
+        {
+          "file": "shrub_03_alpha_1k.png",
+          "map": "Opacity / alpha mask",
+          "width": 1024,
+          "height": 1024,
+          "mode": "I;16",
+          "bytes": 79069,
+          "sha256": "daef00278879a024fd05216aaa1376067a5f25f1b911d08d9bbdc50fda4a0d66",
+          "download_url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/shrub_03/shrub_03_alpha_1k.png"
+        }
+      ]
+    },
+    {
+      "name": "Sparse Grass",
+      "author": "Amal Kumar",
+      "source": "https://polyhaven.com/a/sparse_grass",
+      "appliedTo": "Continuous island meadow ground, blended into existing shore and slope colours",
+      "sourceFiles": {
+        "asset": "sparse_grass",
+        "title": "Sparse Grass",
+        "author": "Amal Kumar",
+        "source_url": "https://polyhaven.com/a/sparse_grass",
+        "files_api_url": "https://api.polyhaven.com/files/sparse_grass",
+        "info_api_url": "https://api.polyhaven.com/info/sparse_grass",
+        "license": "CC0 1.0",
+        "license_url": "https://polyhaven.com/license",
+        "license_deed_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "real_world_dimensions_metres": [
+          2,
+          2
+        ],
+        "files": [
+          {
+            "role": "diffuse",
+            "name": "sparse_grass_diff_1k.jpg",
+            "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sparse_grass/sparse_grass_diff_1k.jpg",
+            "expected_size": 955945,
+            "expected_md5": "5d0aba796e1b5882555161c16b10ee9d",
+            "size_bytes": 955945,
+            "md5": "5d0aba796e1b5882555161c16b10ee9d",
+            "sha256": "ae94f2b34597b9108eefd88217f55eccaec6d6b382e858a478ee92df90e66617",
+            "verified": true,
+            "image_dimensions": [
+              1024,
+              1024
+            ]
+          },
+          {
+            "role": "normal_opengl",
+            "name": "sparse_grass_nor_gl_1k.jpg",
+            "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sparse_grass/sparse_grass_nor_gl_1k.jpg",
+            "expected_size": 1440314,
+            "expected_md5": "3307e6ce47413c6b4e85885d4b8ae932",
+            "size_bytes": 1440314,
+            "md5": "3307e6ce47413c6b4e85885d4b8ae932",
+            "sha256": "1c840a24807346ddaaf94a5057aee4078fcec3a4cd84bfe45da7d3b480ef460b",
+            "verified": true,
+            "image_dimensions": [
+              1024,
+              1024
+            ]
+          }
+        ],
+        "visual_inspection": {
+          "diffuse": "Muted small green grass over brown soil with scattered dry root and stem detail; no large stones or large high-contrast marks. Appropriate as restrained meadow ground detail, not full-strength island-wide brown replacement.",
+          "normal": "OpenGL normal map has fine grass-and-root surface detail; use restrained strength to avoid noisy lighting.",
+          "inspected": true
+        }
+      }
+    },
+    {
+      "name": "Rock 01",
+      "author": "Rob Tuytel",
+      "source": "https://polyhaven.com/a/rock_01",
+      "appliedTo": "Stone chess table and two stools; board material excluded",
+      "sourceFiles": [
+        {
+          "asset": "rock_01",
+          "map": "diff",
+          "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rock_01/rock_01_diff_4k.jpg",
+          "bytes": 11989566,
+          "sha256": "8fcb8d2a6726b5fa16fac99cabdc85e9f6d0273a1297f35757c9f931349046f9",
+          "source_url": "https://polyhaven.com/a/rock_01",
+          "author": "Rob Tuytel",
+          "license": "CC0 1.0",
+          "license_url": "https://polyhaven.com/license"
+        },
+        {
+          "asset": "rock_01",
+          "map": "nor_gl",
+          "download_url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/rock_01/rock_01_nor_gl_4k.jpg",
+          "bytes": 9104864,
+          "sha256": "6612ee4b8128d08ed04854b490f6d48fd9370513f4f14c7075d5df95708a0bd2",
+          "source_url": "https://polyhaven.com/a/rock_01",
+          "author": "Rob Tuytel",
+          "license": "CC0 1.0",
+          "license_url": "https://polyhaven.com/license"
+        }
+      ]
+    },
+    {
+      "name": "Grass Medium 01",
+      "author": "Rico Cilliers (modeling), Rob Tuytel (photography)",
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "appliedTo": "Dense instanced grass: actual near blades + curved distant tuft cards",
+      "sourceFiles": {
+        "asset": "grass_medium_01",
+        "source": "https://polyhaven.com/a/grass_medium_01",
+        "license": "CC0-1.0",
+        "retrieved_utc": "2026-12-10T21:40:57.937275+00:00",
+        "api_file": "/workspace/scratch/93ff07f7fc2e/material-downloads/grass/files.json",
+        "files": [
+          {
+            "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/grass_medium_01/grass_medium_01_1k.blend",
+            "bytes": 1832028,
+            "md5": "e37f4fa4c90ddeb807ce6b4c09e3033d",
+            "sha256": "5bbeaf7161508c1de66f137e7fcaec6fdea9c4ac0faa134c384c89c97271bec2"
+          },
+          {
+            "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/grass_medium_01/grass_medium_01_alpha_1k.png",
+            "bytes": 648718,
+            "md5": "6b5b251ef1ca9a69ab9f49def66d758a",
+            "sha256": "711a8e49af758d6a6ce1f610db858899a27be19da6d1866bd35c13bc7b8ffeff"
+          },
+          {
+            "source_url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/grass_medium_01/grass_medium_01_diff_1k.jpg",
+            "bytes": 395673,
+            "md5": "6b18ed50d776fd20c1304d9994bd764e",
+            "sha256": "71495bd6a11fddcab0aaff38246fea1a7b802a705483f1c7cbca53955daa8050"
+          }
+        ],
+        "derived_textures": [
+          {
+            "bytes": 345216,
+            "sha256": "e3f81a80d1021da8524df2546d6c24cc291a71fc4e047b8bffab5302136d134f",
+            "dimensions": [
+              1024,
+              1024
+            ],
+            "derivation": "Original diffuse RGB + original 16-bit alpha normalized to 8 bit; WebP quality 91",
+            "crop_pixels": null
+          },
+          {
+            "bytes": 159980,
+            "sha256": "95a903c65f90c93fecb9d0f3d3f5c97b4ef8afa91d703914927c70dcc2eee28e",
+            "dimensions": [
+              512,
+              512
+            ],
+            "derivation": "Original diffuse RGB + original 16-bit alpha normalized to 8 bit; WebP quality 91",
+            "crop_pixels": null
+          },
+          {
+            "bytes": 31338,
+            "sha256": "746db2ff2d9bf2d70df93a2d4e91b6ccbae149322701da479e13ab58b562c6cc",
+            "dimensions": [
+              348,
+              160
+            ],
+            "derivation": "Original diffuse RGB + original 16-bit alpha normalized to 8 bit; WebP quality 94",
+            "crop_pixels": [
+              192,
+              765,
+              540,
+              925
+            ]
+          }
+        ],
+        "alpha_source_note": "16-bit PNG normalized using round(a/257), not clipped. RGB retained in sRGB with no color grading. Atlas and crop have conventional image top-down rows. Three TextureLoader flipY=true for Blender UV.",
+        "derived_geometry": [
+          {
+            "source": "https://polyhaven.com/a/grass_medium_01",
+            "license": "CC0-1.0",
+            "source_object": "grass_medium_01_tall_a_LOD2",
+            "triangles": 121,
+            "coordinate_system": "Y up; root at y=0; centered XZ; uniform scale from original source mesh",
+            "original_blender_dimensions": [
+              0.1610656976699829,
+              0.15855488181114197,
+              0.32571926712989807
+            ],
+            "uniform_scale": 1.5350642423022465,
+            "dimensions": [
+              0.24724618171753515,
+              0.4999999842739602,
+              0.24339191807362304
+            ],
+            "bytes": 58245,
+            "preview": "/workspace/scratch/93ff07f7fc2e/material-downloads/grass/grass-medium-01-tall-a-lod2-preview.png"
+          },
+          {
+            "source": "https://polyhaven.com/a/grass_medium_01",
+            "license": "CC0-1.0",
+            "source_object": "grass_medium_01_small_b_LOD2",
+            "triangles": 283,
+            "coordinate_system": "Y up; root at y=0; centered XZ; uniform scale from original source mesh",
+            "original_blender_dimensions": [
+              0.1659780740737915,
+              0.18989211320877075,
+              0.09991812705993652
+            ],
+            "uniform_scale": 2.633074073225417,
+            "dimensions": [
+              0.4370325635675882,
+              0.2630918322590031,
+              0.5000000196179306
+            ],
+            "bytes": 135550,
+            "preview": "/workspace/scratch/93ff07f7fc2e/material-downloads/grass/grass-medium-01-small-b-lod2-preview.png"
+          },
+          {
+            "source": "https://polyhaven.com/a/grass_medium_01",
+            "license": "CC0-1.0",
+            "source_object": "grass_medium_01_tiny_a_LOD2",
+            "triangles": 35,
+            "coordinate_system": "Y up; root at y=0; centered XZ; uniform scale from original source mesh",
+            "original_blender_dimensions": [
+              0.0680622085928917,
+              0.074827641248703,
+              0.11363434046506882
+            ],
+            "uniform_scale": 2.8160501366958517,
+            "dimensions": [
+              0.19166659181183424,
+              0.3200000013113255,
+              0.21071839461234038
+            ],
+            "bytes": 17179,
+            "preview": "/workspace/scratch/93ff07f7fc2e/material-downloads/grass/grass-medium-01-tiny-a-lod2-preview.png"
+          }
+        ],
+        "render_note": "Blender inspection renders of exact exported source triangles/UVs using actual diffuse and alpha; neutral floor and lighting; not a live game screenshot.",
+        "authors": [
+          {
+            "name": "Rico Cilliers",
+            "role": "Modeling"
+          },
+          {
+            "name": "Rob Tuytel",
+            "role": "Photography"
+          }
+        ],
+        "attribution_verified_from": "https://polyhaven.com/a/grass_medium_01",
+        "runtime_assets": {
+          "grass-medium-lods.json": {
+            "bytes": 18513,
+            "sha256": "fa545df3bcb697e1bbccae47a5188a04abf03aac7bd040959bd2e8a57ba2f697"
+          },
+          "grass-medium-1k.webp": {
+            "bytes": 345216,
+            "sha256": "e3f81a80d1021da8524df2546d6c24cc291a71fc4e047b8bffab5302136d134f"
+          },
+          "geometry_details": {
+            "near": {
+              "triangles": 139,
+              "vertices": 174,
+              "bounds": {
+                "min": [
+                  -0.2217734,
+                  0.0,
+                  -0.1985755
+                ],
+                "max": [
+                  0.216588,
+                  0.36,
+                  0.2139161
+                ],
+                "size": [
+                  0.4383614,
+                  0.36,
+                  0.4124916
+                ]
+              }
+            },
+            "far": {
+              "triangles": 18,
+              "vertices": 24,
+              "bounds": {
+                "min": [
+                  -0.2217734,
+                  0,
+                  -0.1985755
+                ],
+                "max": [
+                  0.216588,
+                  0.34,
+                  0.2139161
+                ],
+                "size": [
+                  0.4383614,
+                  0.34,
+                  0.4124916
+                ]
+              }
+            }
+          },
+          "derivation": {
+            "near": "121 original source triangles with original UV plus the same 18-triangle curved whole-tuft base as far LOD; source leaves scaled to 0.38 m width and 0.36 m height",
+            "far": "Three curved source-atlas cards, three height segments each; 18 triangles; original whole-tuft atlas UV region",
+            "farAtlasCropPixels": [
+              194,
+              767,
+              502,
+              908
+            ],
+            "source_leaf_axis_scales_relative_to_uniform_export": [
+              1.5369297004316476,
+              0.720000022645498,
+              1.5369297004316476
+            ],
+            "atlas": "Original 1024² diffuse RGB plus 16-bit alpha normalized to 8 bit with round(a/257); WebP quality 91, original atlas UV layout unchanged."
+          }
+        }
+      }
+    },
+    {
+      "name": "Tree Small 02",
+      "author": "Rico Cilliers",
+      "source": "https://polyhaven.com/a/tree_small_02",
+      "appliedTo": "252 trees: source-authored branch layout, photographed leaf clusters, optimized near/far geometry",
+      "sourceFiles": {
+        "asset": "tree_small_02",
+        "source_url": "https://polyhaven.com/a/tree_small_02",
+        "api": "https://api.polyhaven.com/files/tree_small_02",
+        "author": "Rico Cilliers",
+        "license": "CC0",
+        "license_url": "https://polyhaven.com/license",
+        "files": [
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/blend/1k/tree_small_02/tree_small_02_1k.blend",
+            "md5": "d602d9e4df77457454ac427fd37d0b53",
+            "size": 63805841,
+            "name": "tree_small_02_1k.blend",
+            "actual_size": 63805841,
+            "sha256": "af3fef6da3eb97057d9d4d3c4281c5944696b8d518715deddd8500482d30b1bd",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_branch_diff_1k.png",
+            "md5": "2da9ea379228636c4fda2fde9a11d760",
+            "size": 1277270,
+            "name": "textures/tree_small_02_branch_diff_1k.png",
+            "actual_size": 1277270,
+            "sha256": "a93ce54213c4a98cd01cb5c5f7ab46b77defcd66e1dd082e6912f6e60632e630",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_branch_nor_gl_1k.png",
+            "md5": "4b6ae81428061986d42f205d03ec1989",
+            "size": 5754879,
+            "name": "textures/tree_small_02_branch_nor_gl_1k.png",
+            "actual_size": 5754879,
+            "sha256": "0338a1400391893fdf6c6cbd1c22a573d6ab2300ad771d4916184bf206e1a671",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_branch_rough_1k.png",
+            "md5": "6189ac57979c248f9eb362ca04c5619e",
+            "size": 421614,
+            "name": "textures/tree_small_02_branch_rough_1k.png",
+            "actual_size": 421614,
+            "sha256": "f285a54d141f30e39c7741e84a813c5cbccd9e9ee397af687176213f77d3e9a5",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tree_small_02/tree_small_02_diff_1k.jpg",
+            "md5": "a7287a3f4e7f0d4577cb949b245f5b14",
+            "size": 863246,
+            "name": "textures/tree_small_02_diff_1k.jpg",
+            "actual_size": 863246,
+            "sha256": "4e0093f407b3a1120a36de49a48ebe5a465a9a9b77e361c7a3e66866e115e404",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_alpha_1k.png",
+            "md5": "63199ba87a9e8928424bd8c3b8017bd0",
+            "size": 264711,
+            "name": "textures/tree_small_02_leaves_alpha_1k.png",
+            "actual_size": 264711,
+            "sha256": "4f143e2dda8a6a572f427ac378b92255d21761e4611de0d26e21816c01aa533b",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_diff_1k.png",
+            "md5": "2c667193084725e8553062ddbdc73c7d",
+            "size": 2338424,
+            "name": "textures/tree_small_02_leaves_diff_1k.png",
+            "actual_size": 2338424,
+            "sha256": "d3fc48522c76aa1f91076c6b86f302669822ebe4e2acabd67d42c4d57eaa5ba0",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_nor_gl_1k.png",
+            "md5": "e81c5d7e7fc09af321e8c5ac5b4948f2",
+            "size": 4903387,
+            "name": "textures/tree_small_02_leaves_nor_gl_1k.png",
+            "actual_size": 4903387,
+            "sha256": "fa4ad390f2e68b745db8f568cad64c3272696c5e01312ae564795e37724d79b8",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/1k/tree_small_02/tree_small_02_leaves_rough_1k.png",
+            "md5": "49c08fb74ed781e9632b543b8e19c8cb",
+            "size": 1043665,
+            "name": "textures/tree_small_02_leaves_rough_1k.png",
+            "actual_size": 1043665,
+            "sha256": "f005213467e38bcb355b00c9a6eb9896b8d810ee885d5c7fa308d9f3326ef602",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/tree_small_02/tree_small_02_nor_gl_1k.exr",
+            "md5": "eccf7df1617a8d6d841dff98bf58dc3a",
+            "size": 2462999,
+            "name": "textures/tree_small_02_nor_gl_1k.exr",
+            "actual_size": 2462999,
+            "sha256": "cf999e30663267b55b6fab43ca97c1e96176bdc67268e6c25854d53f15267d64",
+            "verified": true
+          },
+          {
+            "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/1k/tree_small_02/tree_small_02_rough_1k.exr",
+            "md5": "af3b33e4b262b8ac40a94ee5d93ce13e",
+            "size": 978557,
+            "name": "textures/tree_small_02_rough_1k.exr",
+            "actual_size": 978557,
+            "sha256": "1ed5ad24397c065beb2b2d3521470730f24e957cbd5fb323ad3f9b6d267b4585",
+            "verified": true
+          }
+        ]
+      }
+    }
+  ],
+  "shippedFiles": [
+    {
+      "file": "rock-01-color-1k.webp",
+      "bytes": 383458,
+      "sha256": "60f3857f93dd69f486f5ca31483192e51876f4148b5984e02fdb5b13bcfba36b"
+    },
+    {
+      "file": "sparse-grass-color-1k.webp",
+      "bytes": 305098,
+      "sha256": "81575b543ffb4cbfe1bf1686743012395134d4ca9731d45dcf93b8316affb0b1"
+    },
+    {
+      "file": "shrub-03-leaf-256.webp",
+      "bytes": 14446,
+      "sha256": "b8a88af39544fbc9b74e1c7d0732f007f4ff2976d61b1120505e64521cd1b66d"
+    },
+    {
+      "file": "bark-brown-normal-512.webp",
+      "bytes": 124576,
+      "sha256": "0d7698590e19e6d2ad5d706318d55482f78a5e9a4bb8d702776094888012b8be"
+    },
+    {
+      "file": "tree-small-02-game.glb",
+      "bytes": 2058624,
+      "sha256": "64a8eefda1759303c4a8528c448ad403d8d96c4b9f65220fa760b8fa66ec5850"
+    },
+    {
+      "file": "sparse-grass-normal-512.webp",
+      "bytes": 134736,
+      "sha256": "8bd1c3d5d4560f60f49ce9ffebed30a30c9b259c2f3e777080afc074062ab480"
+    },
+    {
+      "file": "rock-01-normal-512.webp",
+      "bytes": 62748,
+      "sha256": "83a168071df70a496c277e3463fbb26e8f20b81d3a423ea84ca973370da48f47"
+    },
+    {
+      "file": "bark-brown-color-1k.webp",
+      "bytes": 379244,
+      "sha256": "e6a63110164d76c8df4a698df52cc3f0a60567845290c3241be8217580943b44"
+    },
+    {
+      "file": "grass-medium-lods.json",
+      "bytes": 18513,
+      "sha256": "fa545df3bcb697e1bbccae47a5188a04abf03aac7bd040959bd2e8a57ba2f697"
+    },
+    {
+      "file": "grass-medium-1k.webp",
+      "bytes": 345216,
+      "sha256": "e3f81a80d1021da8524df2546d6c24cc291a71fc4e047b8bffab5302136d134f"
+    }
+  ]
+}

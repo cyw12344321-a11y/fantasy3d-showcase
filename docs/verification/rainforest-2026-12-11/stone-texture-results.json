@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-10T21:33:14.719Z",
+  "scope": "Controlled async map/model lifecycles using the actual GLB numeric geometry and Three.js; not a rendered texture inspection",
+  "passed": 4,
+  "total": 4,
+  "results": [
+    {
+      "name": "Maps arriving before GLB update fallback and survive replacement, preserving board and geometry",
+      "passed": true,
+      "details": {
+        "tableTriangles": 1436,
+        "stoolTrianglesEach": 700,
+        "boardTriangles": 2
+      }
+    },
+    {
+      "name": "GLB first and normal before color leaves original look until base color succeeds",
+      "passed": true
+    },
+    {
+      "name": "Failed color download preserves original GLB materials and marks diagnostic error",
+      "passed": true
+    },
+    {
+      "name": "Disposal during pending loads releases late textures and models without resurrecting the scene",
+      "passed": true
+    }
+  ]
+}
