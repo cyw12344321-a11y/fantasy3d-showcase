@@ -3,7 +3,7 @@
 Review-only: source garments, skin weights and runtime files are never modified.
 Run: blender -b -P tools/blender/build_wardrobe_review.py
 """
-import bpy, json, gzip, urllib.request, math, struct, hashlib, sys
+import bpy, json, gzip, zlib, urllib.request, math, struct, hashlib, sys
 from pathlib import Path
 from mathutils import Vector
 
@@ -39,7 +39,11 @@ def texture_material(name, texture_rel):
 def decode(manifest_rel):
     meta = json.loads(fetch(manifest_rel).read_text(encoding="utf-8"))
     compressed = fetch("assets/" + meta["file"]).read_bytes()
-    raw = gzip.decompress(compressed)
+    try:
+        raw = gzip.decompress(compressed)
+    except gzip.BadGzipFile:
+        # Production payloads are raw DEFLATE streams despite the .gz suffix.
+        raw = zlib.decompress(compressed, -zlib.MAX_WBITS)
     if len(raw) != meta["byteLength"]:
         raise RuntimeError(f"{manifest_rel}: decompressed byte length {len(raw)} != {meta['byteLength']}")
     a = meta["attributes"]
