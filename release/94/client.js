@@ -98,11 +98,890 @@ window.createTempleWellArt=function(T,well){
 };
 })();
 ;
+// Shared by the courtyard animals and independently summoned companions.
+(function(){
+ 'use strict';
+ // Radial bounds include the furthest vertex across each walk and response
+ // clip, so a turn in place cannot swing the muzzle through a stool.
+ const radius={cat:.38,shiba:.48,dog:.48,husky:.63,crane:.79};
+ const reach={cat:.74,shiba:.90,dog:.90,husky:1,crane:1.16};
+ const response={cat:'Pet_Response',shiba:'Idle_2',dog:'Idle_2',husky:'Idle_2_HeadLow'};
+ const words={
+  'zh-CN':['抚摸','仙鹤','轻抚仙鹤','这里有点挤，换个空处再试吧。','走近一点，停下后再抚摸。','唤来抚摸','等我','跟上','等候中','在空地奔跑，仙鹤会展翅跟随。'],
+  'zh-TW':['撫摸','仙鶴','輕撫仙鶴','這裡有點擠，換個空處再試吧。','走近一點，停下後再撫摸。','喚來撫摸','等我','跟上','等候中','在空地奔跑，仙鶴會展翅跟隨。'],
+  en:['Pet','Crane','Greet the crane','Find a little more room.','Step closer and stand still.','Call & pet','Stay','Follow','Waiting','Run in an open area to see the crane take flight.'],
+  ja:['なでる','丹頂鶴','鶴をなでる','広い場所でお試しください。','近づいて立ち止まってください。','呼んでなでる','待て','ついてきて','待機中','広い場所で走ると鶴が飛んでついてきます。'],
+  ko:['쓰다듬기','두루미','두루미 쓰다듬기','조금 더 넓은 곳에서 시도하세요.','가까이 다가가 멈춰 주세요.','불러서 쓰다듬기','기다려','따라와','기다리는 중','넓은 곳에서 달리면 두루미가 날아와요.']
+ };
+ function labels(){return words[window.TempleI18n?.locale]||words['zh-CN'];}
+ function gap(x,z,a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,t=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)));
+  return Math.hypot(x-a.x-t*dx,z-a.z-t*dz);
+ }
+ // Player seat exemptions must never propagate to animals. Use each actual
+ // stool's model centre, not the monk's slightly offset sitting position.
+ function clear(nav,id,a,b=a){
+  if(!radius[id])return true;
+  const tree=nav.templeSceneLayout?.props?.wishingTree?.position;
+  if(!tree)return true;
+  const pad=radius[id]+.07;
+  if(gap(tree[0],tree[2],a,b)<6.86+pad)return false;
+  const furniture=nav.petFurniture;
+  if(furniture){
+   const {table,seats}=furniture;
+   if(gap(table.x,table.z,a,b)<table.radius+pad)return false;
+   for(const seat of seats)if(gap(seat.x,seat.modelZ,a,b)<.33+pad)return false;
+  }
+  return true;
+ }
+ function unpose(a){
+  if(!a.gesture)return;
+  for(const {bone,base} of a.gesture)bone.quaternion.copy(base);
+  a.gesture=null;
+ }
+ function greet(a,id,t,k){
+  if(k<=.001||id==='crane')return;
+  const cat=id==='cat';
+  if(!a.bones)a.bones=['Head',cat?'Tail01':'Tail1',cat?'Tail02':'Tail2'].map(n=>a.model.getObjectByName(n));
+  const {bones}=a;a.gesture=[];
+  for(let i=0;i<bones.length;i++){
+   const bone=bones[i];if(!bone)continue;
+   a.gesture.push({bone,base:bone.quaternion.clone()});
+   if(i===0){bone.rotateX((cat?-.11:.10)*k);bone.rotateY(.07*k*Math.sin(3*t));}
+   else bone.rotateZ(k*(cat?.18:.39)*Math.sin((cat?5:15)*t-i*.6));
+  }
+ }
+ const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
+ function create(T,world,nav,player,pets,residents,toast){
+  const root=player.root,head=new T.Vector3(),focus=new T.Vector3();
+  let current=null,heart=null,zoom=0,viewAngle=0;
+  function symbol(){
+   const h=new T.Shape();h.moveTo(0,-.86);
+   h.bezierCurveTo(-.2,-.62,-1,.02,-.82,.49);h.bezierCurveTo(-.67,.94,-.21,.86,0,.54);
+   h.bezierCurveTo(.21,.86,.67,.94,.82,.49);h.bezierCurveTo(1,.02,.2,-.62,0,-.86);
+   const mesh=new T.Mesh(new T.ShapeGeometry(h,9),new T.MeshBasicMaterial({color:0xff7059,side:T.DoubleSide,transparent:true,toneMapped:false,depthWrite:false}));
+   mesh.name='Companion greeting';world.scene.add(mesh);return mesh;
+  }
+  function select(nearTree=false){
+   const pos=root.position,local=pets.companion;
+   const animal=residents.nearest(pos);
+   if(animal?.spec.kind==='alpaca')return animal;
+   if(nearTree)return animal&&pos.distanceTo(animal.anchor.position)<1.8?animal:null;
+   if(!local||local.flight>.08)return animal;
+   const p=local.anchor.position;
+   const distance=Math.hypot(pos.x-p.x,pos.z-p.z);
+   if(distance>3.3||Math.abs(p.y-pos.y)>.65)return animal;
+   if(animal&&pos.distanceTo(animal.anchor.position)<distance+.2)return animal;
+   return nav.templeCanTravel(pos.x,pos.z,p.x,p.z,'')?local:animal;
+  }
+  function pick(event,camera,canvas){
+   const r=canvas.getBoundingClientRect();
+   const ray=new T.Raycaster();
+   ray.layers.enable(1);
+   ray.setFromCamera(new T.Vector2(2*(event.clientX-r.left)/r.width-1,1-2*(event.clientY-r.top)/r.height),camera);
+   let target=null,first=Infinity;
+   for(const a of [pets.companion,residents.nearest(root.position)]){
+    if(!a||a.spec.kind==='alpaca'||a.flight>.08||a.anchor.position.distanceTo(root.position)>3.3)continue;
+    const hit=ray.intersectObject(a.model,true)[0];
+    if(hit&&hit.distance<first){target=a;first=hit.distance;}
+   }
+   return target;
+  }
+  function describe(s){
+   if(!s.personal)return residents.nearbyText(s);
+   const l=labels();return {button:l[0],title:s.spec.id==='crane'?l[2]:l[0]+' · '+pets.name(s.spec.id)};
+  }
+  function valid(a,point,yaw){
+   const p=a.anchor.position;
+   if(!clear(nav,a.spec.id,p,point)||!nav.templeCanTravel(p.x,p.z,point.x,point.z,''))return false;
+   if(!a.personal)return residents.allowsAnimalStep(a,point.x,point.z,yaw,root.position);
+   if(!residents.canTravel(p.x,p.z,point.x,point.z,null))return false;
+   return residents.canOccupy(point.x,point.z,null);
+  }
+  function play(a,name,once=false){
+   const clip=a.actions?.get(name);if(!clip||clip===a.action)return;
+   a.action?.fadeOut(.14);a.action=clip;
+   clip.reset().setEffectiveTimeScale(1).setLoop(once?T.LoopOnce:T.LoopRepeat,once?1:Infinity);
+   clip.clampWhenFinished=once;clip.fadeIn(.14).play();
+  }
+  function end(){
+   if(!current)return;
+   const {a}=current;current=null;
+   a.caring=false;unpose(a);a.response=0;a.moving=false;
+   if(!a.personal)a.wait=a.spec.rest||2;
+   if(a.anchor.parent)play(a,'Idle');
+   if(heart)heart.visible=false;
+  }
+  function begin(a){
+   if(!a)return false;
+   if(current)return true;
+   const pos=root.position,p=a.anchor.position,id=a.spec.id,dist=Math.hypot(p.x-pos.x,p.z-pos.z);
+   if(!reach[id]||!a.anchor.parent||dist>4.8||Math.abs(p.y-pos.y)>.65||a.flight>.1){toast(labels()[4]);return true;}
+   const bearing=Math.atan2(p.x-pos.x,p.z-pos.z);
+   for(const offset of [0,.34,-.34,.69,-.69,1.02,-1.02]){
+    const yaw=bearing+offset;
+    const destination=new T.Vector3(pos.x+Math.sin(yaw)*reach[id],0,pos.z+Math.cos(yaw)*reach[id]);
+    destination.y=nav.templeGroundHeight(destination.x,destination.z);
+    if(!Number.isFinite(destination.y)||Math.abs(destination.y-pos.y)>.13)continue;
+    if(!valid(a,destination,yaw+Math.PI)||!nav.templeCanTravel(pos.x,pos.z,destination.x,destination.z,''))continue;
+    if(gap(pos.x,pos.z,p,destination)<Math.min(dist-.001,reach[id]-.15))continue;
+    a.caring=true;unpose(a);
+    current={a,id,destination,yaw,elapsed:0,wait:0,origin:pos.clone()};
+    if(a.personal)pets.wait(false);
+    return true;
+   }
+   toast(labels()[3]);return true;
+  }
+  function update(dt,time,camera,allowed){
+   if(!allowed||current&&(!current.a.anchor.parent||root.position.distanceTo(current.origin)>.18))end();
+   zoom=T.MathUtils.damp(zoom,current?1:0,6,dt);
+   if(!current)return;
+   const c=current,{a,id,yaw,destination}=c,p=a.anchor.position;
+   if(!c.wait&&!c.elapsed){
+    const side=Math.sin(Math.atan2(camera.position.x-root.position.x,camera.position.z-root.position.z)-yaw)>=0?1:-1;
+    viewAngle=yaw+side*1.79;
+   }
+   const dx=destination.x-p.x,dz=destination.z-p.z,dist=Math.hypot(dx,dz),moving=dist>.005;
+   const turn=moving&&dist>.20?Math.atan2(dx,dz):yaw+Math.PI;
+   const nextYaw=a.model.rotation.y+angle(turn-a.model.rotation.y)*Math.min(1,dt*11);
+   root.rotation.y+=angle(yaw-.235-root.rotation.y)*Math.min(1,dt*10);
+   focus.copy(root.position).lerp(p,.46);focus.y=root.position.y+(id==='crane'?1.02:.67);
+   unpose(a);
+   if(moving){
+    const step=Math.min(1,dt*(id==='crane'?1.25:1.6)/dist);
+    const next={x:p.x+dx*step,z:p.z+dz*step};
+    if(!valid(a,next,nextYaw)){end();toast(labels()[3]);return;}
+    p.set(next.x,nav.templeGroundHeight(next.x,next.z),next.z);
+   }
+   a.model.rotation.y=nextYaw;
+   if(moving||Math.abs(angle(yaw+Math.PI-nextYaw))>.065||Math.abs(angle(yaw-.235-root.rotation.y))>.08){
+    if((c.wait+=dt)>4.5){end();return;}
+    play(a,moving?'Walk':'Idle');a.mixer?.update(dt);
+    a.crane?.update(dt,{flight:0,speed:moving?1.25:0,pet:0,time});return;
+   }
+   if(!c.elapsed){
+    play(a,response[id]||'Idle',true);
+    if(!a.personal)residents.interacted(a);
+   }
+   c.elapsed+=dt;
+   const duration=id==='crane'?2.8:(a.action?.getClip().duration||2.4);
+   const progress=Math.min(1,c.elapsed/duration),lift=Math.sin(Math.PI*progress);
+   a.mixer?.update(dt);greet(a,id,time,lift);
+   if(a.crane){
+    a.crane.update(dt,{flight:0,speed:0,pet:progress,time});a.crane.getCrown(head);
+   }else{
+    const bone=a.model.getObjectByName('Head');
+    if(bone)bone.getWorldPosition(head);else head.copy(p).add(new T.Vector3(0,.5,0));
+   }
+   player.petPose(time,progress,head,id);
+   if(progress>.27&&progress<.94){
+    const u=(progress-.27)/.67;
+    heart??=symbol();heart.visible=true;heart.quaternion.copy(camera.quaternion);
+    heart.position.copy(head);heart.position.y+=.34+u*.43;
+    heart.scale.setScalar((.071+.018*Math.sin(u*Math.PI))*Math.min(1,u*7));
+    heart.material.opacity=Math.min(1,(1-u)*4);
+   }else if(heart)heart.visible=false;
+   if(progress>=1)end();
+  }
+  function dispose(){end();if(heart){heart.removeFromParent();heart.material.dispose();heart.geometry.dispose();}}
+  return {select,pick,describe,begin,update,dispose,focus,get viewAngle(){return viewAngle;},get zoom(){return zoom;},get active(){return !!current;}};
+ }
+ window.TempleCare={create,clear,labels,unpose,greet,reach};
+})();
+;
+/* Red-crowned crane. Local +Z is forward. All measurements are in metres. */
+(function(){
+  'use strict';
+  const TAU=2*Math.PI, {sin,cos,sqrt,atan2}=Math, mix=(a,b,t)=>a+(b-a)*t;
+  const clamp=x=>Math.min(1,Math.max(0,x));
+  const cache=new WeakMap();
+  function sculpt(T) {
+    const v=(x,y,z)=>new T.Vector3(x,y,z), tint=c=>new T.Color(c);
+    const ivory=0xfffcf0, cool=0xc1cbd1, onyx=0x192335, ink=0x0e1724, gold=0xeeb250;
+    const batch=()=>({xyz:[],rgb:[],tri:[]});
+    function put(b,x,y,z,c,shade=1){
+      b.xyz.push(x,y,z);b.rgb.push(c.r*shade,c.g*shade,c.b*shade);
+    }
+    function join(b,n,start,count){
+      for(let a=start;a<start+(count-1)*n;a+=n)for(let k=0;k<n;k++){
+        const i=a+k,j=a+(k+1)%n;b.tri.push(i,j,i+n,i+n,j,j+n);
+      }
+    }
+    function finish(b){
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(b.xyz,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(b.rgb,3));g.setIndex(b.tri);
+      g.computeVertexNormals();return g;
+    }
+    // Cross sections [z, centre Y, radius X, radius Y, colour].
+    function loft(b,rows,n=12,x=0) {
+      const start=b.xyz.length/3;
+      for(const [z,y,w,h,color] of rows){
+        const c=tint(color);
+        for(let k=0;k<n;k++){
+          const a=k*TAU/n;
+          put(b,x+w*cos(a),y+h*sin(a),z,c,.88+.12*sin(a));
+        }
+      }
+      join(b,n,start,rows.length);
+    }
+    function oval(b,x,y,z,w,h,d,c,n=10,m=6){
+      const rows=[];
+      for(let i=0;i<=m;i++){
+        const a=Math.PI*(i/m-.5),r=Math.max(.001,cos(a));
+        rows.push([z+d*sin(a),y,w*r,h*r,c]);
+      }
+      loft(b,rows,n,x);
+    }
+    // Local +Y struts. Also used for the tapered crest ornaments and toes.
+    function spindle(b,rows,n=8){
+      const start=b.xyz.length/3;
+      for(const [y,r,c] of rows)for(let k=0;k<n;k++){
+        const a=k*TAU/n;put(b,r*cos(a),y,-r*sin(a),tint(c));
+      }
+      join(b,n,start,rows.length);
+    }
+    const body=batch();
+    loft(body,[
+      [-.46,.773,.003,.004,0x7f8d99],[-.36,.766,.068,.043,cool],
+      [-.243,.771,.115,.083,0xf4f3ed],[-.121,.761,.142,.126,ivory],
+      [.006,.753,.151,.154,ivory],[.108,.756,.143,.161,ivory],
+      [.18,.77,.124,.15,ivory],[.23,.786,.097,.122,ivory],
+      [.269,.805,.052,.076,0xf8f6ee],[.283,.81,.001,.001,cool]
+    ],18);
+    for(let j=-3;j<=3;j++){
+      const a=Math.abs(j)/3;
+      loft(body,[[-.498+a*.083,.777-a*.034,.001,.001,cool],[-.446+a*.063,.795-a*.025,.026,.01,ivory],
+        [-.368,.83-a*.02,.041,.023,ivory],[-.222,.842-a*.035,.038,.025,0xf3f1e9],[-.14,.831,.004,.006,cool]],8,j*.022);
+    }
+    const face=batch();
+    // White rear cheek flows into a black mask. The red cap is rounded, not a comb.
+    loft(face,[[-.087,.006,.001,.001,cool],[-.072,.007,.036,.043,ivory],[-.051,.008,.054,.055,ivory],
+      [-.032,.008,.06,.06,ivory],[-.017,.007,.062,.061,0x303946],[.011,.004,.064,.06,ink],
+      [.04,.003,.057,.051,onyx],[.062,.002,.042,.038,0x263442],[.079,.001,.024,.024,ink],[.088,.001,.001,.001,ink]],16);
+    loft(face,[[-.059,.041,.001,.001,0xaa1620],[-.043,.05,.035,.021,0xc11e19],[-.014,.055,.049,.027,0xf03422],
+      [.012,.054,.045,.024,0xec2716],[.032,.047,.036,.017,0xce1515],[.055,.034,.001,.001,0x981722]],14);
+    // Straight taper of upper and lower mandibles, dark commissure.
+    loft(face,[[.046,.003,.032,.028,0x625139],[.076,.008,.029,.022,0xb99e60],[.107,.005,.022,.016,0xc7a768],
+      [.209,.001,.012,.008,0x988054],[.273,-.005,.001,.001,0x544738]],10);
+    loft(face,[[.055,-.016,.029,.014,0x27231e],[.087,-.016,.026,.011,0x8b7647],[.208,-.009,.012,.006,0xa8925f],
+      [.269,-.006,.001,.001,0x544738]],10);
+    for(const s of [-1,1]){
+      oval(face,s*.026,.012,.09,.002,.0034,.013,0x4b4032,6,5);
+      oval(face,s*.061,.01,.021,.009,.016,.016,ink,10);
+      oval(face,s*.066,.011,.022,.006,.0117,.0117,0xf1a038,10);
+      oval(face,s*.07,.011,.024,.004,.008,.008,0x121626,8);
+      oval(face,s*.0735,.015,.027,.0017,.003,.0026,0xfffdf2,6,4);
+    }
+    const anklet=batch();
+    spindle(anklet,[[-.016,.014,0x90512b],[-.014,.019,gold],[-.01,.019,0xffd789],[-.008,.017,0xaf1816],
+      [.008,.017,0xe22515],[.01,.019,gold],[.014,.019,0xffdb8e],[.016,.014,0x9f4e1e]],10);
+    const thigh=batch(),shin=batch(),foot=batch(),charm=batch();
+    spindle(thigh,[[0,.016,onyx],[.044,.019,0x4f5360],[.36,.012,0x303749],[.55,.014,0x424652],
+      [.62,.026,cool],[.72,.041,ivory],[.94,.061,ivory],[1,.023,cool]],9);
+    spindle(shin,[[0,.017,onyx],[.063,.015,0x4e5156],[.16,.011,0x323846],[.87,.0108,0x303440],
+      [.939,.013,0x585869],[.975,.018,0x2c303d],[1,.016,onyx]],8);
+    oval(shin,0,1,0,.018,.057,.018,0x333544,8,5);
+    oval(foot,0,-.012,.001,.024,.013,.036,0x343d4a,8,5);
+    for(const yaw of [0,-.67,.67,Math.PI]){
+      const b=batch(),length=yaw===Math.PI?.046:yaw===0?.126:.107;
+      loft(b,[[0,-.009,.011,.009,onyx],[length*.28,-.016,.01,.009,0x414551],
+        [length*.69,-.017,.007,.007,0x44434b],[length*.88,-.018,.005,.004,0x675742],
+        [length,-.022,.0005,.001,ink]],6);
+      const i=foot.xyz.length/3;
+      for(let a=0;a<b.xyz.length;a+=3)foot.xyz.push(b.xyz[a]*cos(yaw)+b.xyz[a+2]*sin(yaw),b.xyz[a+1],b.xyz[a+2]*cos(yaw)-b.xyz[a]*sin(yaw));
+      foot.tri.push(...b.tri.map(q=>q+i));foot.rgb.push(...b.rgb);
+    }
+    // Vermilion silk neck band, edged in warm gold. A single drop of jade.
+    spindle(charm,[[-.014,.069,0xbc681e],[-.012,.071,gold],[-.009,.071,0xffe5a0],[-.008,.070,0xb5191a],
+      [.008,.068,0xe12718],[.009,.069,0xc5772f],[.012,.069,0xffda7b],[.014,.067,gold]],18);
+    oval(charm,0,-.005,.069,.019,.019,.012,gold);
+    oval(charm,0,-.005,.078,.014,.014,.008,0xab1914);
+    oval(charm,0,-.037,.079,.011,.017,.009,0x389b7d);
+    oval(charm,0,-.055,.079,.006,.006,.006,gold,6,4);
+
+    // Each wing has one topology for both folded and airborne poses. The
+    // long overlapping feathers retain their individual camber and rachis.
+    function wing(spread){
+      const b=batch();
+      function feather(base,tip,width,thickness,tilt,c0,c1){
+        const start=b.xyz.length/3,p=v(...base),d=v(...tip).sub(p);
+        const out=spread?v(0,1,0):v(1,0,0);
+        const across=v().crossVectors(out,d).normalize(),normal=v().crossVectors(d,across).normalize();
+        const pivot=across.clone().multiplyScalar(sin(tilt)).addScaledVector(normal,cos(tilt));
+        const dir=normal.multiplyScalar(-sin(tilt)).addScaledVector(across,cos(tilt));
+        const color=tint(c0),end=tint(c1),pt=v();
+        for(const [t,scale] of [[0,.39],[.34,.91],[.68,1],[.89,.71],[.98,.33],[1,.012]]){
+          const tone=color.clone().lerp(end,t);
+          const row=p.clone().addScaledVector(d,t).addScaledVector(pivot,thickness*1.23*sin(t*Math.PI));
+          for(const [w,h,k] of [[1,0,.71],[.39,.77,.95],[0,1.17,1.1],[-.52,.72,1],[-1,0,.78],[0,-.66,.84]]){
+            pt.copy(row).addScaledVector(dir,w*width*scale).addScaledVector(pivot,h*thickness*scale);
+            put(b,pt.x,pt.y,pt.z,tone,k);
+          }
+        }
+        join(b,6,start,6);
+      }
+      // Continuous patagium and underlying folded muscle.
+      const start=b.xyz.length/3;
+      for(let i=0;i<=16;i++){
+        const t=i/16,bulge=Math.max(.02,sqrt(1-(t*2-1)**2));
+        for(let j=0;j<12;j++){
+          const a=j*TAU/12,r=cos(a),h=sin(a);
+          if(spread)put(b,.049+.944*t,.828+.061*bulge*h,-.002+.115*t-.235*r*(bulge*.52+.48),tint(ivory),.81+.19*h);
+          else put(b,.081+.094*bulge*h,.789+.103*bulge*r+.023*t-.07*t*t,.177-.551*t,tint(ivory),.83+.17*r);
+        }
+      }
+      join(b,12,start,17);
+      for(let i=0;i<=9;i++){
+        const t=i/9;
+        if(spread)feather([.668+.169*t,.821,.139-t*.184],[1.355-.397*t*t,.772-.063*t,.192-t*.591],.051,.012,.18,onyx,0x313f55);
+        else feather([.114,.786-.053*t,-.095],[.038+.077*t,.754-.172*t,-.581+.123*t*t],.029,.009,-.14,ink,0x304058);
+      }
+      for(let i=0;i<=10;i++){
+        const t=i/10;
+        if(spread)feather([.079+.764*t,.822,.111],[.14+.83*t,.779,-.355-.081*sin(t*2.8)],.07,.017,.16,0x1c2633,0x35455b);
+        else feather([.12+.015*sin(t*Math.PI),.79,.058-.22*t],[.138+.006*sin(t*Math.PI)-.022*t,.617-.088*sin(t*2.49),-.159-.337*t],.033,.009,.2,ink,0x243041);
+      }
+      for(let r=0;r<2;r++)for(let i=0;i<=11;i++){
+        const t=i/11;
+        if(spread)feather([.079+.799*t,.855+.016*r,.13+.077*t],[.132+1.02*t,.84+.029*r,-.259+.139*r+.308*t**3],.076,.016,.15,cool,ivory);
+        else feather([.088+.056*sin(Math.PI*t),.845-.041*t,.156-.383*t],[.118+.076*sin(Math.PI*t)-.026*t,.65+.049*r+.041*t*t,.015-.436*t+.056*r],.041,.0105,.18,0xd3d7d6,ivory);
+      }
+      for(let i=0;i<=8;i++){
+        const t=i/8;
+        if(spread)feather([.07+.69*t,.866,.118+.105*t],[.181+.79*t,.872,-.07+.225*t],.066,.018,.23,0xeeeeec,ivory);
+        else feather([.085,.824+.039*sin(t*Math.PI),.171-.337*t],[.144+.049*sin(t*Math.PI)-.042*t*t,.752+.007*t,.053-.349*t],.04,.013,.22,0xe5e9e7,ivory);
+      }
+      return finish(b);
+    }
+    return {
+      body:finish(body),face:finish(face),anklet:finish(anklet),thigh:finish(thigh),shin:finish(shin),foot:finish(foot),
+      charm:finish(charm),closed:wing(false),open:wing(true),
+      material:new T.MeshStandardMaterial({vertexColors:true,roughness:.73,metalness:.025}),
+      references:0
+    };
+  }
+
+  function create(T) {
+    let template=cache.get(T);if(!template){template=sculpt(T);cache.set(T,template);}template.references++;
+    const V=(...p)=>new T.Vector3(...p), Y=V(0,1,0);
+    const model=new T.Group(),torso=new T.Group();
+    model.name='Red-crowned crane';model.add(torso);
+    function mesh(parent,g,name) {
+      const m=new T.Mesh(g,template.material);
+      m.layers.set(1);m.receiveShadow=true;m.name=name;parent.add(m);return m;
+    }
+    mesh(torso,template.body,'Ivory mantle');
+    const head=mesh(torso,template.face,'Vermilion crown');
+    const charm=mesh(torso,template.charm,'Jade pendant');
+    // A single reusable position/normal buffer drives both mirrored wings.
+    const wing=new T.BufferGeometry(),closed=template.closed.attributes,open=template.open.attributes;
+    for(const key of ['position','normal'])wing.setAttribute(key,closed[key].clone().setUsage(T.DynamicDrawUsage));
+    wing.setAttribute('color',closed.color.clone());wing.setIndex(template.closed.index.clone());
+    wing.boundingSphere=new T.Sphere(V(0,.82,0),1.62);
+    const wings=[-1,1].map(side=>{
+      const m=mesh(torso,wing,side===1?'Left wing':'Right wing');m.scale.x=side;return m;
+    });
+    const spread=wing.attributes.position,normal=wing.attributes.normal;
+    const lifts=new Uint8Array(spread.count),bend=new Float32Array(32),tilt=new Float32Array(32);
+    for(let i=0;i<lifts.length;i++)lifts[i]=Math.round(31*clamp((open.position.getX(i)-.338)/.6));
+    let folded=true;
+    function flap(f,phase,bow){
+      for(const m of wings){
+        const sign=m.scale.x>0?1:-1;
+        m.rotation.z=sign*bow*.051*(1-f);
+        m.position.x=.82*sin(m.rotation.z)+sign*bow*.006;
+      }
+      if(f===0&&folded)return;
+      folded=f===0;
+      const stroke=(.145+.655*sin(phase))*f,lag=.433*sin(phase-1.28)*f;
+      for(let i=0;i<32;i++){
+        const t=i/31,a=stroke+lag*t*t;bend[i]=sin(a);tilt[i]=cos(a);
+      }
+      const a=closed.position.array,b=open.position.array,c=closed.normal.array,d=open.normal.array;
+      const p=spread.array,n=normal.array;
+      // Expand around the shoulder, with a delayed flex of the outer primaries.
+      for(let i=0,j=0;i<lifts.length;i++,j+=3){
+        const k=lifts[i],s=bend[k],h=tilt[k],w=.55*lifts[i]/31;
+        const x=mix(a[j],b[j],f)-.078-w*f,y=mix(a[j+1],b[j+1],f)-.832;
+        p[j]=.078+w*f*tilt[0]+x*h-y*s;
+        p[j+1]=.832+w*f*bend[0]+x*s+y*h;
+        p[j+2]=mix(a[j+2],b[j+2],f);
+        const u=mix(c[j],d[j],f),v=mix(c[j+1],d[j+1],f);
+        n[j]=u*h-v*s;n[j+1]=u*s+v*h;n[j+2]=mix(c[j+2],d[j+2],f);
+      }
+      spread.needsUpdate=normal.needsUpdate=true;
+    }
+    // A cubic spline with circular sections keeps the head and throat joined
+    // through the S-shaped rest pose, the greeting and forward extension.
+    const neck=new T.BufferGeometry(),N=14,R=20,count=N*(R+1);
+    const pos=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+    const norm=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+    const colors=[],idx=[],dark=new T.Color(0x192232),white=new T.Color(0xfffbef),tone=new T.Color();
+    const radius=[],rings=[];
+    for(let i=0;i<=R;i++){
+      const t=i/R;
+      radius.push(.041+.05*(1-t)**3+.006*t**8);rings.push(V());
+      for(let k=0;k<N;k++){
+        const a=TAU*k/N,j=i*N+k,next=i*N+(k+1)%N;
+        tone.copy(dark).lerp(white,clamp((.36-t)*12)+clamp((t-.39)*7)*clamp((-cos(a)-.46)*8));
+        colors.push(tone.r,tone.g,tone.b);
+        if(i<R)idx.push(j,next,j+N,j+N,next,next+N);
+      }
+    }
+    neck.setAttribute('position',pos);neck.setAttribute('normal',norm);neck.setAttribute('color',new T.Float32BufferAttribute(colors,3));neck.setIndex(idx);
+    neck.boundingSphere=new T.Sphere(V(0,1.16,.4),.69);
+    mesh(torso,neck,'Silk neck');
+    const nodes=Array.from({length:6},()=>V()),line=new T.CatmullRomCurve3(nodes,false,'catmullrom',.48);
+    const tangent=V(),side=V(),front=V(),right=V(1,0,0);
+    const rest=[[.804,.174],[.911,.284],[1.032,.317],[1.202,.237],[1.329,.188],[1.425,.226]];
+    const greet=[[.804,.174],[.91,.271],[1.02,.274],[1.133,.299],[1.159,.394],[1.106,.485]];
+    const cruise=[[.804,.174],[.867,.311],[.89,.438],[.914,.57],[.948,.688],[.966,.786]];
+    function aim(f,bow,look,bob,t){
+      for(let i=0;i<6;i++){
+        const [y,z]=rest[i],k=i/5;
+        nodes[i].set(look*k*k*.047,mix(mix(y,greet[i][0],bow),cruise[i][0],f)+bob*k,
+          mix(mix(z,greet[i][1],bow),cruise[i][1],f)+(1-f)*.012*sin(t*1.52)*k);
+      }
+      for(let i=0;i<=R;i++)line.getPoint(i/R,rings[i]);
+      for(let i=0;i<=R;i++){
+        const center=rings[i];
+        tangent.subVectors(rings[Math.min(i+1,R)],rings[Math.max(i-1,0)]).normalize();
+        front.crossVectors(right,tangent).normalize();side.crossVectors(tangent,front);
+        if(i===5){
+          charm.position.copy(center);
+          charm.quaternion.setFromUnitVectors(Y,tangent);
+        }
+        for(let k=0;k<N;k++){
+          const j=i*N+k,c=cos(TAU*k/N),s=sin(TAU*k/N);
+          const x=c*front.x+s*side.x,y=c*front.y+s*side.y,z=c*front.z+s*side.z;
+          norm.setXYZ(j,x,y,z);pos.setXYZ(j,center.x+x*radius[i],center.y+y*radius[i],center.z+z*radius[i]);
+        }
+      }
+      pos.needsUpdate=norm.needsUpdate=true;
+      head.position.copy(nodes[5]);head.position.z+=.025;
+      head.rotation.set(mix(.14+.45*bow+.041*sin(t*2.54),.048,f),look*.32,-look*.113,'YXZ');
+    }
+    const legs=[-1,1].map(s=>{
+      const shin=mesh(model,template.shin,'Tarsus');
+      return {s,thigh:mesh(model,template.thigh,'Leg'),shin,
+        foot:mesh(model,template.foot,'Toes'),band:s===1?mesh(model,template.anklet,'Vermilion anklet'):null};
+    });
+    function joint(m,x,y,z,dy,dz){
+      m.position.set(x,y,z);m.scale.y=Math.hypot(dy,dz);m.rotation.x=atan2(dz,dy);
+    }
+    // Solve the hocks from the planted toe positions, then straighten both
+    // legs aft in flight. The contact half of the stride follows ground speed.
+    function gait(leg,f,step,pace,lift){
+      const {s,thigh,shin,foot,band}=leg;
+      const phase=(step+(s>0?.5:0))%1;
+      const a=phase<.5?phase*2:(phase-.5)*2;
+      const q=phase<.5?1-2*a:-cos(Math.PI*a);
+      const arch=phase<.5?0:sin(a*Math.PI)*pace;
+      const x=s*(.054-.027*f),hipY=.72+lift,hipZ=.019;
+      const footY=.026+.089*arch,footZ=s*.041+.141*pace*q;
+      const vy=hipY-footY,vz=hipZ-footZ;
+      const distance=Math.hypot(vy,vz),offset=sqrt(Math.max(0,.367**2-.25*distance**2))/distance;
+      const hY=(hipY+footY)*.5+offset*vz,hZ=(hipZ+footZ)*.5-offset*vy;
+      const ankleY=mix(footY,hipY-.116,f)-.066*sin(Math.PI*f);
+      const ankleZ=mix(footZ,-.702,f)-.119*sin(Math.PI*f);
+      const hockY=mix(hY,hipY-.071,f),hockZ=mix(hZ,-.339,f);
+      joint(thigh,x,hockY,hockZ,hipY-hockY,hipZ-hockZ);
+      joint(shin,x,ankleY,ankleZ,hockY-ankleY,hockZ-ankleZ);
+      if(band){
+        band.position.copy(shin.position).lerp(thigh.position,.77);
+        band.rotation.x=shin.rotation.x;
+      }
+      foot.position.copy(shin.position);foot.rotation.set(mix(.36*arch*cos(Math.PI*a),2.87,f),s*.12*(1-f),0);
+    }
+    let elapsed=0,step=0,pace=0,disposed=false;
+    function update(dt,{flight=0,speed=0,pet=0,time}={}){
+      if(disposed)return;
+      elapsed=Number.isFinite(time)?time:elapsed+dt;
+      const t=elapsed,f=clamp(flight),bow=sin(Math.PI*.5*clamp(Math.min(pet,1-pet)/.32))**2*(1-f);
+      const phase=TAU*t*1.41;
+      const speedOnFoot=Math.min(1.48,Math.abs(speed));
+      pace+=(clamp(speedOnFoot/.56)-pace)*(1-Math.exp(-dt*14));
+      step=(step+dt*speedOnFoot/.564)%1;
+      const lift=.005*sin(t*2.1)-pace*.013*cos(step*TAU*2)*(1-f)-bow*.031+f*.027*sin(phase-.48);
+      torso.position.y=lift;
+      const look=(1-f)*(1-bow)*(.39*sin(.98*t)+.29*sin(t*1.71)+.16*sin(t*3.1));
+      aim(f,bow,look,.006*sin(2*t)+.01*pace*sin(step*TAU*2)*(1-f),t);
+      flap(f,phase,bow);
+      for(const leg of legs)gait(leg,f,step,pace,lift);
+    }
+    function getCrown(target){return head.localToWorld(target.set(0,.081,-.012));}
+    function dispose(){
+      if(disposed)return;
+      disposed=true;model.removeFromParent();neck.dispose();wing.dispose();
+      if(--template.references===0){
+        for(const asset of Object.values(template))asset.dispose?.();
+        cache.delete(T);
+      }
+    }
+    update(0);
+    return {model,update,getCrown,dispose};
+  }
+  window.TempleCrane={create};
+})();
+;
+/* A three-masted merchant junk on the open-water side of the west headland. */
+(function(){
+ 'use strict';
+ // A mipmapped silk print: a lotus inside a double sun disk and a pair of
+ // receding cloud scrolls. Use a small local raster so the ship needs no fetch.
+ function silk(T){
+  const n=256,data=new Uint8Array(n*n*4);
+  const dyer=[202,42,26],gilt=[255,213,119],light=[255,245,184],red=[152,25,22];
+  const pixel=(x,y,rgb,k=1)=>{
+   if(x<0||x>=n||y<0||y>=n)return;
+   const q=4*(x+y*n);
+   data[q]=Math.min(255,rgb[0]*k);data[q+1]=Math.min(255,rgb[1]*k);data[q+2]=Math.min(255,rgb[2]*k);
+   data[q+3]=255;
+  };
+  // Horizontal battens keep their spacing even under the rake of the mast.
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const edge=Math.min(x,n-1-x,y,n-1-y);
+   const grain=(((x*12251^y*701^x*y*7)&31)-16)*.0017;
+   const wave=Math.sin(x*.34+y*.014)+Math.sin(x*.19-y*.04);
+   const slat=Math.min(31-y%32,y%32);
+   const col=edge<3?red:edge<6||edge===10?gilt:slat===0?[100,28,20]:slat===1?[233,132,65]:dyer;
+   pixel(x,y,col,1+grain+.024*wave-.16*Math.exp(-slat*.24)+.09*Math.sin(.0123*x));
+  }
+  const stamp=(x,y,r,c)=>{
+   for(let j=Math.floor(y-r);j<=y+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++)
+    if((i-x)**2+(j-y)**2<=r*r)pixel(i,j,c);
+  };
+  function curve(points,r,c,mirror=1){
+   const [x,y,a,b,h,k,u,v]=points;
+   for(let i=0;i<=120;i++){
+    const t=i/120,l=1-t;
+    stamp(128+mirror*(x*l**3+3*a*l*l*t+3*h*l*t*t+u*t**3),y*l**3+3*b*l*l*t+3*k*l*t*t+v*t**3,r,c);
+   }
+  }
+  for(let a=0;a<6.29;a+=.007){
+   for(const [r,thickness] of [[70,1.4],[65,2.8]])stamp(128+r*Math.cos(a),130+r*.735*Math.sin(a),thickness,gilt);
+  }
+  // Three tiers of lotus petals, outlined in reserved crimson silk.
+  for(const [dx,dy,width] of [[80,-5,12],[66,16,15],[54,41,18],[29,58,17],[0,74,19]]){
+   for(const s of dx?[1,-1]:[1])for(let i=0;i<128;i++){
+    const t=i/127,span=Math.sin(t*Math.PI)*width,mag=Math.hypot(dx,dy);
+    for(let j=-span;j<=span;j+=.75){
+     const x=128+s*(dx*t-dy/mag*j),y=103+(dy*t+dx/mag*j)*.76;
+     stamp(x,y,.8,Math.abs(j)>span-2.4?red:j<-.1?gilt:light);
+    }
+   }
+  }
+  for(const s of [-1,1]){
+   curve([0,95,20,91,42,100,50,95],2.8,gilt,s);
+   curve([0,88,13,84,23,92,28,88],1.5,light,s);
+   curve([94,202,57,194,35,223,20,211],2.3,gilt,s);
+   curve([20,211,9,201,25,196,29,206],2.2,gilt,s);
+   curve([35,214,31,232,60,235,57,217],2.3,gilt,s);
+   curve([57,217,56,209,45,211,47,217],2,gilt,s);
+   curve([95,209,69,201,65,218,68,220],1.4,light,s);
+   curve([96,40,53,31,29,60,17,46],2.3,gilt,s);
+   curve([17,46,7,35,31,33,27,42],2.2,gilt,s);
+   curve([82,32,59,26,44,42,45,33],1.5,light,s);
+  }
+  const map=new T.DataTexture(data,n,n,T.RGBAFormat);
+  map.colorSpace=T.SRGBColorSpace;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+  map.generateMipmaps=true;map.needsUpdate=true;return map;
+ }
+ function create(T,world,navigation,ambience){
+  const root=new T.Group(),vessel=new T.Group(),sea=navigation.islandLandscape.seaY;
+  root.name='Lotus · western sea passage';vessel.name='Three-masted junk';world.scene.add(root);root.add(vessel);
+  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const state={seaLevel:sea,angle:0,draws:0,triangles:0,position:root.position},clock={value:0};
+  const colors=new Map(),V=(x,y,z)=>new T.Vector3(x,y,z),tau=Math.PI*2;
+  const pine=0x754026,teak=0x9c5429,rail=0x512915,umber=0x2f1b18,iron=0x332629;
+  const jade=0x175453,verm=0xbd351c,gold=0xeeae4d,sun=0xffde89,rope=0x462c23;
+  const resources=[];
+  function batch(parent,name,{print=false,foam=false,lit=false}={}){
+   const p=[],index=[],color=[],uv=[],wind=[];
+   function push(a,c,gain=1,coords=[0,0],breeze=0){
+    if(!colors.has(c))colors.set(c,new T.Color(c));
+    const tint=colors.get(c);
+    p.push(a.x,a.y,a.z);
+    color.push(tint.r*gain,tint.g*gain,tint.b*gain);
+    if(foam)color.push(coords[0]);
+    if(print)uv.push(...coords);
+    if(!lit)wind.push(breeze);
+    return p.length/3-1;
+   }
+   function face(a,b,c,d){index.push(a,b,c,a,c,d);}
+   function quad(a,b,c,d,hue,k=1){
+    face(push(a,hue,k),push(b,hue,k),push(c,hue,k),push(d,hue,k));
+   }
+   // Tapered struts with a square or octagonal cross section.
+   function rod(a,b,r,hue,n=4,end=r){
+    const axis=b.clone().sub(a).normalize();
+    const u=axis.clone().cross(Math.abs(axis.y)>.95?V(0,0,1):V(0,1,0)).normalize();
+    const v=axis.clone().cross(u);
+    let x,y;
+    for(let i=0;i<=n;i++){
+     const f=(i+.5)*tau/n,w=u.clone().multiplyScalar(Math.cos(f)).addScaledVector(v,Math.sin(f));
+     const A=a.clone().addScaledVector(w,r),B=b.clone().addScaledVector(w,end);
+     if(i)quad(x,y,B,A,hue,.72+.25*w.y+.12*w.x);
+     x=A;y=B;
+    }
+   }
+   function box(x,y,z,w,h,d,c){
+    const a=x-w*.5,b=x+w*.5,f=y-h*.5,g=y+h*.5,l=z-d*.5,r=z+d*.5;
+    for(const i of [a,b])quad(V(i,f,l),V(i,g,l),V(i,g,r),V(i,f,r),c,i===a?.68:.85);
+    for(const j of [l,r])quad(V(a,f,j),V(a,g,j),V(b,g,j),V(b,f,j),c);
+    quad(V(a,g,l),V(a,g,r),V(b,g,r),V(b,g,l),c,1.13);
+    quad(V(a,f,l),V(a,f,r),V(b,f,r),V(b,f,l),c,.4);
+   }
+   function finish(){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(color,foam?4:3));
+    if(print)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    if(!lit)g.setAttribute('passageWind',new T.Float32BufferAttribute(wind,1));
+    g.setIndex(index);
+    const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:foam,depthWrite:!foam,map:print?silk(T):null});
+    mat.forceSinglePass=true;
+    if(!lit){
+     mat.onBeforeCompile=s=>{
+      s.uniforms.passageTime=clock;
+      s.vertexShader='uniform float passageTime;attribute float passageWind;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+       float vesselGust=passageTime*1.3+position.x*.47-position.y*.14;
+       transformed.z+=passageWind*(sin(vesselGust)*.7+.3*sin(vesselGust*2.31));
+       transformed.y+=abs(passageWind)*.23*cos(vesselGust*1.4);`);
+     };
+     mat.customProgramCacheKey=()=>'lotus-junk-wind-1';
+    }
+    const mesh=new T.Mesh(g,mat);mesh.name=name;mesh.layers.set(1);parent.add(mesh);
+    if(foam)mesh.renderOrder=1;
+    resources.push(mesh);state.draws++;state.triangles+=index.length/3;
+    return mat;
+   }
+   return {rod,box,push,quad,face,finish};
+  }
+  const wood=batch(vessel,'Camphor hull, deckhouses and rigging'),windows=batch(vessel,'Amber cabin lights',{lit:true});
+  const panels=batch(vessel,'Hand-printed lotus sails',{print:true}),wake=batch(root,'Bow wave and feathered wake',{foam:true});
+  const {rod,box,quad}=wood;
+  // Cross-sections from broad stern transom to the raked bow. Heights are
+  // measured from the moving waterline and widths from the keel.
+  const stations=[[-23,4.05,6.4],[-21,4.75,5.6],[-18,5.3,4.9],[-14,5.62,4.55],[-9,5.8,4.2],[-3,5.92,4.05],[4,5.83,4.08],[10,5.5,4.29],[15,4.65,4.66],[19,3.22,5.15],[22,1.75,5.8],[24.5,.19,6.8]];
+  function point([x,w,h],f,s){
+   const flare=f<0?.65+.27*f:.85+.15*Math.sqrt(f);
+   return V(x-(1-f)*(x>15?(x-15)*.28:x<-18?(x+18)*.34:0),f*h,s*w*flare);
+  }
+  const courses=[[-.41,0x3e241b],[0,0x7f291d],[.09,0xd0a04f],[.13,umber],[.25,rail],[.37,pine],[.49,0x673a28],[.61,pine],[.74,teak],[.78,gold],[.85,verm],[.935,jade],[.97,sun],[1,0]];
+  for(let i=0;i<stations.length;i++){
+   const a=stations[i],b=stations[i+1];
+   if(b)quad(point(a,1,1),point(a,1,-1),point(b,1,-1),point(b,1,1),teak);
+   for(let j=0;j+1<courses.length;j++){
+    const [lo,c]=courses[j],hi=courses[j+1][0];
+    if(!i||!b)quad(point(a,lo,-1),point(a,lo,1),point(a,hi,1),point(a,hi,-1),c,.76);
+    if(!b)continue;
+    for(const s of [-1,1])quad(point(a,lo,s),point(b,lo,s),point(b,hi,s),point(a,hi,s),c,1-.25*Math.pow(Math.abs(a[0])/24,2));
+   }
+   for(const s of [-1,1]){
+    const A=point(a,1,s),up=V(0,1,0);
+    rod(A,A.clone().addScaledVector(up,1.04),.16,rail);
+    if(!b)continue;
+    const B=point(b,1,s);
+    for(const t of [.38,.95])rod(A.clone().addScaledVector(up,t),B.clone().addScaledVector(up,t),.12,t>.5?gold:rail);
+    for(let k=1;k<3;k++){
+     const at=A.clone().lerp(B,k/3);
+     rod(at,at.clone().addScaledVector(up,.95),.08,verm);
+    }
+    if(i>=2&&i<9){
+     const q=point(a,.55,s).lerp(point(b,.55,s),.5);q.z+=.085*s;
+     const C=q.clone();C.z+=.17*s;
+     rod(q,C,.45,gold,8);rod(C,C.clone().add(V(0,0,s*.1)),.33,iron,8);
+     for(let i=0;i<8;i++){
+      const a=i*tau/8,b=(i+1)*tau/8,at=(v,r)=>V(C.x+r*Math.cos(v),C.y+r*Math.sin(v),C.z+.024*s);
+      quad(at(a,.31),at(b,.31),at(b,.45),at(a,.45),gold,.86);
+     }
+     const eye=C.clone();eye.z+=.08*s;box(eye.x,eye.y,eye.z,.52,.52,.04,umber);
+    }
+   }
+  }
+  // Planking follows the sheer of the deck. A raised hatch and rope-bound
+  // tea chests break up the space between the running stays.
+  for(let i=0;i+1<stations.length;i++)for(let j=-6;j<=6;j++){
+   const seam=site=>V(site[0],site[2]+.018,site[1]*j/7);
+   rod(seam(stations[i]),seam(stations[i+1]),.025,pine);
+  }
+  for(const x of [-4.3,8.2]){
+   const y=x>0?4.2:4.05;
+   box(x,y+.19,0,3.5,.5,4.28,rail);
+   for(let j=-4;j<=4;j++)box(x+j*.36,y+.48,0,.29,.13,4.05,teak);
+  }
+  for(const s of [-1,1])for(const x of [-6.7,-4.9,.7]){
+   const y=4.65,z=s*3.86;
+   box(x,y,z,1.62,1.12,1.31,x<0?pine:teak);
+   for(const dx of [-.49,.49])box(x+dx,y,z,.12,1.17,1.37,gold);
+  }
+  // Two curling tiled canopies, lattice windows and painted balustrades.
+  function pavilion(x,y,w,h,d){
+   box(x,y+h*.5,0,w,h,d,rail);
+   for(const s of [-1,1]){
+    const z=s*(d*.5+.04);
+    for(let j=0;j<6;j++){
+     const xx=x+w*((j+.5)/6-.5);
+     windows.box(xx,y+h*.54,z,w/6-.23,h*.52,.07,0xffb448);
+     box(xx,y+h*.54,z+s*.06,.056,h*.55,.07,umber);
+     box(xx-w/12,y+h*.5,z+s*.12,.16,h,.19,verm);
+    }
+    for(const dy of [.22,.5,.84])box(x,y+h*dy,z+s*.09,w+.15,.105,.1,dy===.5?rail:gold);
+    for(const dx of [-1,1])box(x+dx*w*.5,y+.5*h,s*d*.49,.28,h,.32,verm);
+   }
+   for(const s of [-1,1]){
+    const end=x+s*(w*.5+.041);
+    for(let j=-1;j<=1;j++){
+     const center=j*d*.27;
+     windows.box(end,y+h*.53,center,.09,h*.58,d*.21,0xffa536);
+     box(end+s*.06,y+h*.53,center,.1,h*.58,.08,pine);
+     box(end+s*.064,y+h*.51,center,.11,.1,d*.22,rail);
+    }
+    box(end,y+h*.86,0,.15,.13,d,gold);
+    for(let j=0;j<14;j++){
+     const eave=(k,t)=>V(x+(k/14-.5)*(w+1.9-t*.9),y+h+.12+t*1.02+.66*Math.pow(Math.abs(k/7-1),4)*(1-.5*t),s*(1-t)*(d*.5+.94));
+     quad(eave(j,0),eave(j+1,0),eave(j+1,1),eave(j,1),jade,j%2?.93:.73);
+     rod(eave(j,0),eave(j+1,0),.15,gold);
+     if(s===1)rod(eave(j,1),eave(j+1,1),.17,pine);
+    }
+   }
+  }
+  box(-16.65,5.63,0,13.4,1.17,9.48,teak);
+  pavilion(-16.65,6.14,11.63,2.52,8.21);
+  pavilion(-18,9.54,6.84,1.63,5.95);
+  box(15,4.92,0,9,.84,6.5,pine);
+  pavilion(14.75,5.26,5.6,1.77,5.5);
+  rod(V(19.2,5.7,0),V(29.1,8.38,0),.32,rail,8,.18);
+  rod(V(22.12,2.6,0),V(29,8.3,0),.065,rope);
+  for(const s of [-1,1])rod(V(18,5.2,3*s),V(29,8.3,0),.057,rope);
+  function lantern(x,y,z){
+   const point=V(x,y,z);
+   rod(point.clone().add(V(0,.41,0)),point.clone().add(V(0,1.48,0)),.075,gold);
+   const a=V(x,y-.52,z),b=V(x,y+.52,z);
+   windows.rod(a,point,.34,0xff5222,8,.57);windows.rod(point,b,.57,0xff7824,8,.34);
+   rod(a,b,.13,gold);rod(a,V(x,y-1.45,z),.14,verm,5,.035);
+  }
+  for(const s of [-1,1]){
+   for(const x of [-21.9,-11.55])lantern(x,7.32,5.13*s);
+   lantern(17.08,5.72,3.65*s);
+  }
+  // Each batten is a hard line in a wind-filled patch. The two sides share
+  // one sail, so the lotus reads naturally from either beam of the ship.
+  function rig(x,base,top,width,rake,draft){
+   const peak=V(x,top,0);
+   rod(V(x,3.9,0),peak,.34,pine,8,.17);
+   rod(V(x,top-.75,0),peak,.22,gold,8);rod(peak,V(x,top+.72,0),.23,gold,8,.045);
+   for(const s of [-1,1]){
+    const z=(x>10?3.12:4.91)*s;
+    const pin=V(x-1.45,4.72,z),cap=V(x,top-1.34,0);
+    rod(pin,cap,.053,rope);rod(V(x+1.34,4.72,z),cap,.049,rope);
+    rod(pin,V(x,base-.64,0),.062,rope);
+   }
+   const cloth=(u,v)=>{
+    const span=width*(.84+.19*Math.sin(v*2.74)-.23*v*v);
+    const far=1-u,belly=Math.sin(Math.PI*u);
+    const flute=Math.sin(Math.PI*(v*8%1));
+    return V(x+width*.14-span*far-rake*v,
+     base+(top-base-1.65)*v+far*(.11-v*.30)*(top-base)-.33*belly,
+     draft*(.82*belly+.12+far*.67+flute*.15));
+   };
+   const N=10,M=32;
+   for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){
+    const u=i/N,v=j/M,a=cloth(u,v),bow=Math.sin(u*Math.PI);
+    const shade=.69+.34*u+.19*Math.sin(Math.PI*(j%4)/4)+.07*v;
+    const id=panels.push(a,0xffffff,shade,[u,v],.24*bow*(.1+.9*Math.sin(v*8*Math.PI)**2));
+    if(i&&j)panels.face(id-N-2,id-N-1,id,id-1);
+   }
+   for(const v of [0,1]){
+    for(let k=0;k<10;k++)rod(cloth(k/10,v),cloth((k+1)/10,v),.112,rail);
+   }
+   const lift=V(x,top-.74,0);
+   rod(lift,cloth(0,1),.064,gold);rod(lift,cloth(0,.5),.037,rope);
+   rod(cloth(0,0),V(x-width*.54,5.08,4.34),.055,rope);
+   // Forked ribbon streamers. The large cloth moves more slowly than the tips.
+   for(const s of [-1,1]){
+    for(let i=0;i<=10;i++){
+     const f=i*.1,k=x-f*width*.46,y=top-.26+Math.sin(f*5)*.33+s*(.19+.28*f);
+     const id=wood.push(V(k,y-.32*(1-f*.73),.18),s<0?gold:verm,1,undefined,f*.85);
+     wood.push(V(k,y+.32*(1-f*.73),.18),s<0?gold:verm,1,undefined,f*.85);
+     if(i)wood.face(id-2,id-1,id+1,id);
+    }
+   }
+  }
+  rig(-9.5,12.54,26,11.45,1.24,1.07);
+  rig(4.68,8.24,35.95,14.96,1.58,1.62);
+  rig(16.26,9.05,26.85,10.82,.96,1.08);
+  for(const [ax,ay,bx,by] of [[-23.2,6.61,-9.5,25.6],[-9.5,25.6,4.68,35.7],[4.68,35.7,16.26,26.5],[16.26,26.5,29,8.3]]){
+   const a=V(ax,ay,0),b=V(bx,by,0);
+   let last=a;
+   for(let j=1;j<=8;j++){
+    const end=a.clone().lerp(b,j/8);end.y-=.53*Math.sin(j*Math.PI/8);rod(last,end,.064,rope);last=end;
+   }
+  }
+  // Thin translucent ribbons lie on the ocean plane. Bright ridges break into
+  // a wide fading V behind the transom. They do not write to scene depth.
+  for(const s of [-1,1]){
+   for(const lane of [0,1,2]){
+    for(let j=0;j<=52;j++){
+     const t=j/52,x=23.9-78*t,b=Math.min(1,(.04+4.2*t)),d=t*78;
+     const edge=Math.min(5.88,d*.44)+Math.max(0,d-22)*.198;
+     const z=lane===0?edge*.44:edge+(lane-1)*(.8+d*.048)+.28*Math.sin(54*t+s)+.22*Math.sin(t*98);
+     const width=lane===0?edge*.81:(.42+.37*Math.sin(t*38+lane)+.55*b)*(1+t);
+     const alpha=(lane===0?.5:lane===1?.72:.38)*(1-t)**1.5*b*(.72+.22*Math.sin(124*t+s));
+     for(let k=0;k<=2;k++){
+      const id=wake.push(V(x,.076,s*(z+(k-1)*width)),lane===0?0x12332c:0xecffff,1,[k===1?alpha:0],.23);
+      if(k&&j)wake.face(id-4,id-3,id,id-1);
+     }
+    }
+   }
+  }
+  const hull=wood.finish(),glow=windows.finish(),sails=panels.finish(),froth=wake.finish();
+  let disposed=false,prior='';
+  function update(dt,time,cameraPosition,effects=1){
+   if(disposed)return;
+   const t=Number.isFinite(time)?time:0;
+   const phase=t*(reduced?.015:.049)-.31,si=Math.sin(phase),cs=Math.cos(phase);
+   // A complete orbit stays at least 17 m offshore. The tangent gives each
+   // course its own heading and avoids a discontinuity at the end of a lap.
+   const x=-249-.755*37*si+.656*57*cs,z=213-.656*37*si-.755*57*cs;
+   const dx=-.755*37*cs-.656*57*si,dz=-.656*37*cs+.755*57*si;
+   state.angle=phase;root.position.set(x,sea,z);root.rotation.y=-Math.atan2(dz,dx);
+   const visible=!cameraPosition||root.position.distanceToSquared(cameraPosition)<650*650;
+   root.visible=visible;if(!visible)return;
+   const env=ambience?.state,night=env?.time==='night',dusk=env?.time==='sunset',storm=env?.weather==='rain';
+   const light=String(env?.time)+env?.weather;
+   if(light!==prior){
+    prior=light;
+    hull.color.set(night?0x617390:dusk?0xffc292:0xfff7ec).multiplyScalar(storm?.68:1);
+    sails.color.set(night?0x9caacc:dusk?0xffd7a8:0xffffff).multiplyScalar(storm?.72:1);
+    glow.color.setScalar(night?2.4:dusk?1.8:1.05);
+    froth.color.set(night?0x5d87a2:dusk?0xf7c2a4:0xe6faff);
+   }
+   const swell=reduced?0:t,heave=.038*Math.sin(swell*.24)+.065*Math.sin(x*.21+z*.14-swell*.72);
+   vessel.position.y=heave;
+   vessel.rotation.x=(storm?.052:.022)*Math.sin(swell*.78);
+   vessel.rotation.z=(storm?.022:.011)*Math.sin(swell*.49+.55);
+   clock.value=swell;
+   froth.opacity=effects<.55?.66:.91;
+  }
+  function dispose(){
+   if(disposed)return;disposed=true;root.removeFromParent();
+   for(const mesh of resources){mesh.geometry.dispose();mesh.material.map?.dispose();mesh.material.dispose();}
+  }
+  update(0,0);
+  return {state,update,dispose};
+ }
+ window.TempleVoyage={create};
+})();
+;
 (function () {
   'use strict';
   const species = {
     cat: { file: 'Cow_Cat', scale: .78, distance: 1.35, side: -1 },
-    dog: { file: 'Shiba_Inu', scale: .18, distance: 2.45, side: 1 }
+    dog: { file: 'Shiba_Inu', scale: .18, distance: 2.45, side: 1 },
+    crane: { scale:1, distance:2.2, side:-1 }
   };
   const storageKey = 'quiet-temple-followers-v1';
   const labels = {
@@ -120,13 +999,16 @@ window.createTempleWellArt=function(T,well){
     let saved = [];
     if (!remote) try { saved = JSON.parse(localStorage.getItem(storageKey) || '[]'); } catch {}
     const savedPet = Array.isArray(saved) ? saved.find(id => Object.hasOwn(species, id)) : null;
-    const slots = Object.entries(species).map(([id, spec]) => ({
+    const slots = Object.entries(species).filter(([id])=>id!=='crane'||!remote&&window.TempleCrane).map(([id, spec]) => ({
       id, spec, enabled: savedPet === id,
       actor: null, loading: null, error: false, waiting: 0, action: null
     }));
     const listeners = new Set();
     const trail = [];
-    let disposed = false;
+    let disposed=false,stay=false,elapsed=0;
+    const care=window.TempleCare;
+    const idName=id=>id==='crane'?care.labels()[1]:(labels[window.TempleI18n?.locale]||labels['zh-CN'])[id==='cat'?1:2];
+    const wait=value=>{stay=value;if(!stay)trail.length=0;notify();};
     const notify = () => listeners.forEach(fn => fn());
     function remember() {
       if (remote) return;
@@ -136,13 +1018,21 @@ window.createTempleWellArt=function(T,well){
       if (!slot.actor) return;
       const wasFollowing = !!slot.actor.anchor.parent;
       slot.actor.anchor.removeFromParent();
-      slot.actor.mixer.stopAllAction();
-      slot.action = null;
+      slot.actor.mixer?.stopAllAction();
+      care?.unpose(slot.actor);
+      slot.actor.flight=0;slot.actor.model.position.y=0;slot.actor.caring=false;
+      slot.actor.action = null;
       slot.waiting = 0;
       if (wasFollowing && !disposed) notify();
     }
     function load(slot) {
       if (slot.actor || slot.loading || disposed) return;
+      if(slot.id==='crane'){
+        const crane=window.TempleCrane.create(T),anchor=new T.Group();
+        anchor.name='Player pet: crane';anchor.add(crane.model);
+        slot.actor={anchor,model:crane.model,crane,flight:0,personal:true,spec:{id:'crane'}};
+        return;
+      }
       if (!models.has(slot.id)) {
         models.set(slot.id, Promise.resolve().then(() => window.TempleGLB.load('assets/companions/'+slot.spec.file+'.glb.gz'))
           .catch(error => { models.delete(slot.id); throw error; }));
@@ -161,7 +1051,7 @@ window.createTempleWellArt=function(T,well){
           anchor.add(model);
           const mixer = new T.AnimationMixer(model);
           const actions = new Map(animations.map(clip => [clip.name, mixer.clipAction(clip)]));
-          slot.actor = {anchor, model, mixer, actions};
+          slot.actor = {anchor, model, mixer, actions,personal:true,spec:{id:slot.id}};
         }).catch(() => {
           if (disposed || !slot.enabled) return;
           slot.enabled = false;
@@ -173,7 +1063,7 @@ window.createTempleWellArt=function(T,well){
     function setActive(id, enabled) {
       const slot = slots.find(item => item.id === id);
       if (!slot || disposed || slot.enabled === enabled) return;
-      slot.enabled = enabled;
+      stay=false;trail.length=0;slot.enabled = enabled;
       slot.error = false;
       if (!enabled) hide(slot);
       else {
@@ -188,17 +1078,17 @@ window.createTempleWellArt=function(T,well){
       notify();
     }
     function play(slot, moving, speed = 0) {
-      const action = slot.actor.actions.get(moving ? 'Walk' : 'Idle');
+      const action = slot.actor.actions?.get(moving ? 'Walk' : 'Idle');
       if (!action) return;
-      if (action !== slot.action) {
-        slot.action?.fadeOut(.16);
-        action.reset().fadeIn(.16).play();
-        slot.action = action;
+      if (action !== slot.actor.action) {
+        slot.actor.action?.fadeOut(.16);
+        action.reset().setLoop(T.LoopRepeat,Infinity);action.clampWhenFinished=false;action.fadeIn(.16).play();
+        slot.actor.action = action;
       }
       action.setEffectiveTimeScale(moving ? Math.max(.75, Math.min(2.8, speed/.9)) : 1);
     }
     function clear(slot, point) {
-      if (!nav.templeCanStand(point.x, point.z) || !canOccupy(point.x, point.z)) return false;
+      if (!nav.templeCanStand(point.x, point.z,'') || (care&&!care.clear(nav,slot.id,point)) || !canOccupy(point.x, point.z)) return false;
       return slots.every(other => other === slot || !other.actor?.anchor.parent || distance(other.actor.anchor.position, point) >= .65);
     }
     function place(slot, player, preferred) {
@@ -206,26 +1096,34 @@ window.createTempleWellArt=function(T,well){
       const yaw = player.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
       const candidates = [];
       if (preferred) candidates.push(preferred);
-      for (const [side, back] of [[slot.spec.side,1],[-slot.spec.side,1],[slot.spec.side,0],[-slot.spec.side,0],[slot.spec.side,-1]]) {
+      for (const [side, back] of [[slot.spec.side*1.32,-.82],[slot.spec.side,1],[-slot.spec.side,1],[slot.spec.side,0],[-slot.spec.side,0],[slot.spec.side,-1]]) {
         candidates.push({x: origin.x+side*c-back*s, z: origin.z-side*s-back*c});
       }
-      const point = candidates.find(p => distance(p, origin) >= .8 && distance(p, origin) <= 3.3
-        && clear(slot, p) && nav.templeCanTravel(origin.x, origin.z, p.x, p.z));
+      const point = candidates.find(p => distance(p, origin) >= (slot.id==='crane'?1.15:.8) && distance(p, origin) <= 3.3
+        && clear(slot, p) && nav.templeCanTravel(origin.x, origin.z, p.x, p.z,''));
       if (!point) return;
       const {anchor, model} = slot.actor;
       anchor.position.set(point.x, nav.templeGroundHeight(point.x, point.z), point.z);
-      model.rotation.y = yaw;
+      model.rotation.y = Math.atan2(origin.x-point.x,origin.z-point.z);
       slot.waiting = 0;
       world.scene.add(anchor);
       play(slot, false);
       notify();
     }
+    function openSky(nav,p){
+      // Leave room to land before door frames, the chess canopy and trees.
+      if(p.z<30&&Math.abs(p.x)<71&&p.z>-24)return false;
+      if(nav.templeIndoorArea?.(p.x,p.z))return false;
+      if(nav.islandTrees?.some(t=>(p.x-t.x)**2+(p.z-t.z)**2<16))return false;
+      return true;
+    }
     function update(dt, player) {
       if (disposed) return;
       if (!slots.some(slot => slot.enabled)) { trail.length = 0; return; }
+      elapsed+=dt;
       const origin = player.position;
       const last = trail.at(-1);
-      if (last && distance(last, origin) > 9) {
+      if (!stay && last && distance(last, origin) > 9) {
         trail.length = 0;
         slots.forEach(hide);
       }
@@ -237,25 +1135,52 @@ window.createTempleWellArt=function(T,well){
         if (!slot.enabled) continue;
         if (!slot.actor) { load(slot); continue; }
         const {anchor, model, mixer} = slot.actor, p = anchor.position;
+        const a=slot.actor;
+        if(a.caring)continue;
+        care?.unpose(a);
+        const grounded=slot.id!=='crane';
+        const minSpace=grounded?(slot.id==='cat'?.72:.85):1.12;
+        if(stay&&anchor.parent){
+          play(slot,false);mixer?.update(dt);
+          if(a.crane){a.flight=Math.max(0,a.flight-2*dt);model.position.y=a.flight*1.38;a.crane.update(dt,{flight:a.flight,speed:0,pet:0,time:elapsed});}
+          continue;
+        }
         let goalIndex = -1, gap = 0, next = origin;
         for (let i = trail.length-1; i >= 0; i--) {
           gap += distance(next, trail[i]);
           if (gap >= slot.spec.distance) { goalIndex = i; break; }
           next = trail[i];
         }
-        const target = trail[goalIndex];
-        if (!anchor.parent || distance(p, origin) > 13 || slot.waiting > 3) {
+        let target = trail[goalIndex];
+        const trace=(b)=>nav.templeCanTravel(p.x,p.z,b.x,b.z,'')&&(!care||care.clear(nav,slot.id,p,b));
+        // Keep open wings to one side of the character and the chase camera.
+        if(!grounded&&target&&anchor.parent){
+          const c=Math.cos(player.rotation.y),s=Math.sin(player.rotation.y);
+          const side={x:target.x-1.95*c,z:target.z+1.95*s};
+          if(openSky(nav,side)&&trace(side))target=side;
+        }
+        if (!anchor.parent || distance(p, origin) > 13 || slot.waiting > 3 || (care&&!care.clear(nav,slot.id,p))) {
           hide(slot);
           place(slot, player, target);
           continue;
         }
         // If a corner blocks the direct route, trace the player's prior steps around it.
         let waypoint = target;
-        const reachable = point => point && nav.templeCanTravel(p.x, p.z, point.x, point.z);
+        const reachable = point => point && trace(point);
         if (!reachable(waypoint)) {
           waypoint = null;
           for (let i = goalIndex-1; i >= 0; i--) {
             if (distance(p, trail[i]) > .3 && reachable(trail[i])) { waypoint = trail[i]; break; }
+          }
+        }
+        // If the owner doubles back, step aside rather than walk through them.
+        const ownerGap=distance(p,origin);
+        if(ownerGap<minSpace){
+          const yaw=Math.atan2(p.x-origin.x,p.z-origin.z);
+          waypoint=null;
+          for(const angle of [yaw,yaw+1,yaw-1,yaw+1.5,yaw-1.5]){
+            const away={x:origin.x+Math.sin(angle)*(minSpace+.32),z:origin.z+Math.cos(angle)*(minSpace+.32)};
+            if(reachable(away)&&clear(slot,away)){waypoint=away;break;}
           }
         }
         let moved = false, speed = 0;
@@ -265,11 +1190,11 @@ window.createTempleWellArt=function(T,well){
             speed = Math.min(5.7, 1.6+Math.max(0, distance(p, origin)-1.4)*1.8);
             const ratio = Math.min(1, speed*dt/remaining);
             const step = {x: p.x+(waypoint.x-p.x)*ratio, z: p.z+(waypoint.z-p.z)*ratio};
-            if (distance(step, origin) >= .68 && clear(slot, step)) {
+            if ((distance(step,origin)>=minSpace||distance(step,origin)>ownerGap) && clear(slot, step) && trace(step)) {
               const yaw = Math.atan2(step.x-p.x, step.z-p.z);
               const turn = yaw-model.rotation.y;
               model.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn))*Math.min(1, dt*10);
-              if (!remote) world.landscape?.trackAnimal?.(anchor,slot.id,p.x,p.z,step.x,step.z);
+              if (!remote&&grounded) world.landscape?.trackAnimal?.(anchor,slot.id,p.x,p.z,step.x,step.z);
               p.set(step.x, nav.templeGroundHeight(step.x, step.z), step.z);
               moved = ratio > 0;
             }
@@ -277,7 +1202,18 @@ window.createTempleWellArt=function(T,well){
         }
         slot.waiting = !moved && distance(p, origin)>3.5 ? slot.waiting+dt : 0;
         play(slot, moved, speed);
-        mixer.update(dt);
+        if(!moved&&ownerGap<4){
+          const yaw=Math.atan2(origin.x-p.x,origin.z-p.z)-model.rotation.y;
+          model.rotation.y+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*Math.min(1,dt*4.2);
+        }
+        mixer?.update(dt);
+        if(!remote&&!moved&&ownerGap<3.5)care?.greet(a,slot.id,elapsed,.37);
+        if(a.crane){
+          const takeOff=moved&&speed>2.45&&ownerGap>1.85&&openSky(nav,p)&&openSky(nav,origin);
+          a.flight=T.MathUtils.clamp(a.flight+(takeOff?1.65:-2.3)*dt,0,1);
+          model.position.y=T.MathUtils.smoothstep(a.flight,0,1)*1.38;
+          a.crane.update(dt,{flight:a.flight,speed:moved?speed:0,pet:0,time:elapsed});
+        }
       }
     }
     function status() {
@@ -292,18 +1228,21 @@ window.createTempleWellArt=function(T,well){
       slots.forEach(hide);
       for (const slot of slots) if (slot.actor) {
         const {model,mixer} = slot.actor;
+        if(slot.actor.crane){slot.actor.crane.dispose();continue;}
         mixer.uncacheRoot(model);
         model.traverse(node => { if (node.isSkinnedMesh) node.skeleton.dispose(); });
       }
       listeners.clear();
     }
-    return {setActive, update, status, dispose,
+    return {setActive, update, status, dispose, wait,name:idName,
+      get companion(){return slots.find(s=>s.enabled&&s.actor?.anchor.parent)?.actor;},
+      get staying(){return stay;},
       get activeId() { return slots.find(slot => slot.enabled)?.id || ''; },
       subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
     };
   }
 
-  function mountControls(pets, top) {
+  function mountControls(pets, top, stroke) {
     const container = document.createElement('div');
     container.className = 'pet-controls';
     const toggle = document.createElement('button');
@@ -316,7 +1255,7 @@ window.createTempleWellArt=function(T,well){
     panel.append(title);
     container.append(toggle, panel);
     top.append(container);
-    const rows = ['cat', 'dog'].map(id => {
+    const rows = pets.status().map(id => {
       const row = document.createElement('div');
       row.className = 'pet-row';
       const description = document.createElement('div');
@@ -331,6 +1270,16 @@ window.createTempleWellArt=function(T,well){
       panel.append(row);
       return {name, state, button};
     });
+    const commands=document.createElement('div'),greet=document.createElement('button'),hold=document.createElement('button');
+    const note=document.createElement('small');
+    commands.className='pet-row pet-commands';
+    commands.style.cssText='display:flex;flex-wrap:wrap;gap:6px';
+    note.style.cssText='width:100%;line-height:1.45;font-size:13px';
+    greet.type=hold.type='button';
+    for(const button of [greet,hold])button.style.flex='1 0 auto';
+    commands.append(greet,hold,note);panel.append(commands);
+    greet.addEventListener('click',()=>{setOpen(false);stroke?.();});
+    hold.addEventListener('click',()=>pets.wait(!pets.staying));
     function setOpen(open) {
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
@@ -352,13 +1301,18 @@ window.createTempleWellArt=function(T,well){
       panel.setAttribute('aria-label', names[0]);
       title.textContent = names[0];
       pets.status().forEach((slot, i) => {
-        const row = rows[i], name = names[i+1];
+        const row = rows[i], name = pets.name(slot.id);
         row.name.textContent = name;
         row.state.textContent = names[slot.error ? 8 : slot.enabled ? slot.loading || !slot.following ? 5 : 6 : 7];
+        if(slot.following&&pets.staying)row.state.textContent=window.TempleCare.labels()[8];
         row.button.textContent = names[slot.enabled ? 4 : 3];
         row.button.setAttribute('aria-label', name+' · '+row.button.textContent);
         row.button.setAttribute('aria-pressed', String(slot.enabled));
       });
+      const l=window.TempleCare.labels();
+      commands.style.display=pets.companion?'flex':'none';
+      greet.textContent=l[5];hold.textContent=l[pets.staying?7:6];hold.setAttribute('aria-pressed',String(pets.staying));
+      note.hidden=pets.activeId!=='crane';note.textContent=l[9];
     }
     pets.subscribe(render);
     window.TempleI18n?.onChange(render);
@@ -686,9 +1640,10 @@ window.createTempleWellArt=function(T,well){
     if(gate?.hd)refineShadows();
     ambience?.setQuality(effectsLevel());
     const navigation=window.TempleNavigation;
+    const voyage=window.TempleVoyage.create(T,world,navigation,ambience);
     const companions=window.TempleIslandCompanions.create(T,world,navigation);
     const pets=window.TemplePets.create(T,world,navigation,companions.canOccupy);
-    window.TemplePets.mountControls(pets,document.querySelector('.top-actions'));
+    window.TemplePets.mountControls(pets,document.querySelector('.top-actions'),greetCompanion);
     const layout=navigation.templeSceneLayout;
     const scriptureBounds=layout.sideHalls.find(h=>h.id==='scripture').bounds;
     const garden=window.TempleIslandGarden?.create(T,world,exterior,navigation)||null;
@@ -706,6 +1661,8 @@ window.createTempleWellArt=function(T,well){
     const randomItem = items => items[Math.floor(Math.random() * items.length)];
     const identity = { name: randomItem(names), robe: randomItem(robes), sash: randomItem(sashes), skin: randomItem(skins) };
     const player = TempleActors.create(T, identity);
+    navigation.petFurniture=stoneChessProps;
+    const care=window.TempleCare.create(T,world,navigation,player,pets,companions,toast);
     player.root.position.set(layout.spawn.x,groundHeight(layout.spawn.x,layout.spawn.z),layout.spawn.z); player.root.rotation.y=layout.spawn.yaw;
     world.scene.add(player.root);
     const courtyardWell = new T.Group();
@@ -1160,8 +2117,8 @@ window.createTempleWellArt=function(T,well){
       roomActivities?.setEnabled(!chess?.isBusy&&!companions.mountSubject&&started&&!paused&&!profileOpen&&!motion?.busy&&!prayer&&!rituals.active&&!network?.status.pendingComplete&&(!nearest||roomActivities.isBusy));
       profilePanel?.setStarted(started&&!paused);profilePanel?.setBusy(busy||!network?.status.connected);
       const disconnected=onlineMode&&!network?.status.connected;
-      const animal=companions.mountSubject||(!nearest&&!motion?.busy?companions.nearest(player.root.position):null);
-      const petText=animal?companions.nearbyText(animal):null;
+      const animal=companions.mountSubject||(!nearest&&!motion?.busy?care.select(atWishTree()):null);
+      const petText=animal?care.describe(animal):null;
       $('interact').dataset.label=petText?.button||t('hud.bow');
       const guideNear=atFortuneGuide();
       const shengbeiNear=!!shengbei?.near(player.root.position);
@@ -1272,6 +2229,14 @@ window.createTempleWellArt=function(T,well){
     $('gate-sound')?.addEventListener('click',()=>{
       muted=gate?.muted??muted;audio?.setMuted(muted);updateSoundButton();
     });
+    function readyToPet(){
+      return started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!chess?.isBusy&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&!companions.mountSubject&&!guide.isOpen&&!wishes.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&(!onlineMode||network?.canRoam);
+    }
+    function greetCompanion(){
+      if(!readyToPet()||isMoving||!pets.companion){toast(window.TempleCare.labels()[4]);return;}
+      if(overview)setOverview(0);
+      care.begin(pets.companion);
+    }
     function petNearby() {
       if(!started||paused||profileOpen||shengbei?.isOpen||motion?.busy||prayer||rituals.active||roomActivities?.isBusy||chess?.isBusy||network?.status.pendingComplete)return false;
       if(companions.mountSubject){
@@ -1279,14 +2244,17 @@ window.createTempleWellArt=function(T,well){
         keys.clear();return true;
       }
       if(locateMat())return false;
-      const subject=companions.nearest(player.root.position);
+      const subject=care.select(atWishTree());
       if(subject?.spec.kind==='alpaca'){
         if(onlineMode&&!network?.canRoam)return false;
         if(companions.mount(subject,player)){motion.reset();keys.clear();}
         else toast(companions.nearbyText(subject).blocked);
         return true;
       }
-      return companions.pet(player.root.position);
+      if(!subject||!readyToPet())return false;
+      if(overview)setOverview(0);
+      if(isMoving){toast(window.TempleCare.labels()[4]);return true;}
+      return care.begin(subject);
     }
     $('interact').addEventListener('click', () => {
       unlockAudio();
@@ -1362,7 +2330,9 @@ window.createTempleWellArt=function(T,well){
     // The cursor stays visible. Legacy lock events must never clear held movement.
     document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===renderer.domElement)document.exitPointerLock?.();});
     document.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&e.target?.closest?.('#touch-controls,#motion-controls,#interact'))return;if(e.target?.closest?.('button,input,select,textarea'))releaseLook();});
+    let petTap=null;
     renderer.domElement.addEventListener('pointerdown', e => {
+      petTap=!overview&&e.isPrimary&&e.button===0?{x:e.clientX,y:e.clientY,id:e.pointerId}:null;
       if(e.pointerType==='touch'&&(e.clientX<innerWidth*.45||dragging))return;
       if ((e.button === 0 || e.pointerType === 'touch') && started && !paused && !profileOpen&&!chess?.isBusy&&!roomActivities?.panelOpen) { e.preventDefault();if(overview)setOverview(0);suppressSceneClick=false;dragging = { x: e.clientX, y: e.clientY,startX:e.clientX,startY:e.clientY,moved:false,pointerId:e.pointerId,pointerType:e.pointerType }; renderer.domElement.setPointerCapture(e.pointerId); }
     });
@@ -1374,6 +2344,12 @@ window.createTempleWellArt=function(T,well){
       dragging.x=e.clientX;dragging.y=e.clientY;dragging.moved=true;
     });
     const endDrag = e => {if(dragging&&e.pointerId===dragging.pointerId){if(dragging.moved&&dragging.pointerType!=='touch')suppressSceneClick=true;dragging=null;}};
+    renderer.domElement.addEventListener('pointerup',e=>{
+      const tap=petTap;petTap=null;
+      if(!tap||tap.id!==e.pointerId||dragging?.moved||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>6||!readyToPet()||overview||isMoving)return;
+      const pet=care.pick(e,camera,renderer.domElement);
+      if(pet){suppressSceneClick=true;care.begin(pet);}
+    });
     renderer.domElement.addEventListener('pointerup', endDrag);
     renderer.domElement.addEventListener('pointercancel', endDrag);
     renderer.domElement.addEventListener('lostpointercapture',endDrag);
@@ -1447,6 +2423,14 @@ window.createTempleWellArt=function(T,well){
       const cameraDistance=roomActivities?.isBusy?Math.min(availableDistance,4.8):availableDistance;
       const aimHeight=motion?.action==='sit'||motion?.action==='lie'?.65:indoor&&!['scripture','tea'].includes(navigation.templeIndoorArea(p.x,p.z))&&!roomActivities?.isBusy&&!chess?.isBusy?(layout.camera.hallTargetHeight??2.7):layout.camera.targetHeight;
       desiredCamera.set(p.x + Math.sin(yaw) * cameraDistance * Math.cos(pitch), p.y+layout.camera.eyeHeight + Math.sin(pitch) * cameraDistance, p.z + Math.cos(yaw) * cameraDistance * Math.cos(pitch));
+      // A low side view keeps both the pet and the reaching hand in frame.
+      // Blend out on movement without altering the player's control direction.
+      if(care.zoom>.001){
+        const offset=care.viewAngle;
+        const radius=Math.max(3.65,2.35/camera.aspect);
+        desiredCamera.lerp(angleCandidate.set(care.focus.x+Math.sin(offset)*radius,
+          p.y+1.38,care.focus.z+Math.cos(offset)*radius),care.zoom);
+      }
       const cameraFloor=groundHeight(desiredCamera.x,desiredCamera.z);if(Number.isFinite(cameraFloor))desiredCamera.y=Math.max(desiredCamera.y,cameraFloor+.5);
       const terrainBounds=navigation.islandLandscape;
       desiredCamera.x = T.MathUtils.clamp(desiredCamera.x,terrainBounds.x0+5,terrainBounds.x0+(terrainBounds.columns-1)*terrainBounds.step-5);
@@ -1479,7 +2463,7 @@ window.createTempleWellArt=function(T,well){
       protectCamera(eye,camera.position,renderedView);
       if(eye.distanceTo(camera.position)<2.2&&eye.distanceTo(desiredCamera)>3.2)camera.position.copy(desiredCamera);
       const finalFloor=groundHeight(camera.position.x,camera.position.z);if(Number.isFinite(finalFloor))camera.position.y=Math.max(camera.position.y,finalFloor+.5);
-      target.set(p.x - Math.sin(yaw) * .8, p.y+aimHeight, p.z - Math.cos(yaw) * .8); camera.lookAt(target);
+      target.set(p.x - Math.sin(yaw) * .8, p.y+aimHeight, p.z - Math.cos(yaw) * .8); if(care.zoom>.001)target.lerp(care.focus,care.zoom);camera.lookAt(target);
       camera.updateMatrixWorld();
     }
     function updateLabels() {
@@ -1621,6 +2605,8 @@ window.createTempleWellArt=function(T,well){
         companions.update(dt,clock,player.root.position);
         companions.updateRide(dt,clock,player,isMoving,isMoving,(x,z)=>(!onlineMode||network?.canRoam)&&!blocked(x,z));
         pets.update(dt,player.root);
+        care.update(dt,clock,camera,!isMoving&&readyToPet());
+        voyage.update(dt,clock,camera.position,effectsLevel());
       }
       // Synced prayer tree visual update.
       uploadedProps?.update(started?clock:now/1000,dt,started&&!paused&&!chess?.isBusy?player.root.position:null,camera.position,effectsLevel());
@@ -1738,7 +2724,7 @@ window.createTempleWellArt=function(T,well){
       requestHallDecor();
     }).catch(()=>{});
     addEventListener('online',()=>requestHallDecor(true));
-    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();pets.dispose();}});
+    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();care.dispose();voyage.dispose();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
       guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",
@@ -1746,7 +2732,7 @@ window.createTempleWellArt=function(T,well){
       player: { x: +player.root.position.x.toFixed(3), y:+player.root.position.y.toFixed(3), z: +player.root.position.z.toFixed(3), facing: +player.root.rotation.y.toFixed(3) },
       statue:replacementStatue?{...replacementStatue.state}:null,
       uploadedProps:uploadedProps?{...uploadedProps.state}:null,
-      loading:{...TempleAssets.state}, companions:companions.diagnostics(), pets:pets.status(),
+      loading:{...TempleAssets.state}, companions:companions.diagnostics(), pets:pets.status(),petting:care.active,voyage:voyage.state,
       exterior:exterior?{...exterior.state}:null,
       stats: { ...stats }, saveAvailable,
       profile:latestProfile,profileUI:profilePanel?.diagnostics?.(),locale:window.TempleI18n?.locale,roomActivities:roomActivities?.diagnostics?.(),architecture:world.architecture?.state,garden:garden?.state,

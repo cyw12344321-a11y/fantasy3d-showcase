@@ -3204,6 +3204,8 @@
    const x=23+col*layout.spacing+(hash(col,row,1)-.5)*.45,z=-41+row*layout.spacing+(hash(col,row,2)-.5)*.45;
    const edge=Math.hypot((x-48)/25,(z+21)/20);
    if(edge>1+.025*Math.sin(z*.6)||z> -2||Math.hypot(x-tree[0],z-tree[2])<layout.treeClearance||pathDistance(x,z)<layout.pathClearance)continue;
+   // Leave a low grassy clearing along each dog's full out-and-back route.
+   if(Math.hypot(x-35.8,z+11)<2.42||Math.hypot(x-52.30,z+14.95)<2.23)continue;
    if(!N.templeCanStand(x,z)||N.islandTrees.some(t=>Math.hypot(x-t.x,z-t.z)<2.8))continue;
    const y=N.islandHeight(x,z);if(!Number.isFinite(y))continue;
    const kind=hash(col,row,3)<.58?'lavender':'tulip';
@@ -4701,7 +4703,7 @@
     const lookX=point.x*.854, lookZ=centreZ+(point.z-centreZ)*.854;
     const coastalLookout={
       position:new T.Vector3(lookX,nav.islandHeight(lookX,lookZ)+1.5,lookZ),
-      target:coastPoints[159].clone()
+      target:new T.Vector3(-232,seaY,198)
     };
     function setQuality(value=1){const fraction=Math.max(.2,Math.min(1,Number.isFinite(value)?value:1));state.quality=fraction;
       U.detailLevel.value=fraction;flowers.count=Math.round(petals.length*fraction);state.flowers=flowers.count;weather?.setQuality(fraction);

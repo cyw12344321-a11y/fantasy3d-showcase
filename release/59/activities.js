@@ -820,8 +820,78 @@
        root.updateMatrixWorld(true);
        return target.copy(arm.palm.position).applyMatrix4(body.matrixWorld);
       }
+      // Use the animated Head pivot for cats and dogs, or the crane's crown surface.
+      // Keep the knees, shoes and hem on the same fold as the existing kneel.
+      function petPose(t,progress,targetWorld,species='dog'){
+        const p=THREE.MathUtils.clamp(progress,0,1);
+        if(species==='crane'){
+          // Stay on both feet. Lean left to make space for the raised wrist,
+          // then let the open hand follow the bird's bowed crown.
+          hideProps();
+          pose(t,false);
+          const lean=smooth(p/.32)*smooth((1-p)/.3);
+          const lift=smooth((p-.025)/.34)*smooth((.985-p)/.335);
+          const strokeAngle=THREE.MathUtils.clamp((p-.36)/.285,0,1)*Math.PI*2;
+          body.rotation.x=.405*lean;
+          body.rotation.z=.27*lean;
+          head.rotation.x=-.225*lean;
+          const aim=root.worldToLocal(targetWorld.clone());
+          aim.y+=.056+.012*Math.max(0,-Math.sin(strokeAngle));
+          aim.x+=.016*Math.sin(strokeAngle);
+          aim.z-=.024*Math.cos(strokeAngle);
+          body.updateMatrix();
+          aim.applyMatrix4(inverseBody.copy(body.matrix).invert());
+          for(const a of arms){
+            const s=a.side;
+            const shoulder=new THREE.Vector3(s*.255,.55,.01);
+            const elbow=new THREE.Vector3(s*(.31+.115*lean),.30,.16*lean);
+            const hand=new THREE.Vector3(s*.32,.11,.025);
+            if(s>0){
+              hand.lerp(aim,lift);
+              const arc=Math.sin(Math.PI*lift);
+              hand.x+=.208*arc;
+              hand.y+=.267*arc;
+              hand.z+=.092*arc;
+            }else hand.lerp(new THREE.Vector3(-.32,.20,.20),lean);
+            armPose(a,shoulder,elbow,hand);
+            a.palm.rotation.x=s>0?-(importedOutfit?.fullAvatar ? .06 : 1.37+body.rotation.x)*lift:-.19*lean;
+          }
+          updateOutfit();
+          return;
+        }
+        const fold=Math.min(1,p/.22,(1-p)/.22),b=smooth(fold);
+        const reach=smooth((p-.06)/.21)*smooth((.95-p)/.19);
+        const stroke=THREE.MathUtils.clamp((p-.26)/.5,0,1)*Math.PI*4;
+        const cat=species==='cat',husky=species==='husky';
+        hideProps();
+        pose(t,false,.18+.18*fold);
+        joinedPalms=0;
+        body.position.y+=(1-b)*Math.sin(t*1.7)*.007;
+        body.rotation.x=b*((cat?.52:husky?.41:.47)+.014*Math.sin(stroke));
+        head.rotation.x=b*(.19+.022*Math.sin(stroke+.5));
+        const aim=root.worldToLocal(targetWorld.clone());
+        aim.y+=(cat?.211:husky?.081:.055)+.061+.003*Math.max(0,-Math.sin(stroke));
+        aim.z+=(cat?-.046:husky?.04:.024)-.031*Math.cos(stroke);
+        aim.x+=.012*Math.sin(stroke);
+        body.updateMatrix();
+        aim.applyMatrix4(inverseBody.copy(body.matrix).invert());
+        for(const a of arms){
+          const s=a.side;
+          const shoulder=new THREE.Vector3(s*.255,.55,.01);
+          const elbow=new THREE.Vector3(s*(.31+.045*b),.30,.11*b);
+          const hand=new THREE.Vector3(s*.32,.11,.025);
+          if(s>0){
+            // Arc above the ears on both approach and release.
+            hand.lerp(aim,reach);
+            hand.y+=(husky?.235:.183)*Math.sin(Math.PI*reach);
+          }else hand.lerp(new THREE.Vector3(-.29,.19,.26),b);
+          armPose(a,shoulder,elbow,hand);
+          a.palm.rotation.x=s>0?-(importedOutfit?.fullAvatar ? .25 : 1.3+body.rotation.x)*reach:-.22*b;
+        }
+        updateOutfit();
+      }
       const dressedPose=(...args)=>{pose(...args);updateOutfit();},dressedRitualPose=(...args)=>{ritualPose(...args);updateOutfit();},dressedLoungePose=(...args)=>{loungePose(...args);updateOutfit();};
-      return { root, body, head, pose:dressedPose, throwPose, palmWorldPosition, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
+      return { root, body, head, petPose,pose:dressedPose, throwPose, palmWorldPosition, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
     }
   };
 })();
@@ -3612,14 +3682,14 @@
     { id:'cat', file:'Cow_Cat', x:-2.5, z:16.9, scale:.78, yaw:Math.PI, route:[[-3.1,11,2],[-4.8,10.5,5],[-2.2,15.5,1],[-2.5,16.9,4]], pet:'Pet_Response', rest:3, radius:.26 },
     { id:'alpaca', kind:'alpaca', file:'Alpaca', x:-5.6, z:22.8, scale:1, yaw:2.5, step:[.5,.75], pet:'Eating', rest:13, radius:.56 },
     { id:'shiba', file:'Shiba_Inu', x:36.3, z:-12, scale:.18, yaw:-.65, step:[-1,2], pet:'Idle_2', rest:6, radius:.31 },
-    { id:'husky', file:'Husky', x:51.5, z:-14, scale:.23, yaw:.8, step:[1.3,1.3], pet:'Idle_2_HeadLow', rest:10, radius:.39 },
+    { id:'husky', file:'Husky', x:51.45, z:-14.85, scale:.23, yaw:.95, step:[1.7,-.2], pet:'Idle_2_HeadLow', rest:10, radius:.39 },
     { id:'campfire', file:'Campfire', x:-163.64, z:125, scale:1, yaw:.75 },
     { id:'white-alpaca', kind:'alpaca', file:'Alpaca', x:12, z:43, scale:1, yaw:-2.55, step:[1.1,.6], pet:'Eating', rest:10, radius:.56 }
   ];
   // Ground projections of the four GLBs, in world metres along their local +Z.
   const bodyShapes={
-    cat:{radius:.15,back:-.20,front:.16},alpaca:{radius:.20,back:-.34,front:.60},
-    shiba:{radius:.10,back:-.16,front:.35},husky:{radius:.115,back:-.225,front:.44}
+    cat:{radius:.21,back:-.17,front:.16},alpaca:{radius:.20,back:-.34,front:.60},
+    shiba:{radius:.13,back:-.21,front:.35},husky:{radius:.15,back:-.28,front:.49}
   };
   function spineAt(subject,x=subject.anchor.position.x,z=subject.anchor.position.z,yaw=subject.model.rotation.y){
     const {back,front}=bodyShapes[subject.spec.kind||subject.spec.id],sx=Math.sin(yaw),sz=Math.cos(yaw);
@@ -3747,7 +3817,20 @@
         const {spec,anchor,model}=subject,p=anchor.position,d2=(position.x-p.x)**2+(position.z-p.z)**2;
         anchor.visible=d2<72*72;if(!anchor.visible || d2>45*45)continue;
         if(ride?.subject===subject)continue;
-        subject.mixer.update(dt);if(!spec.pet)continue;
+        if(subject.caring)continue;
+        const care=window.TempleCare;
+        care?.unpose(subject);subject.mixer.update(dt);if(!spec.pet)continue;
+        // A nearby cat or dog pauses, turns to the visitor and greets them.
+        // Never greet through walls or across the stone chess set.
+        if(care&&spec.kind!=='alpaca'&&d2<5.5&&Math.abs(position.y-p.y)<.8&&!subject.response&&
+           navigation.templeCanTravel(p.x,p.z,position.x,position.z,'')){
+          if(subject.moving){subject.moving=false;play(subject,'Idle');}
+          const delta=Math.atan2(position.x-p.x,position.z-p.z)-model.rotation.y;
+          const face=model.rotation.y+Math.atan2(Math.sin(delta),Math.cos(delta))*Math.min(1,dt*6);
+          if(allowsAnimalStep(subject,p.x,p.z,face,position))model.rotation.y=face;
+          subject.wait=.65;
+          care.greet(subject,spec.id,time,Math.min(.75,(5.5-d2)*.3));continue;
+        }
         if(subject.response>0){
           subject.response=Math.max(0,subject.response-dt);if(!subject.response){play(subject,'Idle');subject.wait=spec.rest;}
           continue;
@@ -3758,7 +3841,7 @@
         if(!subject.moving){
           subject.wait-=dt;
           if(subject.wait>0)continue;
-          if(!navigation.templeCanTravel(p.x,p.z,x,z)){subject.wait=spec.rest;continue;}
+          if(!navigation.templeCanTravel(p.x,p.z,x,z,'')||care&&!care.clear(navigation,spec.id,p,{x,z})){subject.wait=spec.rest;continue;}
           subject.moving=true;play(subject,'Walk');
         }
         const dx=x-p.x,dz=z-p.z,dist=Math.hypot(dx,dz),step=dt*(spec.kind==='alpaca'?.48:spec.id==='cat'?.65:.45);
@@ -3807,6 +3890,7 @@
     function allowsAnimalStep(subject,x,z,yaw,playerPosition){
       const start=subject.anchor.position,shape=bodyShapes[subject.spec.kind||subject.spec.id];
       if(!shape)return true;
+      if(window.TempleCare&&!window.TempleCare.clear(navigation,subject.spec.id,start,{x,z}))return false;
       const turn=yaw-subject.model.rotation.y,angle=Math.atan2(Math.sin(turn),Math.cos(turn));
       const sweep=Math.hypot(x-start.x,z-start.z)+Math.abs(angle)*Math.max(shape.front,-shape.back);
       const steps=Math.max(1,Math.ceil(sweep/.04));
@@ -3837,7 +3921,7 @@
       for(const subject of residents){
         if(!subject.spec.pet)continue;
         const p=subject.anchor.position,distance=Math.hypot(position.x-p.x,position.z-p.z);
-        if(Math.abs(position.y-p.y)<1.3&&distance<best){best=distance;result=subject;}
+        if(Math.abs(position.y-p.y)<1.3&&distance<best&&(subject.spec.kind==='alpaca'||navigation.templeCanTravel(p.x,p.z,position.x,position.z,''))){best=distance;result=subject;}
       }
       return result;
     }
@@ -3918,7 +4002,7 @@
         anchor.position.x+=p.x-socketPosition.x;
         anchor.position.z+=p.z-socketPosition.z;
         anchor.position.y=navigation.templeGroundHeight(anchor.position.x,anchor.position.z);
-        if(walking)world.landscape?.trackAnimal?.(anchor,'alpaca',oldX,oldZ,anchor.position.x,anchor.position.z);
+        world.landscape?.trackAnimal?.(anchor,'alpaca',oldX,oldZ,anchor.position.x,anchor.position.z);
         ride.speed=0;anchor.visible=true;
         return true;
       }
@@ -3973,7 +4057,7 @@
       }
     }
     function diagnostics(){return {...state,ride:ride?{id:ride.subject.spec.id,stage:ride.stage,clip:ride.subject.action?.getClip().name,seat:ride.subject.socket.getWorldPosition(socketPosition).toArray()}:null,animals:residents.map(s=>({id:s.spec.id,clip:s.action?.getClip().name,position:s.anchor.position.toArray(),visible:s.anchor.visible}))};}
-    return {update,nearest,pet,canOccupy,canTravel,allowsAnimalStep,canRideTo,rideSpeed,mount,dismount,reconcileRide,updateRide,nearbyText:subject=>nearbyText(subject,!!ride),diagnostics,get mountSubject(){return ride?.subject;},get transitioning(){return !!ride&&ride.stage!=='riding';}};
+    return {update,nearest,pet,interacted:s=>{state.lastInteraction=s.spec.id;},canOccupy,canTravel,allowsAnimalStep,canRideTo,rideSpeed,mount,dismount,reconcileRide,updateRide,nearbyText:subject=>nearbyText(subject,!!ride),diagnostics,get mountSubject(){return ride?.subject;},get transitioning(){return !!ride&&ride.stage!=='riding';}};
   }
   window.TempleIslandCompanions={create};
 })();
