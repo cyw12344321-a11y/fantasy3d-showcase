@@ -648,8 +648,8 @@ window.createTempleWellArt=function(T,well){
     }
     function effectsLevel(){return gate?.eco ? .45 : gate?.hd ? 1 : gpuBudget.settings.effects;}
     function refineShadows(){
-      for(const light of world.scene.children){
-        if(!light.isDirectionalLight||!light.castShadow)continue;
+      for(const light of [...world.lights,...world.scene.children]){
+        if(!light.isDirectionalLight||!(light.userData?.hallShadow||(light.layers.mask===2&&!light.userData?.weatherManaged)))continue;
         const shadow=light.shadow,edge=gate?.hd?2048:1024;
         if(shadow.mapSize.x===edge)continue;
         shadow.mapSize.set(edge,edge);
@@ -1428,8 +1428,11 @@ window.createTempleWellArt=function(T,well){
       const outside=!indoor&&(p.z>10||Math.abs(p.x)>8);
       world.scene.fog.density=lookingUp?.006:overview===2?.0006:exteriorView?.001:outside?.0015:.010;
       if(ambience&&indoor&&!exteriorView)world.scene.fog.color.set(0x4c3b2c);
-      for(const light of world.lights)if(light.isDirectionalLight)light.castShadow=indoor&&!exteriorView&&light.userData?.hallShadow===true;
-      for(const light of world.scene.children)if(light.isDirectionalLight&&light.layers.mask===2&&!light.userData?.weatherManaged)light.castShadow=!indoor||exteriorView;
+      // Three tracks shadow-casting light counts when reusing programs. Drop
+      // the count to zero with the render budget, even before leaving the hall.
+      const shadows=renderer.shadowMap.enabled;
+      for(const light of world.lights)if(light.isDirectionalLight)light.castShadow=shadows&&indoor&&!exteriorView&&light.userData?.hallShadow===true;
+      for(const light of world.scene.children)if(light.isDirectionalLight&&light.layers.mask===2&&!light.userData?.weatherManaged)light.castShadow=shadows&&(!indoor||exteriorView);
       if(lookingUp&&viewedCeiling&&!reviewCamera){viewedCeiling.aimCamera(camera);return;}
       const fov=layout.camera.fov??65;
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
