@@ -302,7 +302,10 @@
       let joinedPalms=0,groundSitBlend=0,kneelingHemBlend=0,stoneStoolHemBlend=0;
       function pose(t, walking, prayerProgress = null) {
         joinedPalms=0;groundSitBlend=0;stoneStoolHemBlend=0;
-        root.userData.loungeBlend=0;
+        if(root.userData.craneBlend>0){
+          for(const limb of loungeLimbs)if(limb.kneeCover){limb.kneeCover.visible=false;limb.calf.visible=false;limb.calf.material=robe;limb.calf.scale.x=limb.calf.scale.z=1;}
+        }
+        root.userData.loungeBlend=0;root.userData.craneBlend=0;
         root.rotation.x=0;root.rotation.z=0;
         legs.forEach(leg=>leg.visible=true);
         if(typeof loungeLegs!=='undefined')loungeLegs.visible=false;
@@ -572,6 +575,62 @@
         geometry.morphAttributes.position = [target, kneelingHem, stoneStoolHem];
         geometry.morphTargetsRelative = true;
       }
+      function craneLeg(s,b){
+        const hip=new THREE.Vector3(s*mix(.135,.155,b),mix(.48,.093,b),0);
+        const thigh=legDown.clone().lerp(new THREE.Vector3(.161*s,-.038,.093).normalize(),b).normalize();
+        const calf=legDown.clone().lerp(new THREE.Vector3(.024*s,-.187,-.027).normalize(),b).normalize();
+        const knee=hip.clone().addScaledVector(thigh,.19);
+        const ankle=knee.clone().addScaledVector(calf,.19);
+        return {hip,knee,ankle,thigh,calf};
+      }
+      // Bake a relative correction once per shared scan. The skirt rests over
+      // the pommel and high cantle, while the boots hang on opposite sides.
+      function prepareSaddleHem(geometry,full){
+        const targets=geometry.morphAttributes.position??=[];
+        if(targets.some(target=>target.name==='Saddle drape'))return;
+        const frames=[],rotation=new THREE.Quaternion(),axis=new THREE.Vector3(1,0,0);
+        const bind=(index,point,q)=>{
+          const matrix=new THREE.Matrix4().compose(point,q,rigUnitScale);
+          if(index)matrix.multiply(partInverses[index]).multiply(bodyBind);
+          frames[index]=matrix.elements;
+        };
+        bind(0,new THREE.Vector3(0,.068,0),rotation.setFromAxisAngle(axis,.19));
+        if(full)bind(14,new THREE.Vector3(0,.26,0),rotation.setFromAxisAngle(axis,.038));
+        for(let i=0;i<2;i++){
+          const s=i?1:-1,{hip,knee,ankle,thigh,calf}=craneLeg(s,1);
+          bind(i+5,hip,rotation.setFromUnitVectors(legDown,thigh));
+          if(!full)continue;
+          bind(i+10,knee,rotation.setFromUnitVectors(legDown,calf));
+          bind(i+12,ankle.add(new THREE.Vector3(0,.074,.039)),rotation.setFromEuler(new THREE.Euler(.065,.21*s,0)));
+        }
+        const {position,skinIndex,skinWeight}=geometry.attributes;
+        const offsets=new Float32Array(position.count*3),matrix=new THREE.Matrix4();
+        const v=new THREE.Vector3(),d=new THREE.Vector3(),inverse=new THREE.Matrix3();
+        for(let i=0;i<position.count;i++){
+          if(position.getY(i)>.10)continue;
+          const m=matrix.elements;m.fill(0);
+          for(let j=4*i;j<4*i+4;j++){
+            const weight=skinWeight.array[j]/255;if(!weight)continue;
+            const frame=frames[skinIndex.array[j]]||frames[0];
+            for(let k=0;k<16;k++)m[k]+=weight*frame[k];
+          }
+          v.fromBufferAttribute(position,i).applyMatrix4(matrix);
+          const x=Math.abs(v.x),z=v.z;
+          if(x>.32||v.y>.116)continue;
+          const top=.015+.064*smooth((-z-.12)/.089)+.056*smooth((z-.125)/.076);
+          const hem=top+.016*(v.y-top);
+          const lift=Math.max(0,hem-v.y);
+          const foot=full?smooth((-.25-position.getY(i))/.086):0;
+          const side=foot*smooth(x/.036);
+          const outward=Math.max(0,.27-x)*side;
+          d.set(Math.sign(v.x)*outward,lift*smooth((.263-x-outward)/.05),0);
+          d.applyMatrix3(inverse.setFromMatrix4(matrix).invert());
+          offsets.set(d.toArray(),3*i);
+        }
+        const correction=new THREE.BufferAttribute(offsets,3);
+        correction.name='Saddle drape';targets.push(correction);
+        geometry.morphTargetsRelative=true;
+      }
       function refreshOutfit(){
        const key=['cloud','moss','moon','plum'].includes(wantedOutfit)?wantedOutfit:'lotus';
        const selected=importedOutfits.get(key);
@@ -634,6 +693,7 @@
         const boneNames=asset.boneNames||['Torso','Left upper arm','Right upper arm','Left forearm','Right forearm','Left thigh','Right thigh'],parts=restParts.slice(0,boneNames.length);
         const bones=parts.map((_,i)=>{const b=new THREE.Bone();b.name=boneNames[i];b.matrixAutoUpdate=false;b.matrix.copy(bodyBind);root.add(b);return b;});
         if(key==='lotus')prepareHemPoses(asset.geometry);
+        prepareSaddleHem(asset.geometry,asset.fullAvatar);
         const mesh=new THREE.SkinnedMesh(asset.geometry,asset.material.clone());mesh.name=asset.fullAvatar?'Complete uploaded monk - '+key:'First upgrade - uploaded monk robe';mesh.position.y=.46;mesh.castShadow=true;mesh.receiveShadow=false;root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(bones));mesh.frustumCulled=false;
         mesh.visible=false;
         importedOutfits.set(key,{mesh,bones,parts,fullAvatar:asset.fullAvatar,headOffsetY:asset.headOffsetY,solePoints:asset.solePoints});
@@ -704,6 +764,7 @@
        if(retryAt&&Date.now()>=retryAt)refreshOutfit();
        if(!importedOutfit){if(window.TempleWardrobe)hideProps();return;}
        const hem = importedOutfit.mesh.morphTargetInfluences;
+       if(hem)hem[hem.length-1]=root.userData.craneBlend;
        if(hem && !importedOutfit.fullAvatar){
         hem[0] = groundSitBlend;
         hem[1] = kneelingHemBlend;
@@ -727,7 +788,7 @@
              if(importedOutfit.solePoints?.[i-12]?.length){
                for(const [x,y,z] of importedOutfit.solePoints[i-12])floor=Math.min(floor,e[13]+x*e[1]+y*e[5]+z*e[9]);
              }else for(const [y,z] of cloudSoleProfile)floor=Math.min(floor,e[13]+y*e[5]+z*e[9]-(.22*Math.abs(e[1])));
-             e[13]+=Math.max(0,.001-floor);
+             e[13]+=Math.max(0,.001-.29*root.userData.craneBlend-floor);
              e[14]-=.055*kneel;
            }
            if((i>=1&&i<=4)||i===8||i===9)alignClothArm(matrix,i);
@@ -890,8 +951,59 @@
         }
         updateOutfit();
       }
+      // The controller supplies the *surface* of the moving saddle, including
+      // roll. Keep that frame intact while posing the legs and hands locally.
+      const mountedFrame=new THREE.Quaternion();
+      function cranePose(t,{flight=0,bank=0,speed=0,blend=1}={}){
+        const b=smooth(blend),f=smooth(flight),pace=THREE.MathUtils.clamp(speed/18,0,1);
+        const roll=THREE.MathUtils.clamp(bank,-.35,.35),beat=Math.sin(t*2*Math.PI*1.04-.88);
+        mountedFrame.copy(root.quaternion);
+        hideProps();pose(t,false);
+        root.quaternion.copy(mountedFrame);
+        root.userData.loungeBlend=b;
+        root.userData.craneBlend=b;
+        const seat=.068;
+        body.position.y=mix(body.position.y,seat,b);
+        // Follow the wingbeat through the shoulders, with a stable pelvis.
+        body.rotation.set(b*(.155+.064*pace+.017*f*beat),0,-b*f*roll*.083);
+        head.rotation.set(b*(-.061-.050*pace+.017*f*beat),0,0);
+        loungeLegs.visible=b>.001;
+        legs.forEach(leg=>leg.visible=!loungeLegs.visible);
+        for(let i=0;i<2;i++){
+          const limb=loungeLimbs[i],s=limb.side;
+          // Both segments retain their original 19 cm length. Spread the knees
+          // first, then let the heels settle on either side of the saddle.
+          const {hip,knee,ankle,thigh}=craneLeg(s,b);
+          if(importedOutfit&&!importedOutfit.fullAvatar){
+            limb.calf.visible=true;limb.calf.material=trouserLining;
+            limb.calf.scale.x=limb.calf.scale.z=.82;
+            // The original scan ends at the thigh. Continue its lining around
+            // the knee without exposing the cut end of a helper cylinder.
+            limb.kneeCover??=mesh(sphere,trouserLining,limb.calf,0,-.5,0,.088,.49,.088);
+            limb.kneeCover.visible=true;
+          }
+          segment(limb.thigh,hip,knee);segment(limb.calf,knee,ankle);
+          const full=importedOutfit?.fullAvatar;
+          limb.shoe.position.set(ankle.x,ankle.y+mix(full?.03:-.035,full?.007:-.019,b),ankle.z+mix(.055,.039,b));
+          limb.shoe.rotation.set(.065*b,.21*s*b,0);
+          legs[i].position.copy(hip);
+          legs[i].quaternion.setFromUnitVectors(legDown,thigh);
+        }
+        body.updateMatrix();inverseBody.copy(body.matrix).invert();
+        for(const a of arms){
+          const s=a.side;
+          const shoulder=new THREE.Vector3(s*.255,.55,.01);
+          const elbow=new THREE.Vector3(s*(.31+.043*b),.30,.095*b);
+          const grip=new THREE.Vector3(s*.19,.245,.30).applyMatrix4(inverseBody);
+          const hand=new THREE.Vector3(s*.32,.11,.025).lerp(grip,b);
+          hand.y+=.10*Math.sin(Math.PI*b);
+          armPose(a,shoulder,elbow,hand);
+          a.palm.rotation.x=-.60*b;
+        }
+        updateOutfit();
+      }
       const dressedPose=(...args)=>{pose(...args);updateOutfit();},dressedRitualPose=(...args)=>{ritualPose(...args);updateOutfit();},dressedLoungePose=(...args)=>{loungePose(...args);updateOutfit();};
-      return { root, body, head, petPose,pose:dressedPose, throwPose, palmWorldPosition, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
+      return { root, body, head, petPose,cranePose,pose:dressedPose, throwPose, palmWorldPosition, ritualPose:dressedRitualPose,loungePose:dressedLoungePose,freePose, hideProps, setAppearance, appearance,dispose };
     }
   };
 })();

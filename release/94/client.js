@@ -289,13 +289,443 @@ window.createTempleWellArt=function(T,well){
  window.TempleCare={create,clear,labels,unpose,greet,reach};
 })();
 ;
+// Flight heights are absolute world Y at the feet. Vertical departure and
+// approach use launch() to validate the column below the cruise envelope.
+window.TempleAirspace = (() => {
+  'use strict';
+  function create(nav) {
+    const {x0,z0,seaY,step,columns,rows} = nav.islandLandscape;
+    const width = columns + 24, depth = rows + 24;
+    const ox = x0 - 12*step, oz = z0 - 12*step;
+    const wings = 3.1, margin = wings + 1.5*step;
+    const map = new Float32Array(width*depth).fill(seaY);
+    const obstacles = [];
+    const land = (x,z) => nav.islandHeight(x,z);
+    function limit(x,z) {
+      return ((x+40)/365)**2 + ((z-135)/310)**2 <= 1;
+    }
+    function stamp(x,z,rx,rz,top,round=false) {
+      if (!Number.isFinite(top)) return;
+      obstacles.push({x,z,rx,rz,round});
+      const left = Math.max(0,Math.ceil((x-rx-margin-ox)/step));
+      const right = Math.min(width-1,Math.floor((x+rx+margin-ox)/step));
+      const near = Math.max(0,Math.ceil((z-rz-margin-oz)/step));
+      const far = Math.min(depth-1,Math.floor((z+rz+margin-oz)/step));
+      for (let j=near;j<=far;j++) for (let i=left;i<=right;i++) {
+        if (round && (ox+i*step-x)**2 + (oz+j*step-z)**2 > (rx+margin)**2) continue;
+        const p = j*width+i;
+        map[p] = Math.max(map[p],top);
+      }
+    }
+    function build() {
+      // Inflate the terrain for the wing tips, triangle vertices and the
+      // interpolation kernel. A separable max filter keeps this linear.
+      const temp = new Float32Array(map.length);
+      for (let j=0;j<rows-1;j++) for (let i=0;i<columns-1;i++) {
+        const h = land(x0+i*step,z0+j*step);
+        map[(j+12)*width+i+12] = Math.max(seaY,h+.55);
+      }
+      const n = Math.ceil((margin+step)/step);
+      for (let p=0;p<map.length;p++) {
+        let h = seaY;
+        for (let q=Math.max(0,p-n);q<=Math.min(map.length-1,p+n);q++) h=Math.max(h,map[q]);
+        temp[p]=h;
+      }
+      for (let p=0;p<map.length;p++) {
+        let h=seaY;
+        for (let q=p-n*width;q<=p+n*width;q+=width) if(q>=0 && q<map.length) h=Math.max(h,temp[q]);
+        map[p]=h;
+      }
+      // Bounds follow the successive eaves of the scanned temple model.
+      function roof(x,z,s) {
+        stamp(x,z+1.5*s,29.5*s,26*s,22.7*s+.4);
+        stamp(x,z-s,24.5*s,19*s,27.7*s+.4);
+        stamp(x,z-2.5*s,17.5*s,8*s,30.7*s+.4);
+        stamp(x,z-2.5*s,17*s,4.5*s,36.5*s+.4);
+      }
+      roof(0,0,1);
+      for(const hall of nav.templeSceneLayout.sideHalls) roof(hall.x,hall.z,hall.scale);
+      const tree = nav.templeSceneLayout.props.wishingTree;
+      stamp(tree.position[0],tree.position[2],13.8,13.8,tree.position[1]+tree.height+2,true);
+      stamp(-51,-23.7,21.5,23,3.4);
+      stamp(48.5,-22,26,21,1.4);
+      for(const pad of nav.templeGardenLayout.pads) stamp(pad.x,pad.z,6,5,nav.templeGroundHeight(pad.x,pad.z)+3.8);
+      // Reserve the southern alpaca trail when selecting an outdoor pad.
+      obstacles.push({x:12.55,z:43.3,rx:1.8,rz:1.6,round:false});
+      stamp(0,118,1.3,1.3,land(0,118)+1.8,true);
+      stamp(-163.64,125,1.8,1.8,land(-163.64,125)+2.2,true);
+      for (const t of nav.islandTrees) {
+        const r = t.canopyRadius ? t.canopyRadius+.4 : Math.max(4.4,t.height*.62);
+        stamp(t.x,t.z,r,r,land(t.x,t.z)+t.height+1.1,true);
+      }
+      for (const type of ['rocks','shrubs','ferns']) for(const p of nav.islandForest?.[type] || []) {
+        stamp(p.x,p.z,p.radius,p.radius,land(p.x,p.z)+p.height+.3,true);
+      }
+      // Spread each high point outward with a bounded climb slope. No mesh
+      // raycasts or scene traversal in the per-frame look-ahead loop.
+      const rise = .88*step, diagonal = Math.SQRT2*rise;
+      for(const dir of [1,-1]) {
+        let p=dir>0 ? width+1 : map.length-width-2;
+        for(;p>=width+1 && p<map.length-width-1;p+=dir) {
+          const row=p-dir*width;
+          map[p]=Math.max(map[p],map[p-dir]-rise,map[row]-rise,map[row-1]-diagonal,map[row+1]-diagonal);
+        }
+      }
+    }
+    function floor(x,z,ship) {
+      const u=(x-ox)/step, v=(z-oz)/step, i=Math.round(u), j=Math.round(v);
+      let h=seaY;
+      if (i>0 && i<width-1 && j>0 && j<depth-1) {
+        // Quadratic B-spline. All supporting cells include the swept wing.
+        const a=u-i,b=v-j,l=.5*(.5-a)**2,c=.75-a*a,r=.5*(.5+a)**2;
+        const p=j*width+i, q=p-width, s=p+width;
+        h=.5*(.5-b)**2*(l*map[q-1]+c*map[q]+r*map[q+1])
+          +(.75-b*b)*(l*map[p-1]+c*map[p]+r*map[p+1])
+          +.5*(.5+b)**2*(l*map[s-1]+c*map[s]+r*map[s+1]);
+      }
+      if (ship) {
+        // Includes the full turning radius, sails, mast and sea motion.
+        const d=Math.hypot(x-ship.x,z-ship.z);
+        if (d<98) {
+          const t=Math.max(0,(d-34)/64);
+          h=Math.max(h,seaY+38*(1-t*t*(3-2*t)));
+        }
+      }
+      return h+1.05;
+    }
+    function launch(x,z,ship) {
+      if (!limit(x,z) || !(land(x,z)>seaY+.9) || !nav.templeCanStand(x,z) || nav.templeIndoorArea(x,z)) return false;
+      if (ship && Math.hypot(x-ship.x,z-ship.z)<36) return false;
+      for (const o of obstacles) {
+        const dx=Math.abs(x-o.x),dz=Math.abs(z-o.z);
+        if (dx<=o.rx+wings && dz<=o.rz+wings && (!o.round || dx*dx+dz*dz<=(o.rx+wings)**2)) return false;
+      }
+      const h=nav.templeGroundHeight(x,z);
+      for(let k=0;k<8;k++) {
+        const px=x+2.85*Math.cos(k*Math.PI/4),pz=z+2.85*Math.sin(k*Math.PI/4);
+        if (!(land(px,pz)>seaY+.25) || Math.abs(nav.templeGroundHeight(px,pz)-h)>.8 || !nav.templeCanStand(px,pz)) return false;
+      }
+      return true;
+    }
+    build();
+    return {floor,limit,launch};
+  }
+  return {create};
+})();;
+/* A round trip on the island's red-crowned crane. Movement remains local to
+   this ride; the room keeps the player's original, valid ground position. */
+(function(){
+ 'use strict';
+ const strings={
+  'zh-CN':['骑鹤飞行','登鹤','展翅','环岛巡游','自由飞行','正在归航','落地','归航','上升','下降','悬停','巡游','先结束当前动作，再骑鹤。','摇杆掌舵 · 右侧升降','W 加速 · S 减速 · A D 转向 · 空格升高 · C 降低','临近海域边界，已转回岛内','返回出发处','继续飞行'],
+  'zh-TW':['騎鶴飛行','登鶴','展翅','環島巡遊','自由飛行','正在歸航','落地','歸航','上升','下降','懸停','巡遊','先結束目前動作，再騎鶴。','搖桿掌舵 · 右側升降','W 加速 · S 減速 · A D 轉向 · 空白鍵升高 · C 降低','臨近海域邊界，已轉回島內','返回出發處','繼續飛行'],
+  en:['Ride the crane','Mounting','Takeoff','Island tour','Free flight','Flying home','Landing','Return','Up','Down','Hover','Tour','Finish your current action before flying.','Steer with the stick · Hold Up or Down','W / S speed · A / D turn · Space up · C down','Turning back toward the island','Back at the starting point','Resume'],
+  ja:['鶴に乗る','搭乗','離陸','島巡り','自由飛行','帰還中','着陸','戻る','上昇','下降','停止','島巡り','今の動作を終えてから乗ってください。','左で操縦 · 右で昇降','W / S 速度 · A / D 旋回 · Space 上昇 · C 下降','島に向かって旋回します','出発地点に戻りました','再開'],
+  ko:['학 타기','탑승','이륙','섬 일주','자유 비행','귀환 중','착륙','귀환','상승','하강','정지','섬 일주','현재 동작을 마친 후 탑승하세요.','왼쪽 조종 · 오른쪽 높이 조절','W / S 속도 · A / D 회전 · Space 상승 · C 하강','섬 방향으로 돌아갑니다','출발 지점으로 돌아왔습니다','계속']
+ };
+ const words=()=>strings[window.TempleI18n?.locale]||strings['zh-CN'];
+ const {sin,cos,min,max,hypot,atan2,PI}=Math,clamp=(v,a=0,b=1)=>max(a,min(v,b));
+ const smooth=x=>(x=clamp(x),x*x*(3-2*x)),angle=x=>atan2(sin(x),cos(x));
+ const css=`
+ #game #pet-panel #crane-summon{display:flex;justify-content:center;align-items:center;gap:9px;min-height:40px;width:100%;border:1px solid #e4c88d99;border-radius:9px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.3;background:linear-gradient(115deg,#bda16a22,#ffe9ae16),#165149;color:#ffebbd;cursor:pointer;margin:8px 0 4px;letter-spacing:.04em}
+ #crane-summon svg{width:24px;height:19px}
+ #game.crane-flight :is(.topbar,.top-actions,.bottom-bar,.interaction,.ritual-actions,#chat-toggle,#run-control,#motion-controls,#player-label,#first-visit,#speech-layer,#room-actions,.room-actions,#stone-chess-open,#stone-chess-toggle,#toast,.merit-panel,#shengbei-open,#online-status){display:none!important}
+ #crane-hud,#crane-fade{display:none;pointer-events:none;position:absolute;inset:0;z-index:34;font-family:system-ui,"PingFang SC",sans-serif;color:#fff7e3;--side:max(16px,env(safe-area-inset-right));--edge:max(14px,env(safe-area-inset-bottom))}
+ #game.crane-flight.hud-ready #crane-hud,#game.crane-flight.hud-ready #crane-fade{display:block}
+ #crane-fade{z-index:37;background:radial-gradient(ellipse at center,#fffdf1 0%,#f2eddc 50%,#c1dcd5 100%)}
+ #crane-hud .sky-status,#crane-hud button,#crane-hud .sky-hint{background:#0b302cda;color:inherit;box-shadow:0 2px 10px #14352f23;border:1px solid #ffe2a873;border-radius:24px;letter-spacing:.04em;font-size:14px;font-weight:550;white-space:nowrap;line-height:1.4}
+ #crane-hud button{pointer-events:auto;touch-action:none;padding:0 17px;min-width:58px;height:46px;cursor:pointer;font-family:inherit;user-select:none;-webkit-user-select:none}
+ #crane-hud button:is(:active,[aria-pressed=true]){background:#935326ee;color:#fff4d1}
+ #crane-hud button:focus-visible,#crane-summon:focus-visible{outline:2px solid #ffc567;outline-offset:2px}
+ #crane-hud button:disabled{opacity:.68;cursor:default}
+ #crane-hud .sky-status{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));padding:9px 15px;font-variant-numeric:tabular-nums}
+ #crane-hud .sky-status b{font-size:13px;font-weight:500;color:#ffe6ad;padding-left:12px;margin-left:12px;border-left:1px solid #fce2ab66}
+ #crane-hud .sky-controls{position:absolute;right:var(--side);bottom:var(--edge);display:flex;align-items:end;gap:8px}
+ #crane-hud .sky-lift{position:absolute;right:var(--side);bottom:calc(var(--edge) + 57px);display:grid;gap:8px}
+ #crane-hud .sky-lift button{border-radius:17px;padding:0 11px;min-width:72px;min-height:50px}
+ #crane-hud .sky-lift button::before{content:"↑";font:18px/1 sans-serif;color:#ffdda5;margin-right:4px}
+ #crane-hud .sky-lift button+button::before{content:"↓"}
+ #game.crane-flight :is(.stone-chess-near,.shengbei-near){display:none!important}
+ #crane-hud .sky-home{background:#854827eb;color:#fff3cc}
+ #crane-hud .sky-hint{position:absolute;bottom:var(--edge);left:max(16px,env(safe-area-inset-left));font-size:12px;padding:8px 15px;transition:opacity .3s}
+ @media(pointer:coarse),(max-width:800px){#crane-hud .sky-hint{bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 45px);left:50%;transform:translateX(-50%);padding:5px 10px}}
+ @media(max-width:520px),(max-height:480px){#crane-hud button{font-size:13px;min-width:54px;padding:0 11px;height:42px}#crane-hud .sky-lift{bottom:calc(var(--edge) + 50px)}#crane-hud .sky-lift button{min-height:44px;min-width:62px}#crane-hud .sky-controls{gap:5px}#crane-hud .sky-status{font-size:13px;padding:7px 11px}}
+ @media(max-width:520px){#crane-hud .sky-controls{flex-direction:column}#crane-hud .sky-lift{bottom:calc(var(--edge) + 146px)}#crane-hud button{min-width:66px}}
+ @media(pointer:coarse){#game.crane-flight.hud-ready #touch-controls{display:block!important}}
+ `;
+ function rideButton(panel,start){
+  const btn=document.createElement('button');btn.type='button';btn.id='crane-summon';
+  btn.innerHTML='<svg aria-hidden="true" viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7"><path d="M2 4Q10 3 16 13Q22 3 30 4M4 9Q10 9 16 16Q22 9 28 9M9 15L16 20L23 15"/></svg>';
+  const label=document.createElement('span');btn.append(label);
+  const translate=()=>{label.textContent=words()[0];btn.title=words()[0]+' (F)';};translate();
+  window.TempleI18n?.onChange(translate);
+  btn.addEventListener('click',()=>{btn.blur();start()});panel.append(btn);
+ }
+ function display(host,commands){
+  const add=(tag,p,cls='')=>{const el=document.createElement(tag);el.className=cls;p.append(el);return el;};
+  const style=add('style',host);style.textContent=css;
+  const hud=add('div',host),fade=add('div',host);hud.id='crane-hud';fade.id='crane-fade';
+  const status=add('div',hud,'sky-status'),label=add('span',status),height=add('b',status);
+  const hint=add('div',hud,'sky-hint'),lift=add('div',hud,'sky-lift'),buttons=add('div',hud,'sky-controls');
+  const up=add('button',lift),down=add('button',lift),hold=add('button',buttons),tour=add('button',buttons),home=add('button',buttons,'sky-home');
+  up.id="crane-up";down.id="crane-down";home.id="crane-home";hold.id="crane-hold";tour.id="crane-tour";
+  const coarse=window.matchMedia?.('(pointer: coarse)').matches;
+  const pressed=new Set();
+  for(const [button,sign] of [[up,1],[down,-1]]){
+   button.type='button';
+   let lastPress=0;
+   button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);pressed.add(sign);lastPress=e.timeStamp;});
+   button.addEventListener('pointerup',e=>{if(pressed.has(sign)&&e.timeStamp-lastPress<150)commands.nudge(sign)});
+   for(const type of ['lostpointercapture','pointerup','pointercancel'])button.addEventListener(type,()=>pressed.delete(sign));
+   button.addEventListener('click',e=>{if(!e.detail)commands.nudge(sign)});
+  }
+  for(const [b,action] of [[hold,commands.hover],[tour,commands.tour],[home,commands.back]]){
+   b.type='button';b.addEventListener('click',()=>{b.blur();action()});
+  }
+  const show=(el,text)=>{if(el.textContent!==text)el.textContent=text;};
+  const reset=()=>pressed.clear();
+  window.addEventListener('blur',reset);
+  return {fade,reset,get vertical(){return Number(pressed.has(1))-Number(pressed.has(-1))},
+   draw(stage,auto,hover,alt,t,edge){
+    const w=words(),flying=stage==='fly';
+    show(label,w[{board:1,lift:2,fly:auto?3:hover?10:4,return:5,land:6,exit:6}[stage]]);
+    show(height,Math.round(max(0,alt))+' m');show(up,w[8]);show(down,w[9]);show(hold,w[hover?17:10]);show(tour,w[11]);show(home,w[7]);
+    for(const b of [up,down,hold,tour])b.disabled=!flying;
+    home.disabled=stage==='return'||stage==='land'||stage==='exit';
+    tour.setAttribute('aria-pressed',String(auto));hold.setAttribute('aria-pressed',String(hover));
+    show(hint,w[edge?15:coarse?13:14]);hint.style.opacity=edge||t<9?'1':'0';
+   },dispose(){window.removeEventListener('blur',reset);hud.remove();fade.remove();style.remove();}
+  };
+ }
+ // Steering uses a yaw measured from +Z. The chase camera may orbit
+ // independently without rotating the original ground camera on return.
+ function create(T,{world,nav,player,pets,companions,voyage,host,keys,toast,onEnd}){
+  let air;
+  const ship=voyage.state.position;
+  const terrain=(x,z)=>{const y=nav.islandHeight(x,z),sea=nav.islandLandscape.seaY;return Number.isFinite(y)?max(y,sea):sea;};
+  const v=()=>new T.Vector3(),seat=v(),foot=v(),watch=v(),cam=v(),origin=v();
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const rig=new T.Group();rig.name='Cloud passage';rig.rotation.order='YXZ';
+  let crane,hiddenPet,stage='',age=0,timer=0,base,heading=0,cameraYaw=0,tilt=.30,orbit=0,linger=0;
+  let auto=true,hover=false,index=0,throttle=0,speed=0,roll=0,nose=0,level=0,launchLevel=0;
+  let edge=0,earlyReturn=false,raised=false,clearance=0,launchYaw=0,approachHeading=0,landingHeight=0;
+  const home={x:0,z:0,yaw:0,pet:'',action:'idle',progress:0};
+  const pos=rig.position;
+  // Start toward the prayer tree, circle past the temple, follow the west
+  // headland to the ship, then fly back along the beach.
+  const route=[[61,-23],[37,-65],[-55,-47],[-114,8],[-165,108],[-208,161],[-242,232],[-217,285],[-111,304],[18,248],[81,140],[97,52]];
+  function nearest(){
+   let best=Infinity;
+   for(let i=0;i<route.length;i++){
+    const [x,z]=route[i],d=hypot(x-pos.x,z-pos.z),turn=Math.abs(angle(atan2(x-pos.x,z-pos.z)-heading));
+    const score=d+(d<23?90:0)+turn*31;
+    if(score<best){index=i;best=score;}
+   }
+  }
+  function change(s){stage=s;timer=0;}
+  function back(){
+   if(!stage)return;
+   if(stage==='board'||stage==='lift'){earlyReturn=true;return;}
+   if(stage!=='fly')return;
+   change('return');auto=false;hover=false;edge=0;ui.reset();keys.clear();
+   orbit=0;linger=0;tilt=.32;
+  }
+  function free(){if(auto){auto=false;throttle=max(8,speed);}}
+  function hold(){
+   if(stage!=='fly')return;
+   free();hover=!hover;throttle=hover?0:11;
+  }
+  function tour(){
+   if(stage!=='fly')return;
+   if(auto){free();return;}
+   nearest();hover=false;auto=true;raised=false;linger=0;tilt=.30;
+  }
+  function nudge(sign){if(stage==='fly'){raised=true;level=clamp(pos.y+sign*4,-20,78);}}
+  const ui=display(host,{back,hover:hold,tour,nudge});
+  function reset(){ui.reset();linger=0;}
+  function valid(x,z,yaw){
+   if(!air.launch(x,z,ship))return false;
+   const sx=x+cos(yaw)*1.19,sz=z-sin(yaw)*1.19;
+   if(!nav.templeCanStand(sx,sz,'')||!companions.canOccupy(sx,sz,null))return false;
+   return Math.abs(nav.templeGroundHeight(x,z)-nav.templeGroundHeight(sx,sz))<.16;
+  }
+  function begin(){
+   if(stage)return false;
+   air??=window.TempleAirspace.create(nav);
+   const root=player.root,p=root.position;
+   origin.copy(p);
+   Object.assign(home,{x:p.x,z:p.z,yaw:root.rotation.y});
+   // Enclosed rooms cannot accommodate a 4.7 m wingspan. In that case
+   // use the open approach to the hall as the embarkation point.
+   base=null;
+   for(const [x,z] of [[p.x,p.z],[0,38],[5,39],[-6,40],[0,45]]){
+    index=hypot(x-61,z+23)<24?1:0;
+    heading=atan2(route[index][0]-x,route[index][1]-z);
+    if(valid(x,z,heading)){base=new T.Vector3(x,nav.templeGroundHeight(x,z),z);break;}
+   }
+   if(!base){toast(words()[12]);return false;}
+   crane??=window.TempleCrane.create(T,{mount:true});
+   if(!crane.model.parent)rig.add(crane.model);
+   world.scene.add(rig);pos.copy(base);rig.rotation.set(0,heading,0,'YXZ');
+   foot.set(base.x+cos(heading)*1.19,base.y,base.z-sin(heading)*1.19);
+   foot.y=nav.templeGroundHeight(foot.x,foot.z);
+   hiddenPet=pets.companion?.anchor;
+   if(hiddenPet)hiddenPet.visible=false;
+   launchYaw=heading;
+   age=0;roll=nose=0;cameraYaw=heading;orbit=linger=edge=0;tilt=.30;
+   launchLevel=max(base.y+18,air.floor(pos.x,pos.z,ship)+4,35);
+   level=launchLevel;throttle=0;speed=0;auto=true;hover=earlyReturn=raised=false;
+   ui.reset();ui.fade.style.opacity='1';keys.clear();host.classList.add('crane-flight');
+   change('board');player.hideProps();update(0,0);return true;
+  }
+  function finish(){
+   if(!stage)return;
+   rig.removeFromParent();change('');
+   if(hiddenPet)hiddenPet.visible=true;
+   hiddenPet=null;
+   host.classList.remove('crane-flight');ui.reset();keys.clear();
+   player.root.position.copy(origin);player.root.rotation.set(0,home.yaw,0,'YXZ');
+   player.pose(age,false);player.root.userData.craneBlend=0;
+   onEnd();
+  }
+  const dir=(a,b)=>Number(keys.has(a)||keys.has(b));
+  function fly(dt){
+   const returning=stage==='return',stick=window.TempleTouchInput;
+   const steer=clamp(dir('KeyD','ArrowRight')-dir('KeyA','ArrowLeft')+(stick?.x||0),-1,1);
+   const gas=clamp(dir('KeyW','ArrowUp')-dir('KeyS','ArrowDown')-(stick?.y||0),-1,1);
+   const vertical=clamp(ui.vertical+dir('Space','KeyR')-dir('KeyC','ShiftLeft'),-1,1);
+   const dx=base.x-pos.x,dz=base.z-pos.z,dist=hypot(dx,dz);
+   if(returning&&dist<.16){
+    pos.x=base.x;pos.z=base.z;speed=0;landingHeight=pos.y;approachHeading=heading;change('land');return;
+   }
+   let turn=0;
+   if(returning){
+    const difference=angle(atan2(dx,dz)-heading);
+    turn=clamp(difference*3.4,-1.85,1.85);
+    throttle=min(34,dist*2.1,Math.sqrt(35*dist))*max(0,cos(difference));
+   }else{
+    if(Math.abs(steer)>.1||Math.abs(gas)>.1){
+     free();if(gas>.1||Math.abs(steer)>.1&&hover){hover=false;throttle=max(throttle,7);}
+     if(gas>.1)throttle=min(19,throttle+dt*12*gas);
+     if(gas<-.1){throttle=max(0,throttle+dt*16*gas);hover=throttle<.1;}
+    }
+    if(vertical){
+     if(!raised||Math.abs(level-pos.y)>4)level=pos.y;
+     raised=true;level=clamp(level+dt*vertical*12,-20,78);
+    }
+    if(edge>0){
+     edge=max(0,edge-dt);
+     turn=clamp(angle(atan2(-pos.x,40-pos.z)-heading)*3,-1.7,1.7);throttle=10;
+    }else if(auto){
+     if(hypot(route[index][0]-pos.x,route[index][1]-pos.z)<18)index=(index+1)%route.length;
+     const [x,z]=route[index],diff=angle(atan2(x-pos.x,z-pos.z)-heading);
+     turn=clamp(diff*1.7,-.83,.83);throttle=13.5-5*clamp(Math.abs(diff));
+    }else turn=-steer*1.32;
+   }
+   heading+=turn*dt;speed+=clamp(throttle-speed,-18*dt,11*dt);
+   let vx=sin(heading),vz=cos(heading);
+   if(returning){
+    // Brake first on a hairpin; never orbit the destination or snap across it.
+    const avg=cos(angle(atan2(dx,dz)-heading));
+    speed=min(speed,dist/dt,dist*2.5)*clamp(avg*3);
+    if(dist<6){vx=dx/dist;vz=dz/dist;}
+   }
+   let nx=pos.x+vx*dt*speed,nz=pos.z+vz*dt*speed;
+   if(!air.limit(nx,nz)){
+    nx=pos.x;nz=pos.z;speed=0;if(edge<=0){auto=false;hover=false;edge=2.6;}
+   }
+   // Sample the upcoming corridor before a roof or the moving ship reaches
+   // the wings. Slow horizontally if clearance cannot be gained in time.
+   const current=air.floor(pos.x,pos.z,ship),next=air.floor(nx,nz,ship);
+   let safe=max(current,next);
+   for(let m=3;m<=min(54,6+speed*2);m+=3)
+    safe=max(safe,air.floor(nx+vx*m,nz+vz*m,ship)-m*.39);
+   if(returning)level=max(35,base.y+18);
+   else if(auto&&!raised)level=14+21*smooth((pos.x+185)/143);
+   const desired=max(level,safe+1.5);
+   const vy=clamp((desired-pos.y)*2.2,-11,18);
+   pos.y=max(current+.15,pos.y+vy*dt);
+   if(pos.y>=next+.12){pos.x=nx;pos.z=nz;}
+   else speed*=Math.exp(-dt*5);
+   roll+=(clamp(-turn*.35,-.36,.36)-roll)*(1-Math.exp(-dt*4));
+   nose+=(-clamp(vy*.012,-.13,.16)-nose)*(1-Math.exp(-dt*3));
+  }
+  function update(dt,time){
+   if(!stage)return;
+   age+=dt;timer+=dt;
+   let f=1,blend=1,growth=1,fade=0;
+   if(stage==='board'||stage==='exit'){
+    const board=stage==='board',u=clamp(timer/1.76),k=board?u:1-u;
+    fade=1-smooth(k/.22);growth=smooth(k/.55);
+    blend=smooth((k-.30)/.67);f=0;
+    if(u>=1){
+     if(!board){finish();return;}
+     change('lift');
+    }
+   }else if(stage==='lift'){
+    const u=clamp(timer/2.72);
+    f=smooth(u/.32);pos.y=base.y+(launchLevel-base.y)*smooth((u-.05)/.95);
+    nose=-.14*sin(PI*u);
+    if(u>=1){change('fly');if(earlyReturn)back();}
+   }else if(stage==='land'){
+    const u=clamp(timer/3.15);
+    heading=approachHeading+angle(launchYaw-approachHeading)*smooth(u/.8);
+    f=smooth((1-u)/.27);pos.y=landingHeight+(base.y-landingHeight)*smooth(u/.94);
+    roll*=Math.exp(-dt*5);nose*=Math.exp(-dt*4);
+    if(u>=1){
+     pos.copy(base);roll=nose=0;
+     change('exit');
+    }
+   }else fly(dt);
+   ui.fade.style.opacity=String(fade);
+   rig.rotation.set(nose,heading,roll,'YXZ');
+   crane.update(dt,{flight:f,time:age,growth,speed:0});
+   crane.getSeat(seat);
+   // Lift before crossing the saddle rim, then settle both feet. The
+   // anatomical pose and rider position use the same world-space socket.
+   const root=player.root;
+   root.position.copy(foot).lerp(seat,smooth((blend-.20)/.8));
+   root.position.y=foot.y+(seat.y-foot.y)*smooth(blend/.78)+.40*sin(PI*blend);
+   root.quaternion.copy(rig.quaternion);
+   player.cranePose(age,{flight:f,speed,bank:roll,blend});
+   linger=max(0,linger-dt);if(!linger)orbit*=Math.exp(-dt*2.3);
+   cameraYaw+=angle(heading-cameraYaw)*(1-Math.exp(-dt*4.8));
+   clearance=pos.y-terrain(pos.x,pos.z);
+   ui.draw(stage,auto,hover,clearance,age,edge>0);
+  }
+  function drag(x,y){
+   orbit-=x*.005;linger=2.2;tilt=clamp(tilt+y*.003,.02,1.14);
+  }
+  function cameraView(camera,dt){
+   const ground=stage==='board'||stage==='exit'?1:stage==='lift'?1-smooth(timer/2.5):stage==='land'?smooth(timer/3.15):0;
+   const theta=cameraYaw+orbit+ground*(reduced?0:1.24);
+   const pitch=tilt*(1-ground)+.115*ground;
+   const dist=max(7.65+.05*speed-2*ground,4.45/camera.aspect);
+   const len=dist*cos(pitch);
+   watch.copy(pos);watch.y+=1.49+ground*.1;
+   cam.set(pos.x-len*sin(theta),watch.y+sin(pitch)*dist,pos.z-len*cos(theta));
+   // On launch the camera is beside the bird. In cruise its end point
+   // must clear the ridge behind a descending rider too.
+   const minY=max(terrain(cam.x,cam.z)+1,(air.floor(cam.x,cam.z,ship)+.3)-ground*45);
+   cam.y=max(cam.y,minY);
+   camera.position.copy(cam);
+   watch.y+=.48-ground*.17;
+   camera.lookAt(watch);camera.updateMatrixWorld();
+  }
+  return {begin,update,cameraView,drag,back,hold,tour,reset,finish,home,
+   get origin(){return origin;},get active(){return !!stage;},state:()=>({active:!!stage,stage,x:pos.x,y:pos.y,z:pos.z,speed,auto,hover,heading,clearance}),
+   dispose(){finish();crane?.dispose();ui.dispose();}};
+ }
+ window.TempleFlight={create,rideButton,words};
+})();;
 /* Red-crowned crane. Local +Z is forward. All measurements are in metres. */
 (function(){
   'use strict';
   const TAU=2*Math.PI, {sin,cos,sqrt,atan2}=Math, mix=(a,b,t)=>a+(b-a)*t;
   const clamp=x=>Math.min(1,Math.max(0,x));
-  const cache=new WeakMap();
-  function sculpt(T) {
+  const pets=new WeakMap(),mounts=new WeakMap();
+  const mountSize=1.75,seatY=1.69,seatZ=-.04;
+  function sculpt(T,mount) {
     const v=(x,y,z)=>new T.Vector3(x,y,z), tint=c=>new T.Color(c);
     const ivory=0xfffcf0, cool=0xc1cbd1, onyx=0x192335, ink=0x0e1724, gold=0xeeb250;
     const batch=()=>({xyz:[],rgb:[],tri:[]});
@@ -354,6 +784,15 @@ window.createTempleWellArt=function(T,well){
       loft(body,[[-.498+a*.083,.777-a*.034,.001,.001,cool],[-.446+a*.063,.795-a*.025,.026,.01,ivory],
         [-.368,.83-a*.02,.041,.023,ivory],[-.222,.842-a*.035,.038,.025,0xf3f1e9],[-.14,.831,.004,.006,cool]],8,j*.022);
     }
+    if(mount){
+      // A longer keel supports the shoulder behind the saddle. A narrower
+      // breast leaves the original monk's calves clear of the bird.
+      for(let i=0;i<body.xyz.length;i+=3){
+        const z=body.xyz[i+2],aft=clamp((-z-.078)/.14);
+        body.xyz[i]*=mix(.735,1.2,aft);
+        if(z<-.12)body.xyz[i+1]+=.022*aft*clamp((body.xyz[i+1]-.77)*13);
+      }
+    }
     const face=batch();
     // White rear cheek flows into a black mask. The red cap is rounded, not a comb.
     loft(face,[[-.087,.006,.001,.001,cool],[-.072,.007,.036,.043,ivory],[-.051,.008,.054,.055,ivory],
@@ -399,6 +838,88 @@ window.createTempleWellArt=function(T,well){
     oval(charm,0,-.005,.078,.014,.014,.008,0xab1914);
     oval(charm,0,-.037,.079,.011,.017,.009,0x389b7d);
     oval(charm,0,-.055,.079,.006,.006,.006,gold,6,4);
+
+    // Withers, padded saddle and fittings share the same moving torso.
+    // The measurements below are real seat-space metres at riding size.
+    function brocade(){
+      const b=batch(),jade=0x116465,edge=0x092f3f,light=0x328a85,brass=0xd89737,red=0xa62520;
+      const P=(x,y,z)=>v(x,y,z);
+      function bead(x,y,z,r,h,d,c){
+        oval(b,x,y,z,r,h,d,c,8,5);
+      }
+      // Circular sections along the curved bridle, raised piping and grips.
+      function cord(path,r,c,n=6){
+        const start=b.xyz.length/3,axis=v(),u=v(),w=v(),p=v(),color=tint(c);
+        const initial=v(0,0,1);
+        for(let i=0;i<path.length;i++){
+          axis.subVectors(path[Math.min(i+1,path.length-1)],path[Math.max(0,i-1)]).normalize();
+          if(!i&&Math.abs(axis.dot(initial))>.87)initial.set(0,1,0);
+          u.crossVectors(initial,axis).normalize();w.crossVectors(axis,u);
+          initial.copy(w);
+          for(let j=0;j<n;j++){
+            const a=j*TAU/n;p.copy(path[i]).addScaledVector(u,r*cos(a)).addScaledVector(w,r*sin(a));
+            put(b,p.x,p.y,p.z,color,.91+.09*sin(a));
+          }
+        }
+        join(b,n,start,path.length);
+      }
+      // Rounded jade seat edged with gold brocade and a small rising cantle.
+      const rail=[
+        [-.34,-.119,.024,.027,edge],[-.31,-.073,.14,.077,edge],
+        [-.255,-.048,.21,.112,jade],[-.215,-.048,.216,.112,light],
+        [-.171,-.068,.204,.086,jade],[-.125,-.074,.186,.075,light],
+        [-.032,-.073,.169,.075,jade],[.07,-.069,.154,.069,jade],
+        [.147,-.052,.14,.069,light],[.204,-.019,.118,.067,jade],
+        [.232,-.019,.097,.044,edge],[.243,-.02,.018,.012,edge]
+      ];
+      loft(b,rail,24);
+      loft(b,[[-.275,-.14,.048,.027,edge],[-.19,-.143,.16,.063,edge],
+        [-.038,-.141,.141,.063,light],[.112,-.127,.137,.058,jade],
+        [.20,-.091,.098,.066,edge],[.225,-.086,.005,.015,edge]],16);
+      // Gilt piping, crossed silk bands down the breast, and swept pommels.
+      for(const s of [-1,1]){
+        for(const h of [-.57,.03,.61])cord(rail.map(([z,y,w,r])=>P(s*(w*sqrt(1-h*h)+.001),y+h*r,z)),h>0?.0056:.0045,h>0?gold:brass);
+        const cinch=[P(.096*s,-.057,.133),P(.139*s,-.128,.154),P(.17*s,-.221,.187)];
+        for(let i=0;i<=9;i++){
+          const angle=mix(-.255,Math.PI*.5,i/9);
+          cinch.push(P(.188*s*cos(angle),-.365-.285*sin(angle),.211));
+        }
+        cord(cinch,.015,edge,8);
+        cord(cinch.map(p=>P(p.x,p.y,p.z+.014)),.0035,brass,5);
+        const grip=[P(.067*s,-.02,.196),P(.081*s,.027,.223),P(.104*s,.108,.253),P(.112*s,.19,.274),
+          P(.133*s,.23,.291),P(.159*s,.245,.3),P(.223*s,.245,.3)];
+        cord(grip,.019,brass,10);
+        cord([P(.144*s,.24,.298),P(.162*s,.245,.30),P(.219*s,.245,.30)],.023,edge,10);
+        bead(.228*s,.245,.30,.02,.028,.028,gold);
+        bead(.242*s,.245,.30,.012,.016,.016,light);
+        bead(.079*s,.034,.226,.031,.035,.031,gold);
+        bead(.096*s,.034,.238,.019,.021,.021,red);
+        // A graduated line of brass studs follows the cantle and borders.
+        for(let j=2;j<=8;j++){
+          const [z,y,w]=rail[j];bead((w+.003)*s,y-.019,z,.008,.008,.008,gold);
+        }
+      }
+      // Stylized lotus embroidery on the lifted rear panel is visible from
+      // the trailing flight camera. Every cord conforms to the padded roll.
+      // A curved textile backing supports the raised lotus and cabochon.
+      loft(b,[[-.352,-.087,.052,.027,edge],[-.341,-.078,.092,.052,jade],
+        [-.317,-.066,.13,.079,light],[-.292,-.059,.123,.064,jade]],16);
+      const cloth=(x,y)=>P(x,y,-.359+1.24*x*x+.27*(y+.09));
+      for(let k=-2;k<=2;k++){
+        const a=k*.554,path=[];
+        for(let j=0;j<=12;j++){
+          const q=TAU*j/12,t=.5-.5*cos(q),w=sin(q)*.017;
+          path.push(cloth(.099*t*sin(a)+w*cos(a),-.094+.081*t*cos(a)-w*sin(a)));
+        }
+        cord(path,.0045,gold,5);
+      }
+      bead(0,-.094,-.365,.024,.022,.016,brass);
+      bead(0,-.094,-.374,.015,.015,.011,red);
+      for(let j=0;j<b.xyz.length;j+=3){
+        b.xyz[j]/=mountSize;b.xyz[j+1]=(b.xyz[j+1]+seatY)/mountSize;b.xyz[j+2]=(b.xyz[j+2]+seatZ)/mountSize;
+      }
+      return finish(b);
+    }
 
     // Each wing has one topology for both folded and airborne poses. The
     // long overlapping feathers retain their individual camber and rachis.
@@ -452,9 +973,18 @@ window.createTempleWellArt=function(T,well){
         if(spread)feather([.07+.69*t,.866,.118+.105*t],[.181+.79*t,.872,-.07+.225*t],.066,.018,.23,0xeeeeec,ivory);
         else feather([.085,.824+.039*sin(t*Math.PI),.171-.337*t],[.144+.049*sin(t*Math.PI)-.042*t*t,.752+.007*t,.053-.349*t],.04,.013,.22,0xe5e9e7,ivory);
       }
+      if(mount){
+        // Carry the wrist aft of the rider, then fan forward beyond the knee.
+        // The two poses have identical topology throughout the folding arc.
+        for(let j=0;j<b.xyz.length;j+=3){
+          const x=b.xyz[j],z=b.xyz[j+2],t=clamp((x-.40)/.68);
+          b.xyz[j+2]=spread?mix(.62*z-.298,z,t*t*(3-2*t)):.73*z-.261;
+        }
+      }
       return finish(b);
     }
     return {
+      saddle:mount?brocade():null,
       body:finish(body),face:finish(face),anklet:finish(anklet),thigh:finish(thigh),shin:finish(shin),foot:finish(foot),
       charm:finish(charm),closed:wing(false),open:wing(true),
       material:new T.MeshStandardMaterial({vertexColors:true,roughness:.73,metalness:.025}),
@@ -462,16 +992,21 @@ window.createTempleWellArt=function(T,well){
     };
   }
 
-  function create(T) {
-    let template=cache.get(T);if(!template){template=sculpt(T);cache.set(T,template);}template.references++;
+  function create(T,{mount=false}={}) {
+    const cache=mount?mounts:pets;
+    let template=cache.get(T);if(!template){template=sculpt(T,mount);cache.set(T,template);}template.references++;
     const V=(...p)=>new T.Vector3(...p), Y=V(0,1,0);
     const model=new T.Group(),torso=new T.Group();
-    model.name='Red-crowned crane';model.add(torso);
+    model.name=mount?'Red-crowned crane with saddle':'Red-crowned crane';
+    const rig=mount?new T.Group():model;
+    if(mount)model.add(rig);
+    rig.add(torso);
     function mesh(parent,g,name) {
       const m=new T.Mesh(g,template.material);
       m.layers.set(1);m.receiveShadow=true;m.name=name;parent.add(m);return m;
     }
     mesh(torso,template.body,'Ivory mantle');
+    const seat=mount?mesh(torso,template.saddle,'Jade lotus saddle'):null;
     const head=mesh(torso,template.face,'Vermilion crown');
     const charm=mesh(torso,template.charm,'Jade pendant');
     // A single reusable position/normal buffer drives both mirrored wings.
@@ -534,7 +1069,10 @@ window.createTempleWellArt=function(T,well){
     mesh(torso,neck,'Silk neck');
     const nodes=Array.from({length:6},()=>V()),line=new T.CatmullRomCurve3(nodes,false,'catmullrom',.48);
     const tangent=V(),side=V(),front=V(),right=V(1,0,0);
-    const rest=[[.804,.174],[.911,.284],[1.032,.317],[1.202,.237],[1.329,.188],[1.425,.226]];
+    // The larger mount carries its head forward, clear of the seated monk.
+    const rest=mount
+      ?[[.804,.174],[.909,.295],[1.021,.391],[1.173,.404],[1.303,.353],[1.40,.41]]
+      :[[.804,.174],[.911,.284],[1.032,.317],[1.202,.237],[1.329,.188],[1.425,.226]];
     const greet=[[.804,.174],[.91,.271],[1.02,.274],[1.133,.299],[1.159,.394],[1.106,.485]];
     const cruise=[[.804,.174],[.867,.311],[.89,.438],[.914,.57],[.948,.688],[.966,.786]];
     function aim(f,bow,look,bob,t){
@@ -563,9 +1101,9 @@ window.createTempleWellArt=function(T,well){
       head.rotation.set(mix(.14+.45*bow+.041*sin(t*2.54),.048,f),look*.32,-look*.113,'YXZ');
     }
     const legs=[-1,1].map(s=>{
-      const shin=mesh(model,template.shin,'Tarsus');
-      return {s,thigh:mesh(model,template.thigh,'Leg'),shin,
-        foot:mesh(model,template.foot,'Toes'),band:s===1?mesh(model,template.anklet,'Vermilion anklet'):null};
+      const shin=mesh(rig,template.shin,'Tarsus');
+      return {s,thigh:mesh(rig,template.thigh,'Leg'),shin,
+        foot:mesh(rig,template.foot,'Toes'),band:s===1?mesh(rig,template.anklet,'Vermilion anklet'):null};
     });
     function joint(m,x,y,z,dy,dz){
       m.position.set(x,y,z);m.scale.y=Math.hypot(dy,dz);m.rotation.x=atan2(dz,dy);
@@ -595,12 +1133,17 @@ window.createTempleWellArt=function(T,well){
       foot.position.copy(shin.position);foot.rotation.set(mix(.36*arch*cos(Math.PI*a),2.87,f),s*.12*(1-f),0);
     }
     let elapsed=0,step=0,pace=0,disposed=false;
-    function update(dt,{flight=0,speed=0,pet=0,time}={}){
+    function update(dt,{flight=0,speed=0,pet=0,time,growth=1}={}){
       if(disposed)return;
+      if(mount){
+        const g=clamp(growth);
+        rig.scale.setScalar(mix(1,mountSize,g));
+        seat.visible=g>.04;
+      }
       elapsed=Number.isFinite(time)?time:elapsed+dt;
       const t=elapsed,f=clamp(flight),bow=sin(Math.PI*.5*clamp(Math.min(pet,1-pet)/.32))**2*(1-f);
-      const phase=TAU*t*1.41;
-      const speedOnFoot=Math.min(1.48,Math.abs(speed));
+      const phase=TAU*t*(mount?1.04:1.41);
+      const speedOnFoot=Math.min(1.48,Math.abs(speed)/(mount?rig.scale.x:1));
       pace+=(clamp(speedOnFoot/.56)-pace)*(1-Math.exp(-dt*14));
       step=(step+dt*speedOnFoot/.564)%1;
       const lift=.005*sin(t*2.1)-pace*.013*cos(step*TAU*2)*(1-f)-bow*.031+f*.027*sin(phase-.48);
@@ -611,16 +1154,19 @@ window.createTempleWellArt=function(T,well){
       for(const leg of legs)gait(leg,f,step,pace,lift);
     }
     function getCrown(target){return head.localToWorld(target.set(0,.081,-.012));}
+    function getSeat(target){
+      return mount?torso.localToWorld(target.set(0,seatY/mountSize,seatZ/mountSize)):null;
+    }
     function dispose(){
       if(disposed)return;
       disposed=true;model.removeFromParent();neck.dispose();wing.dispose();
       if(--template.references===0){
-        for(const asset of Object.values(template))asset.dispose?.();
+        for(const asset of Object.values(template))asset?.dispose?.();
         cache.delete(T);
       }
     }
     update(0);
-    return {model,update,getCrown,dispose};
+    return {model,update,getCrown,getSeat,dispose};
   }
   window.TempleCrane={create};
 })();
@@ -1242,7 +1788,7 @@ window.createTempleWellArt=function(T,well){
     };
   }
 
-  function mountControls(pets, top, stroke) {
+  function mountControls(pets, top, stroke, ride) {
     const container = document.createElement('div');
     container.className = 'pet-controls';
     const toggle = document.createElement('button');
@@ -1255,6 +1801,7 @@ window.createTempleWellArt=function(T,well){
     panel.append(title);
     container.append(toggle, panel);
     top.append(container);
+    if(ride)window.TempleFlight.rideButton(panel,()=>{setOpen(false);ride();});
     const rows = pets.status().map(({id}) => {
       const row = document.createElement('div');
       row.className = 'pet-row';
@@ -1643,7 +2190,7 @@ window.createTempleWellArt=function(T,well){
     const voyage=window.TempleVoyage.create(T,world,navigation,ambience);
     const companions=window.TempleIslandCompanions.create(T,world,navigation);
     const pets=window.TemplePets.create(T,world,navigation,companions.canOccupy);
-    window.TemplePets.mountControls(pets,document.querySelector('.top-actions'),greetCompanion);
+    window.TemplePets.mountControls(pets,document.querySelector('.top-actions'),greetCompanion,callCrane);
     const layout=navigation.templeSceneLayout;
     const scriptureBounds=layout.sideHalls.find(h=>h.id==='scripture').bounds;
     const garden=window.TempleIslandGarden?.create(T,world,exterior,navigation)||null;
@@ -1693,6 +2240,8 @@ window.createTempleWellArt=function(T,well){
     let yaw = 0, pitch = layout.camera.pitch??.08, distance = layout.camera.distance, dragging = null;
     let speech = null, audioStarted = false, pageVisible = true;
     let profilePanel=null, profileOpen=false, latestProfile=null,roomActivities=null,motion=null,shengbei=null,chess=null;
+    const flight=window.TempleFlight.create(T,{world,nav:navigation,player,pets,companions,voyage,host:$('game'),keys,toast,
+      onEnd(){playerRing.visible=true;isMoving=false;releaseLook();nextPromptUpdate=0;}});
     const initialView=new URLSearchParams(location.search).get('view');
     const pavilionCeilings=world.architecture.pavilionCeilings;
     const indoorViews=new Map([['ceiling',caisson],['wealth-ceiling',pavilionCeilings.tea],['scripture-ceiling',pavilionCeilings.scripture]]);
@@ -1798,7 +2347,7 @@ window.createTempleWellArt=function(T,well){
     const insideRitualHall=()=>navigation.templeIndoorArea(player.root.position.x,player.root.position.z)==='hall';
     const insideWealthHall=()=>navigation.templeIndoorArea(player.root.position.x,player.root.position.z)==='tea';
     const rituals = TempleRituals.create({ THREE:T,world,player,audio,blocked:(x,z)=>blocked(x,z,false),canMove:(x,z)=>!blocked(x,z),isAwaitingMovementAck:awaitingMovementAck,
-      canStart:(kind)=>!companions.mountSubject&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&(kind==='woodfish'?insideRitualHall():insideRitualHall()||insideWealthHall())&&(!onlineMode||network?.status.connected),
+      canStart:(kind)=>!flight.active&&!companions.mountSubject&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&(kind==='woodfish'?insideRitualHall():insideRitualHall()||insideWealthHall())&&(!onlineMode||network?.status.connected),
       onStart:kind=>{keys.clear();yaw=kind==='woodfish'?-.28:-.35;pitch=.24;toast(kind==='woodfish'?t('慢慢走向木鱼，静心修行'):t('慢慢走到佛前，敬香合掌'));},
       onComplete:kind=>{
         if(onlineMode){network?.complete(kind);toast(t('仪式圆满，正在记下这一份善念'));}
@@ -2015,6 +2564,7 @@ window.createTempleWellArt=function(T,well){
       }
     }
     function reconcilePosition(confirmed,preserve){
+      if(flight.active&&confirmed)flight.finish();
       if(!confirmed||![confirmed.x,confirmed.z,confirmed.yaw].every(Number.isFinite))return;
       const position=player.root.position;
       // The local movement journal permits up to 55 metres without acknowledgement.
@@ -2065,20 +2615,20 @@ window.createTempleWellArt=function(T,well){
     })||null;
     const findPath=(from,destination,seatId)=>TemplePaths.find(from,destination,{layout,seatId,canStand:(x,z,id)=>!blocked(x,z,false,id),canTravel:navigation.templeCanTravel});
     roomActivities=window.TempleRoomActivities?.create({THREE:T,world,player,layout,navigation,groundHeight,camera,canvas:renderer.domElement,
-      findPath,canMove:(x,z)=>!blocked(x,z),isAwaitingMovementAck:awaitingMovementAck,canStart:()=>!companions.mountSubject&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!rituals.active&&!network?.status.pendingComplete&&(!onlineMode||network?.status.connected),
+      findPath,canMove:(x,z)=>!blocked(x,z),isAwaitingMovementAck:awaitingMovementAck,canStart:()=>!flight.active&&!companions.mountSubject&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!rituals.active&&!network?.status.pendingComplete&&(!onlineMode||network?.status.connected),
       onStart:()=>{keys.clear();releaseLook();setOverview(0);const seat=roomActivities?.active?.seat;if(seat)yaw=seat.yaw+Math.PI;pitch=.22;},onStop:()=>{keys.clear();},onNotice:message=>toast(message),releaseLook,
       claimSeat:id=>onlineMode?network?.requestSeat(id):Promise.resolve(true),releaseSeat:id=>onlineMode?network?.releaseSeat(id):Promise.resolve(true)
     })||null;
     shengbei=window.TempleShengbei?.create({THREE:T,layout,world,audio,player,
-      canStart:()=>started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!motion?.busy&&!companions.mountSubject&&!network?.status.pendingComplete&&(!onlineMode||network?.status.connected),
+      canStart:()=>!flight.active&&started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!motion?.busy&&!companions.mountSubject&&!network?.status.pendingComplete&&(!onlineMode||network?.status.connected),
       onOpen:()=>{keys.clear();isMoving=false;releaseLook();},
       onClose:()=>{keys.clear();isMoving=false;updatePrompt();}
     })||null;
-    motion=window.TemplePlayerMotion.create({player,navigation,isMounted:()=>!!companions.mountSubject,canStart:kind=>(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
+    motion=window.TemplePlayerMotion.create({player,navigation,isMounted:()=>!!companions.mountSubject,canStart:kind=>!flight.active&&(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
     // Local chess match; no new room endpoint or server seat lease.
     chess=window.TempleStoneChessUI?.create({player,props:stoneChessProps,groundHeight,findPath,
       canMove:(x,z,id)=>!blocked(x,z,true,id),isAwaitingMovementAck:awaitingMovementAck,
-      canStart:()=>started&&!paused&&(!onlineMode||network?.canRoam)&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!motion?.busy&&!companions.mountSubject&&!network?.status.pendingComplete&&!wishes.isOpen&&!guide.isOpen,
+      canStart:()=>!flight.active&&started&&!paused&&(!onlineMode||network?.canRoam)&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!motion?.busy&&!companions.mountSubject&&!network?.status.pendingComplete&&!wishes.isOpen&&!guide.isOpen,
       onOpen:seat=>{keys.clear();releaseLook();setOverview(0);yaw=seat.yaw+Math.PI;pitch=.22;isMoving=false;},
       onClose:()=>{keys.clear();isMoving=false;},notice:toast
     })||null;
@@ -2103,6 +2653,11 @@ window.createTempleWellArt=function(T,well){
       if(retry)decor.retry(context);else decor.request(context);
     }
     function updatePrompt() {
+      if(flight.active){
+        roomActivities?.setEnabled(false);
+        $('interact').disabled=$('practice').disabled=$('offer-incense').disabled=true;
+        targetRing.visible=false;return;
+      }
       if(!world.architecture.libraryArtworkReady){
         const {x,z}=player.root.position;
         const [west,east,back,front]=scriptureBounds;
@@ -2156,6 +2711,7 @@ window.createTempleWellArt=function(T,well){
       if (nearest) { targetRing.position.set(nearest.x,groundHeight(nearest.x,nearest.z)+.007,nearest.z); }
     }
     function startPrayer() {
+      if(flight.active)return false;
       if (companions.mountSubject || !started || paused || profileOpen || prayer || motion?.busy || rituals.active || roomActivities?.isBusy || chess?.isBusy || network?.status.pendingComplete || (onlineMode&&!network?.status.connected)) return false;
       const mat = locateMat();
       if (!mat) { toast(t('请先走近一方空拜垫')); return false; }
@@ -2182,6 +2738,7 @@ window.createTempleWellArt=function(T,well){
       updatePrompt();
     }
     function setOverlay(mode) {
+      flight.reset();
       $('overlay').dataset.mode=mode;
       if($('game').classList.contains('chat-open'))$('chat-close')?.click();
       stopPrayer();chess?.close();
@@ -2202,7 +2759,7 @@ window.createTempleWellArt=function(T,well){
     function finishEntry() {
       entryPending=false;entryLabel('welcome.resume',false);
       started = true; paused = false; lastTime = performance.now();
-      audio?.setHallActive(insideRitualHall());
+      audio?.setHallActive(!flight.active&&insideRitualHall());
       $('overlay').hidden = true; $('start').blur(); $('pause').textContent = 'Ⅱ'; updatePrompt();
     }
     function updateEntry(status){
@@ -2229,8 +2786,19 @@ window.createTempleWellArt=function(T,well){
     $('gate-sound')?.addEventListener('click',()=>{
       muted=gate?.muted??muted;audio?.setMuted(muted);updateSoundButton();
     });
+    function callCrane(){
+      if(flight.active){flight.back();return;}
+      if(!readyToPet()||care.active){toast(window.TempleFlight.words()[12]);return;}
+      if(!flight.begin())return;
+      releaseLook();keys.clear();motion.reset();setOverview(0);
+      $('temple-menu')?.removeAttribute('open');
+      if($('game').classList.contains('chat-open'))$('chat-close')?.click();
+      document.dispatchEvent(new CustomEvent('temple-ui-open',{detail:'flight'}));
+      playerRing.visible=targetRing.visible=isMoving=false;
+      updatePrompt();
+    }
     function readyToPet(){
-      return started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!chess?.isBusy&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&!companions.mountSubject&&!guide.isOpen&&!wishes.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&(!onlineMode||network?.canRoam);
+      return !flight.active&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!chess?.isBusy&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&!companions.mountSubject&&!guide.isOpen&&!wishes.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&(!onlineMode||network?.canRoam);
     }
     function greetCompanion(){
       if(!readyToPet()||isMoving||!pets.companion){toast(window.TempleCare.labels()[4]);return;}
@@ -2238,6 +2806,7 @@ window.createTempleWellArt=function(T,well){
       care.begin(pets.companion);
     }
     function petNearby() {
+      if(flight.active)return false;
       if(!started||paused||profileOpen||shengbei?.isOpen||motion?.busy||prayer||rituals.active||roomActivities?.isBusy||chess?.isBusy||network?.status.pendingComplete)return false;
       if(companions.mountSubject){
         if(!companions.transitioning&&!companions.dismount(player))toast(companions.nearbyText(companions.mountSubject).blocked);
@@ -2300,6 +2869,17 @@ window.createTempleWellArt=function(T,well){
       }
       if (typing) return;
       if (!started || paused) return;
+      if(event.code==='KeyF'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+        event.preventDefault();if(!event.repeat)callCrane();return;
+      }
+      if(flight.active){
+        if(event.ctrlKey||event.metaKey||event.altKey)return;
+        if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyC','KeyR','ShiftLeft'].includes(event.code)){
+          event.preventDefault();keys.add(event.code);
+        }else if(!event.repeat&&event.code==='KeyH')flight.hold();
+        else if(!event.repeat&&event.code==='KeyT')flight.tour();
+        return;
+      }
       if (prayer && !event.repeat && event.code !== 'KeyE') stopPrayer();
       if (event.code === 'Enter') { event.preventDefault(); releaseLook();keys.clear(); if($('chat-toggle'))$('chat-toggle').click();else $('chat-input').focus(); return; }
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(event.code)) event.preventDefault();
@@ -2324,6 +2904,7 @@ window.createTempleWellArt=function(T,well){
     renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
     renderer.domElement.addEventListener('click',e=>{
       if(e.button!==0||!started||paused||profileOpen||chess?.isBusy||e.pointerType==='touch')return;
+      if(flight.active)return;
       if(suppressSceneClick){suppressSceneClick=false;return;}
       if(roomActivities?.handleSceneClick(e,camera,renderer.domElement)||roomActivities?.isBusy||chess?.isBusy)return;
     });
@@ -2339,6 +2920,10 @@ window.createTempleWellArt=function(T,well){
     renderer.domElement.addEventListener('pointermove', e => {
       if (!dragging || e.pointerId!==dragging.pointerId || paused || document.pointerLockElement===renderer.domElement) return;
       if(!dragging.moved&&Math.hypot(e.clientX-dragging.startX,e.clientY-dragging.startY)<4)return;
+      if(flight.active){
+        flight.drag(e.clientX-dragging.x,e.clientY-dragging.y);
+        dragging.x=e.clientX;dragging.y=e.clientY;dragging.moved=true;return;
+      }
       yaw -= (e.clientX - dragging.x) * .004;
       pitch = T.MathUtils.clamp(pitch + (e.clientY - dragging.y) * .003, -.28, .95);
       dragging.x=e.clientX;dragging.y=e.clientY;dragging.moved=true;
@@ -2353,7 +2938,7 @@ window.createTempleWellArt=function(T,well){
     renderer.domElement.addEventListener('pointerup', endDrag);
     renderer.domElement.addEventListener('pointercancel', endDrag);
     renderer.domElement.addEventListener('lostpointercapture',endDrag);
-    renderer.domElement.addEventListener('wheel', e => { e.preventDefault(); distance = T.MathUtils.clamp(distance + e.deltaY * .004, 3.7, 8.5); }, { passive: false });
+    renderer.domElement.addEventListener('wheel', e => { e.preventDefault(); if(flight.active)return; distance = T.MathUtils.clamp(distance + e.deltaY * .004, 3.7, 8.5); }, { passive: false });
     document.querySelectorAll('[data-move]').forEach(button => {
       button.addEventListener('pointerdown', e => { e.preventDefault(); if (started && !paused && !profileOpen) { stopPrayer(); keys.add(button.dataset.move); button.setPointerCapture(e.pointerId); } });
       ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => button.addEventListener(type, () => keys.delete(button.dataset.move)));
@@ -2399,7 +2984,7 @@ window.createTempleWellArt=function(T,well){
     }
     function updateCamera(dt, immediate = false) {
       const p = player.root.position;
-      const lookingUp=overview===4,exteriorView=overview>0&&!lookingUp;
+      const lookingUp=overview===4,exteriorView=flight.active||overview>0&&!lookingUp;
       const indoor=lookingUp||!!navigation?.templeIndoorArea(reviewCamera?.position[0]??p.x,reviewCamera?.position[2]??p.z);
       const outside=!indoor&&(p.z>10||Math.abs(p.x)>8);
       world.scene.fog.density=lookingUp?.006:overview===2?.0006:exteriorView?.001:outside?.0015:.010;
@@ -2412,6 +2997,7 @@ window.createTempleWellArt=function(T,well){
       if(lookingUp&&viewedCeiling&&!reviewCamera){viewedCeiling.aimCamera(camera);return;}
       const fov=layout.camera.fov??65;
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
+      if(flight.active){flight.cameraView(camera,dt);return;}
       if(reviewCamera){camera.position.fromArray(reviewCamera.position);camera.lookAt(new T.Vector3().fromArray(reviewCamera.target));camera.updateMatrixWorld();return;}
       if(overview===3){
         const lookout=ambience.coastalLookout;
@@ -2483,6 +3069,7 @@ window.createTempleWellArt=function(T,well){
       }
     }
     function updatePlayer(dt) {
+      if(flight.active){isMoving=false;flight.update(dt,clock);return;}
       player.root.position.y=groundHeight(player.root.position.x,player.root.position.z);
       const stick = window.TempleTouchInput;
       if (prayer && (stick?.x || stick?.y)) stopPrayer();
@@ -2584,12 +3171,12 @@ window.createTempleWellArt=function(T,well){
       if(started&&!paused){windowLongest=Math.max(windowLongest,frameMs);if(frameMs>50)windowOver50++;}
       if(!pageVisible)return;
       if (!paused && pageVisible) {
-        for(const door of world.architecture.pavilionDoors)door.update(dt,player.root.position,remotes.values());
+        for(const door of world.architecture.pavilionDoors)door.update(dt,flight.active?flight.origin:player.root.position,remotes.values());
         clock += dt; updatePlayer(dt);
       }
-      audioEnvironment.position=player.root.position;audioEnvironment.indoors=!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
-      audio?.update(dt,audioEnvironment.active&&insideRitualHall(),audioEnvironment);
-      if(network?.canRoam){network.sendState({x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?'run':'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress});}
+      audioEnvironment.position=player.root.position;audioEnvironment.indoors=!flight.active&&!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
+      audio?.update(dt,audioEnvironment.active&&!flight.active&&insideRitualHall(),audioEnvironment);
+      if(network?.canRoam){network.sendState(flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?'run':'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress});}
       if (!paused && now>=nextWorshipperPose) {
        nextWorshipperPose=now+50;
        npcs.forEach(npc => {
@@ -2598,13 +3185,13 @@ window.createTempleWellArt=function(T,well){
         npc.pose(clock + npc.phase, false, cycle < PRAYER_DURATION ? cycle / PRAYER_DURATION : null);
       });
       }
-      if(started&&!paused)guide.update(dt,player.root.position,clock,!prayer&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!profileOpen&&!guide.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating,camera);
+      if(started&&!paused&&!flight.active)guide.update(dt,player.root.position,clock,!prayer&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!profileOpen&&!guide.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating,camera);
       const stormEvent=ambience?.update(dt,started?clock:now/1000,player.root.position,camera.position);if(stormEvent?.thunder&&audioEnvironment.active)audio?.thunder(stormEvent.thunder);
       garden?.update(dt,clock,player.root.position);
       if(started&&!paused){
-        companions.update(dt,clock,player.root.position);
+        companions.update(dt,clock,flight.active?flight.origin:player.root.position);
         companions.updateRide(dt,clock,player,isMoving,isMoving,(x,z)=>(!onlineMode||network?.canRoam)&&!blocked(x,z));
-        pets.update(dt,player.root);
+        if(!flight.active)pets.update(dt,player.root);
         care.update(dt,clock,camera,!isMoving&&readyToPet());
         voyage.update(dt,clock,camera.position,effectsLevel());
       }
@@ -2696,7 +3283,7 @@ window.createTempleWellArt=function(T,well){
       if (toastUntil && clock > toastUntil) { $('toast').classList.remove('visible'); toastUntil = 0; }
       beadReward.update(now);
       if(pageVisible&&!paused)profilePanel?.tick(dt);
-      gate?.track?.(player.root.position,camera,started&&!paused&&!overview,now);
+      gate?.track?.(player.root.position,camera,started&&!paused&&!flight.active&&!overview,now);
       renderer.render(world.scene, camera);
       if(!firstFrameDrawn){
         firstFrameDrawn=true;
@@ -2724,7 +3311,7 @@ window.createTempleWellArt=function(T,well){
       requestHallDecor();
     }).catch(()=>{});
     addEventListener('online',()=>requestHallDecor(true));
-    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();care.dispose();voyage.dispose();pets.dispose();}});
+    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();flight.dispose();care.dispose();voyage.dispose();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
       guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",
@@ -2732,7 +3319,7 @@ window.createTempleWellArt=function(T,well){
       player: { x: +player.root.position.x.toFixed(3), y:+player.root.position.y.toFixed(3), z: +player.root.position.z.toFixed(3), facing: +player.root.rotation.y.toFixed(3) },
       statue:replacementStatue?{...replacementStatue.state}:null,
       uploadedProps:uploadedProps?{...uploadedProps.state}:null,
-      loading:{...TempleAssets.state}, companions:companions.diagnostics(), pets:pets.status(),petting:care.active,voyage:voyage.state,
+      loading:{...TempleAssets.state}, companions:companions.diagnostics(), pets:pets.status(),petting:care.active,flight:flight.state(),voyage:voyage.state,
       exterior:exterior?{...exterior.state}:null,
       stats: { ...stats }, saveAvailable,
       profile:latestProfile,profileUI:profilePanel?.diagnostics?.(),locale:window.TempleI18n?.locale,roomActivities:roomActivities?.diagnostics?.(),architecture:world.architecture?.state,garden:garden?.state,
