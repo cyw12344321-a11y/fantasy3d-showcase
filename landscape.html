@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="x5-orientation" content="landscape">
   <meta name="screen-orientation" content="landscape">
-  <meta name="theme-color" content="#211b14">
+  <meta name="theme-color" content="#102724">
   <title>一念·静心佛堂｜横屏漫游</title>
   <meta name="description" content="进入三维佛堂，操控小沙弥自由走动、合掌礼拜。">
   <meta property="og:title" content="一念静心佛堂">
@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://cyw12344321-a11y.github.io/fantasy3d-showcase/media/temple-share-gallery.jpg">
   <style>
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #211b14; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #102724; }
     #stage { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
     #temple-game { display: block; width: 100%; height: 100%; border: 0; }
     #rotate-screen { display: none; }
@@ -24,17 +24,17 @@
         transform-origin: top left; transform: rotate(90deg);
       }
       #rotate-screen {
-        display: block; position: absolute; left: 50%; top: 6px;
-        top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%);
-        min-height: 40px; padding: 4px 12px; border-radius: 18px;
-        border: 1px solid #e3d5b5; background: #382f25; color: #fff3d6;
+        display: block; position: absolute; left: 12px; top: 6px;
+        top: max(12px, env(safe-area-inset-top)); transform: none;
+        min-height: 36px; padding: 4px 9px; border-radius: 18px;
+        border: 1px solid #ffe0ad87; background: #172923d6; color: #fff3d6;
         font: 600 14px/1.2 system-ui, sans-serif; touch-action: manipulation;
       }
       .wide #rotate-screen {
         /* In the rotated stage, the phone's top inset is the game's left inset. */
         left: 8px; left: max(8px, env(safe-area-inset-top));
-        top: 50%; transform: translateY(-50%);
-        width: 52px; min-height: 44px; padding: 4px; font-size: 13px;
+        top: 34%; transform: translateY(-50%);
+        width: 47px; min-height: 40px; padding: 2px; font-size: 12px;
       }
     }
   </style>
@@ -59,7 +59,7 @@
       }
       showWide(game.searchParams.get('screen') !== 'portrait');
       game.searchParams.delete('screen');
-      game.searchParams.set('decor', '94');
+      game.searchParams.set('decor', '20261212-jade');
       button.addEventListener('click', function () {
         showWide(button.getAttribute('aria-pressed') !== 'true');
         frame.focus();
@@ -67,6 +67,15 @@
       // Links to the original multiplayer site and game guide open as full pages.
       frame.addEventListener('load', function () {
         var doc = frame.contentDocument;
+        if(doc){
+          function fitButton(){
+            var overlay=doc.getElementById('overlay');
+            button.hidden=!!doc.querySelector('.clear-view,dialog[open]')||overlay?.dataset.mode==='lite';
+            button.style.display=button.hidden?'none':'';
+          }
+          new MutationObserver(fitButton).observe(doc.body,{attributes:true,subtree:true,attributeFilter:['open','data-mode','class']});
+          fitButton();
+        }
         if (doc && doc.head && !doc.querySelector('base[target]')) {
           var base = doc.createElement('base');
           base.target = '_top';

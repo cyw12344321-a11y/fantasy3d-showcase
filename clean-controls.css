@@ -1,8 +1,8 @@
 /* The selected classic two-thumb HUD. Full records and settings live in Menu. */
 #game.clean-hud{--action-edge:max(20px,env(safe-area-inset-right));--action-bottom:max(20px,env(safe-area-inset-bottom));--stick-size:126px;--stick-left:max(6vw,env(safe-area-inset-left));--stick-bottom:max(10vh,45px)}
 .clean-hud .brand,.clean-hud .controls,.clean-hud #interaction-note,.clean-hud .room-action-title{display:none!important}
-.clean-hud.hide-player-text #player-label,.clean-hud.hide-player-text .remote-name,.clean-hud.hide-player-text .speech,.clean-hud.hide-player-text #toast,.clean-hud.hide-player-text #prayer-status,.clean-hud.hide-player-text #interaction-label,.clean-hud.hide-player-text #interaction-note{display:none!important}
-.clean-hud.hide-player-text .interact-button:disabled::after{content:none!important}
+.clean-hud.hide-player-text #player-label,.clean-hud.hide-player-text .remote-name{display:none!important}
+
 .clean-hud .topbar{top:max(16px,env(safe-area-inset-top));left:auto;right:var(--action-edge);z-index:40}
 .clean-hud .top-actions{gap:10px;align-items:center}
 .clean-hud #player-text-toggle,.clean-hud #temple-menu summary{width:42px;height:42px;font-size:20px;background:#241f183d;border:1px solid #f4e4bf66;color:#fff2d6;backdrop-filter:none}
@@ -44,7 +44,7 @@
 .clean-hud .pet-row small{display:block;margin-top:3px;color:#d7c6a5;font-size:11px}
 .clean-hud .pet-row button{flex:none;min-height:38px;padding:5px 10px;color:#fff2d6;background:#5a432a;border:1px solid #b8a17480;border-radius:8px}
 .clean-hud .pet-row button[aria-pressed=true]{background:#7b6840}
-.clean-hud:not(.hud-ready) .top-actions .ambience-controls,.clean-hud:not(.hud-ready) .pet-controls{display:none}
+#game.clean-hud:not(.hud-ready) .top-actions .ambience-controls,#game.clean-hud:not(.hud-ready) .pet-controls{display:none}
 @media(max-width:500px){.clean-hud .top-actions{gap:6px}}
 .clean-hud #motion-controls{position:absolute;inset:auto var(--action-edge) var(--action-bottom) auto;width:210px;height:210px;display:block;pointer-events:none}
 .clean-hud #motion-controls[hidden]{display:none}

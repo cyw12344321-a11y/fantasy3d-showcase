@@ -1,0 +1,239 @@
+/* Title scene and woodfish share a single full-screen stage. */
+#game #overlay {
+ --ink:#0b2221;--silk:#ffe8bd;--foil:#efc47b;--edge:clamp(16px,2.8vw,54px);
+ --book:Georgia,"Noto Serif CJK SC","Songti SC","STSong","SimSun",serif;
+ --title:clamp(48px,min(6vw,11.8vh),114px);
+ isolation:isolate;z-index:110;color:#fff1d5;background:#0a201f;backdrop-filter:none;
+ font-family:var(--book);overflow:hidden;user-select:none;
+}
+#overlay [hidden],#game #overlay[hidden],#game:has(>#overlay:not([hidden]))>:not(#overlay,#viewport,script,link,#fatal){visibility:hidden!important}
+#game #overlay[hidden],#game #overlay [hidden]{display:none!important}
+#overlay svg{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.55;flex:none}
+#overlay .gate-defs{width:0;height:0;position:absolute}
+#overlay :where(button:not(#start),a){font:inherit;border:0;background:none;color:inherit;text-decoration:none;margin:0;padding:0}
+#overlay :is(button,a,select):focus-visible,#overlay .gate-lang:focus-within{outline:2px solid #ffe2a1;outline-offset:4px}
+#overlay :is(a,button):hover{color:#ffda90}
+#temple-art,.gate-mist,#motes{position:absolute;inset:0;pointer-events:none}
+#temple-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:61% 58%}
+#overlay .gate-mist{background:linear-gradient(90deg,#0416156e,transparent 58%),linear-gradient(0deg,#1c0e0940,transparent 16%)}
+#motes i{display:block;position:absolute;width:3px;height:3px;border-radius:50%;background:#ffea9d;box-shadow:0 0 7px 2px #ffaa4699;opacity:0;animation:float-ember 13s ease-in-out infinite}
+#motes i:nth-child(3n){width:2px;height:2px}
+@keyframes float-ember{0%,100%{opacity:0;transform:translate3d(-8px,50px,0)}32%{opacity:.75}64%{opacity:.32;transform:translate3d(12px,-25px,0)}96%{opacity:0;transform:translate3d(4px,-68px,0)}}
+#overlay .gate-tools{position:absolute;top:max(var(--edge),env(safe-area-inset-top));right:max(var(--edge),env(safe-area-inset-right));display:flex;gap:10px;align-items:center;z-index:6;font:500 15px/1.2 system-ui,sans-serif}
+#overlay .gate-tools button,#overlay .gate-lang,#overlay #leave-lite,#overlay .lite-tools button{
+ display:flex;align-items:center;justify-content:center;gap:9px;border:1px solid #ffe0ad80;border-radius:30px;
+ height:44px;background:linear-gradient(115deg,#181d1bbf,#251607a3);backdrop-filter:blur(12px);box-shadow:0 2px 10px #140a041c;color:#fff4dc;transition:background .18s,border-color .18s
+}
+#overlay .gate-tools button{width:44px}
+#overlay .gate-tools button:hover,#overlay .gate-lang:hover,#overlay #leave-lite:hover,#overlay .lite-tools button:hover{background:#241d14e0;border-color:var(--silk)}
+#overlay .gate-lang{position:relative;padding:0 16px}
+#overlay .gate-lang .selector-tip{width:11px;height:8px}
+#overlay #gate-language{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;appearance:none}
+#gate-sound[aria-pressed=true] .mute,#gate-sound[aria-pressed=false] .waves{display:none}
+#game #overlay .welcome-card{position:absolute;left:3.3%;width:44.6%;top:48.5%;transform:translateY(-50%);max-width:none;max-height:none;padding:0;color:var(--silk);border:0;background:none;text-align:center;overflow:visible;box-shadow:none}
+#overlay .gold-line{display:flex;align-items:center;justify-content:center;gap:16px;color:var(--foil)}
+#overlay .gold-line svg{width:clamp(58px,5.6vw,100px);height:auto;aspect-ratio:80/48;stroke-width:1.8}
+#overlay .gold-line i{position:relative;width:clamp(65px,7.6vw,142px);height:1px;background:linear-gradient(90deg,transparent,#e2b86ede)}
+#overlay .gold-line i:last-of-type{transform:rotate(180deg)}
+#overlay .gold-line i:before,#overlay .gold-line i:after{content:"";position:absolute;width:5px;height:5px;right:0;top:-2px;background:#eac37f;transform:rotate(45deg)}
+#overlay .gold-line i:before{width:3px;height:3px;top:-1px;right:10px}
+#overlay .title-lockup{display:flex;align-items:center;justify-content:center;margin:clamp(12px,2vh,28px) 0 0;gap:.09em;font-size:var(--title)}
+#game #overlay #welcome-title{margin:0;padding:0 0 .05em .07em;line-height:1.24;letter-spacing:.075em;color:#ffebbf;font:500 1em/1.24 var(--book);white-space:nowrap;background:linear-gradient(#fff8e4 8%,#ffe9b5 53%,#edbd74);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(1px 5px 9px #100a056b)}
+#overlay .name-chop{background:#a43222e6;color:#ffe6b7;writing-mode:vertical-rl;font:bold .208em/1 var(--book);letter-spacing:.12em;padding:.3em .18em .18em;border:1px solid #ea9c6a;border-radius:3px;box-shadow:0 0 0 3px #962b20;transform:rotate(3deg);margin:.15em 0 0 .15em}
+#game #overlay #welcome-copy{margin:clamp(10px,1.7vh,24px) auto 0;color:#f6e0b8;letter-spacing:.24em;text-indent:.24em;font:400 clamp(17px,1.45vw,27px)/1.6 var(--book);text-shadow:0 2px 7px #000a}
+html[lang=en] #game #overlay #welcome-title{letter-spacing:-.035em;font-size:.93em;padding-left:0}
+html[lang=en] #game #overlay #welcome-copy{letter-spacing:.075em;font-style:italic;text-indent:0;font-size:clamp(18px,1.58vw,28px)}
+html[lang=ko] #game #overlay #welcome-title,html[lang=ja] #game #overlay #welcome-title{letter-spacing:.04em;font-size:.87em}
+#overlay .gate-actions{display:flex;flex-direction:column;align-items:center;position:relative;margin-top:clamp(34px,6.5vh,85px)}
+#game #overlay #start{
+ position:relative;display:flex;justify-content:center;align-items:center;gap:0;height:clamp(57px,4.7vw,78px);width:clamp(268px,22.8vw,410px);
+ max-width:92%;padding:0 36px;border:1px solid #ffedc2;outline:1px solid #ebb767ad;outline-offset:4px;border-radius:70px;
+ background:radial-gradient(ellipse at 50% 8%,#fff1c2,transparent 83%),linear-gradient(180deg,#f8cf85,#dda553);
+ color:#42280e;box-shadow:inset 0 0 0 4px #fbe0a073,inset 0 0 0 5px #9d661490,0 5px 25px #110a0475,0 0 30px #efa34124;
+ font:600 clamp(19px,1.48vw,27px)/1.1 var(--book);letter-spacing:.2em;text-indent:.2em;transition:transform .22s,filter .22s
+}
+#overlay #start:before,#overlay #start:after{position:absolute;content:"";width:8px;height:8px;border:1px solid #956422;box-shadow:inset 0 0 0 2px #f5cd86;background:#966124;transform:rotate(45deg);left:9%}
+#overlay #start:after{left:auto;right:9%}
+html[lang=en] #game #overlay #start,#game #overlay #start[aria-busy=true]{letter-spacing:.035em;text-indent:0}
+#game #overlay #start[aria-busy=true]{font-size:16px}
+#game #overlay #start:hover{transform:translateY(-2px);filter:brightness(1.09)}
+#game #overlay #start:focus-visible{outline:2px solid white;outline-offset:7px}
+#game #overlay #start:active{transform:scale(.98)}
+#overlay .gate-links{display:flex;justify-content:center;align-items:center;gap:clamp(14px,1.45vw,26px);margin-top:clamp(20px,3vh,36px);color:#f7dfb5}
+#overlay .gate-links button,#overlay .gate-links a{display:flex;align-items:center;gap:9px;font:500 clamp(15px,1.1vw,21px)/1.5 var(--book);letter-spacing:.08em;min-height:44px;text-shadow:0 2px 6px #0009}
+#overlay .gate-links button:hover{color:#fff3cf}
+#overlay .gate-links svg{color:var(--foil)}
+#overlay .gate-links i{width:1px;height:15px;background:#e4c58a80}
+html[lang=en] #overlay .gate-links button{letter-spacing:.025em;font-size:clamp(16px,1.2vw,21px)}
+#game #overlay #entry-loading{color:#fdecc9;font:14px/1.5 system-ui,sans-serif;width:min(78%,296px);margin:21px auto 0}
+#overlay #entry-progress{width:100%;height:4px;appearance:none;border:none;background:#ffffff32;border-radius:5px;overflow:hidden}
+#overlay #entry-progress::-webkit-progress-bar{background:transparent}
+#overlay #entry-progress::-webkit-progress-value{background:var(--foil);transition:width .3s}
+#overlay #entry-progress::-moz-progress-bar{background:var(--foil)}
+#overlay #gate-guide,#game #overlay:is([data-mode=help],[data-mode=pause]) .welcome-card{background:linear-gradient(150deg,#173936fa,#091e1dfc);border:1px solid #e7ba7885;border-radius:20px;padding:clamp(26px,3vw,47px);box-shadow:0 24px 100px #0007;color:#fff0cb;width:min(500px,92%);max-height:90dvh;overflow:auto;overscroll-behavior:contain}
+#overlay #gate-guide::backdrop{background:#0712129c;backdrop-filter:blur(6px)}
+#overlay #gate-guide{user-select:text}
+#overlay #close-guide{position:absolute;right:14px;top:12px;font:26px/1 system-ui;width:40px;height:40px}
+#gate-guide h2,#still-room h2{margin:12px auto 0;text-align:center;font:500 30px/1.4 var(--book);letter-spacing:.08em}
+#gate-guide h3{font-size:19px;margin:23px 0 6px;color:var(--foil)}
+#gate-guide p,#game #overlay:is([data-mode=help],[data-mode=pause]) #welcome-copy{font:16px/1.75 system-ui,sans-serif;letter-spacing:.025em;color:#f4ebd5;margin:6px 0;text-indent:0}
+#overlay .guide-footer{display:flex;flex-wrap:wrap;gap:6px 20px;border-top:1px solid #f7da9b44;padding-top:14px;margin-top:22px}
+#overlay .guide-footer a{color:#efd29a;font:14px/2 system-ui,sans-serif;text-decoration:underline;text-underline-offset:4px}
+#game #overlay:is([data-mode=help],[data-mode=pause]){background:#0d171784;backdrop-filter:blur(5px)}
+#overlay:not([data-mode=title]) :is(#temple-art,.gate-mist,.name-chop,.gate-links),#overlay:is([data-mode=help],[data-mode=pause]) :is(.gate-tools,#motes){display:none}
+#game #overlay:is([data-mode=help],[data-mode=pause]) .welcome-card{left:50%;top:50%;transform:translate(-50%,-50%)}
+#game #overlay:is([data-mode=help],[data-mode=pause]) #welcome-title{font-size:clamp(24px,3vw,32px);letter-spacing:.03em;white-space:normal}
+#overlay:not([data-mode=title]) .gate-actions{margin-top:26px}
+#game #overlay .touch-first-guide{display:none}
+#game #overlay[data-mode=help] .touch-first-guide{display:block;margin-top:0}
+#overlay[data-mode=lite] .welcome-card{display:none}
+#overlay[data-mode=lite]{background:linear-gradient(#0516147a,transparent 26%,transparent 62%,#120b07ca),url('media/temple-woodfish.webp') center 50%/cover no-repeat,#0e2927!important}
+#still-room{position:absolute;inset:0;text-align:center}
+#overlay #leave-lite{position:absolute;top:max(var(--edge),env(safe-area-inset-top));left:max(var(--edge),env(safe-area-inset-left));padding:0 17px;font:15px/1 system-ui}
+#still-room header{position:absolute;top:7.5%;left:50%;transform:translateX(-50%);width:max-content;text-shadow:0 2px 6px #180a05}
+#still-room h2{font-size:clamp(24px,3.5vh,42px);color:#ffe8b8;margin:0}
+#still-room header div{display:flex;align-items:baseline;justify-content:center;gap:12px;font-size:17px;color:#ffdfab}
+#still-room strong{font:400 clamp(32px,5.7vh,65px)/1.22 var(--book);color:#fff2cb;font-variant-numeric:tabular-nums}
+#game #overlay #wood-strike{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);height:45%;width:min(96%,max(36vw,55vh));border-radius:45%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#overlay #wood-strike:focus-visible{outline:1px dashed #ffeda480}
+#wood-glow,.gold-ripple{position:absolute;left:50%;top:46%;width:min(80vw,50vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+.gold-ripple{border:2px solid #ffe3a3;animation:resonate .83s ease-out forwards;box-shadow:0 0 25px #f9ab2db0,inset 0 0 25px #ffcf66b0}
+.gold-ripple.large{width:72vmax;animation-duration:1.7s}
+@keyframes resonate{from{opacity:1;transform:translate(-50%,-50%) scale(.12)}to{opacity:0;transform:translate(-50%,-50%) scale(1.18)}}
+.strike-ink{position:absolute;top:35%;left:50%;color:#fff4bc;font:600 32px/1 var(--book);pointer-events:none;text-shadow:0 1px 7px #5d2d0a;animation:fade-ink .85s ease-out forwards}
+@keyframes fade-ink{from{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-80px)}}
+.breathing #wood-glow{border:2px solid #ffedba;box-shadow:0 0 45px 9px #fbb4449c,inset 0 0 40px 10px #ffeebc66;animation:breathe 10s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:translate(-50%,-50%) scale(.65);opacity:.4}40%{transform:translate(-50%,-50%) scale(1.1);opacity:1}}
+#still-room .lite-foot{position:absolute;left:0;bottom:max(3.5%,env(safe-area-inset-bottom));width:100%;text-shadow:0 1px 6px #120b07}
+#lite-hint{font:500 clamp(16px,2.2vh,22px)/1.45 var(--book);margin:0 auto 14px;max-width:92%}
+#overlay .lite-tools{display:flex;justify-content:center;gap:14px}
+#overlay .lite-tools button{font:16px/1 system-ui;padding:0 21px;background:#211d16be}
+#overlay .lite-tools button[aria-pressed=true]{background:#54381ceb;border-color:#ffda8e}
+#lite-record{display:block;margin-top:13px;font:14px/1.35 system-ui;color:#e9d3af}
+@media(max-aspect-ratio:1/1){
+ #temple-art img{object-position:center 61%}
+ #overlay .gate-mist{background:linear-gradient(#061b1ed9,transparent 42%,transparent 67%,#180d07cd 95%)}
+ #game #overlay[data-mode=title] .welcome-card{display:contents}
+ #overlay .title-art{font-size:inherit}
+ #overlay[data-mode=title] .title-art{position:absolute;top:17.7%;left:0;width:100%;transform:translateY(-50%);text-align:center}
+ #overlay[data-mode=title] .title-lockup{font-size:min(13.5vw,7.9vh);margin-top:1vh}
+ #overlay[data-mode=title] .gold-line svg{width:min(13vw,6.2vh)}
+ #game #overlay[data-mode=title] #welcome-copy{margin-top:.35vh;font-size:clamp(15px,2.05vh,22px)}
+ #overlay[data-mode=title] .gate-actions{position:absolute;left:0;bottom:max(3vh,env(safe-area-inset-bottom));width:100%;margin:0}
+ #overlay[data-mode=title] .gate-links{margin-top:1.3vh}
+ #game #overlay[data-mode=title] #start{height:clamp(46px,6.45vh,66px);width:min(68vw,345px)}
+ #overlay #entry-loading:not([hidden])+.gate-links{display:none}
+ #overlay .gate-tools{top:max(12px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));gap:7px}
+ #overlay .gate-tools button,#overlay .gate-lang,#overlay #leave-lite{height:38px;font-size:14px}
+ #overlay .gate-tools button{width:38px}
+ #overlay .gate-lang{padding:0 12px}
+ #overlay .gate-tools svg{width:18px;height:18px}
+ #still-room header{top:10%}
+ #still-room .lite-foot{bottom:max(4vh,env(safe-area-inset-bottom))}
+ #overlay #leave-lite{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));padding:0 12px}
+}
+@media(min-aspect-ratio: 2/1){
+ #temple-art img{object-fit:contain;object-position:right;background:#071b1c;mask-image:linear-gradient(90deg,transparent 5%,black 47%)}
+ #game #overlay .welcome-card{left:5%;width:42%}
+ #overlay[data-mode=lite]{background-size:100% 100%,auto 100%,auto!important}
+}
+@media(orientation:landscape) and (max-height:550px){
+ #game #overlay{--edge:12px;--title:clamp(32px,min(10.7vh,6vw),59px)}
+ #overlay .gate-tools{gap:6px}
+ #overlay .gate-tools button,#overlay .gate-lang,#overlay #leave-lite{height:37px;font-size:14px}
+ #overlay .gate-tools button{width:37px}
+ #overlay .gate-tools svg{width:17px;height:17px}
+ #overlay .gate-lang{padding:0 10px}
+ #overlay[data-mode=title] .gold-line svg{width:11vh}
+ #overlay .title-lockup{margin-top:1.8vh}
+ #game #overlay #welcome-copy{font-size:15px;margin-top:1.5vh}
+ #overlay .gate-actions{margin-top:7.4vh}
+ #game #overlay #start{height:44px;width:min(32vw,260px);font-size:16px}
+ #overlay .gate-links{margin-top:2.8vh;gap:12px}
+ #game #overlay .gate-links button{font-size:14px;gap:6px}
+ #overlay .gate-links svg{width:18px}
+ #overlay #entry-loading:not([hidden])+.gate-links{display:none}
+ #still-room h2,#lite-record{display:none}
+ #still-room header{top:5%}
+ #still-room .lite-foot{bottom:3%}
+ #lite-hint{margin-bottom:6px;font-size:15px}
+ #overlay .lite-tools button{height:38px;font-size:14px}
+}
+@media(max-width:380px){#overlay .gate-links{gap:11px}#game #overlay .gate-links button{font-size:14px}#overlay .lite-tools button{font-size:14px;padding:0 14px}}
+@media(prefers-reduced-motion:reduce){#motes,#wood-glow{display:none}.strike-ink{animation:none}#game #overlay #start{transition:none}}
+/* A common visual language for actions, menus, and accessible focus in the 3D view. */
+#game.clean-hud{--jade:rgba(13,36,34,.87);--edge-gold:#ffdc976b;--title-gold:#ffe1a3}
+#game.clean-hud :is(#temple-menu>div,#ambience-panel,#pet-panel,.chat-form,#first-visit,#toast){
+ background:linear-gradient(145deg,rgba(31,55,48,.97),rgba(11,30,29,.97));border:1px solid var(--edge-gold);border-radius:16px;color:#fff0d0;box-shadow:0 10px 36px #050d103b
+}
+#game.clean-hud :is(#player-text-toggle,#temple-menu>summary,#ambience-toggle,#pet-toggle,#chat-toggle,.ritual-button,#motion-controls button,#online-status,.room-action-buttons button){
+ color:#fff0d0;border:1px solid var(--edge-gold);background:var(--jade);box-shadow:inset 0 1px 1px #fff1cd18,0 2px 10px #0e15132b
+}
+#game.clean-hud #motion-controls button{background:#122a25ab;white-space:normal;line-height:1.22;font-size:13px}
+#game.clean-hud #chat-toggle{width:43px;height:43px}
+#game.clean-hud #motion-controls button[aria-pressed=true],#game.clean-hud .ritual-button.active,#game.clean-hud .interact-button:enabled{
+ background:linear-gradient(#f9de9b,#e2ad62);color:#35200e;box-shadow:0 0 0 3px #cca26054,0 3px 15px #150f0988;border-color:#fff2c8
+}
+#game.clean-hud .interact-button{background:#0f2a25bd;white-space:normal;overflow-wrap:anywhere;line-height:1.22}
+#game.clean-hud .interact-button::after{max-width:58px;letter-spacing:0;line-height:1.25}
+#game.clean-hud .interact-button:disabled{opacity:.72}
+#game.clean-hud #online-status{font-size:13px}
+#game.clean-hud #toast{font-size:14px;line-height:1.6}
+#game.clean-hud #temple-menu>div{width:min(310px,calc(100vw - 32px));padding:14px}
+#game.clean-hud #temple-menu .clean-menu-utility button{border:1px solid #ffda951f;background:#fff6d40b;border-radius:9px}
+#game.clean-hud #temple-menu :is(.clean-menu-utility button::after,button,a,summary,select),#game.clean-hud #pet-panel .pet-row,#game.clean-hud #ambience-panel button{font-size:14px}
+#game.clean-hud #temple-menu .clean-menu-utility button::after{font:13px/1.3 system-ui}
+#game.clean-hud .clean-menu-stats{border-block:1px solid #ffda952d}
+#game.clean-hud .clean-menu-stats>summary{cursor:pointer;color:var(--title-gold)}
+#game.clean-hud #temple-menu .language-picker select{height:42px;background:#081e1caa;border:1px solid var(--edge-gold)}
+#game.clean-hud #ambience-panel button{min-height:40px}
+#game.clean-hud #ambience-panel button[aria-pressed=true],#game.clean-hud #pet-panel button[aria-pressed=true]{background:#926130;color:white}
+#game.clean-hud .scene-settings{display:flex;flex-wrap:wrap;margin:8px 0;gap:5px}
+#game.clean-hud #temple-menu .scene-settings button{min-height:42px;text-align:center;flex:1 0 auto;width:auto;font-size:14px;border-radius:9px;padding:6px 10px;border:1px solid #ffda953d}
+#game.clean-hud #temple-menu .scene-settings [aria-pressed=true]{background:var(--title-gold);color:#192925}
+#game.clean-hud #temple-menu .scene-settings [hidden]{display:none}
+#game.clear-view.hud-ready>:is(.topbar,.ritual-actions,.bottom-bar,.interaction,#motion-controls,#first-visit,#chat-toggle,#touch-controls,#run-control,#speech-layer,#player-label,#toast,.room-actions,#ceiling-exit,.prayer-status){visibility:hidden!important}
+#reveal-hint{position:absolute;bottom:13vh;left:50%;transform:translateX(-50%);border-radius:25px;padding:10px 20px;font:15px system-ui;background:#122823bf;color:#ffedbd;pointer-events:none}
+#game.clean-hud #touch-joystick{border:1px solid #ffe4ab99;background:#0b231f75;opacity:.87}
+#game.clean-hud .stick-knob{background:radial-gradient(#fff3c8bf,#d4b37788)}
+#game.clean-hud #motion-controls button:disabled{opacity:.6}
+#game.clean-hud :is(button,summary,a):focus-visible{outline:2px solid #ffda83;outline-offset:3px}
+@media(hover:hover){#game.clean-hud.hud-ready :is(#temple-menu button,.ritual-button,#motion-controls button,#chat-toggle,#ambience-toggle,#pet-toggle):enabled:hover{border-color:#f8d290;background:#315044;color:#fff2ca}}
+@media(max-width:700px) and (orientation:portrait){
+ #game.clean-hud>.ritual-actions{top:max(68px,calc(56px + env(safe-area-inset-top)));left:max(12px,env(safe-area-inset-left));gap:6px}
+ #game.clean-hud>.ritual-actions .ritual-button{min-width:87px;min-height:39px;padding:5px 8px;gap:6px}
+ #game.clean-hud .room-actions{top:169px}
+ #game.clean-hud #toast{top:173px;max-width:92vw}
+ #game.clean-hud #online-status{max-width:calc(100vw - 145px);white-space:normal}
+}
+@media(orientation:landscape) and (max-height:500px){
+ #game.clean-hud>.ritual-actions{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));gap:6px}
+ #game.clean-hud #motion-controls button{width:49px;height:49px}
+ #game.clean-hud #toast{max-width:46vw;top:100px}
+}
+@media(min-aspect-ratio:3/4) and (max-aspect-ratio:1/1){
+ #temple-art img{object-fit:contain;background:#0a201f;mask-image:linear-gradient(90deg,transparent 10%,black 30% 70%,transparent 90%)}
+}
+@media(max-height:650px) and (orientation:portrait){
+ #overlay[data-mode=title] .gold-line{display:none}
+ #overlay[data-mode=title] .title-art{top:18.5%}
+ #overlay[data-mode=title] .gate-links{margin-top:6px}
+ #overlay[data-mode=title] .gate-actions{bottom:7px}
+}
+#game #overlay #welcome-copy[data-gate=unavailable]{
+ max-width:min(340px,86vw);white-space:normal;letter-spacing:.03em;text-indent:0;font:500 clamp(13px,1.5vw,16px)/1.6 system-ui;
+ background:#101f20c9;padding:7px 13px;border-radius:9px;text-shadow:none
+}
+#game.clean-hud #temple-menu .place-picker{display:flex;align-items:center;width:100%;gap:10px;color:#ffdfa5;font:14px system-ui;margin-bottom:3px}
+#game.clean-hud #temple-destination{min-width:0;flex:1 1 auto;max-width:100%;height:43px;font-size:14px;color:#ffedc7;background:#244039;border:1px solid #eed29770;border-radius:8px;padding:0 8px}
+#game #temple-bearing{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:28;display:flex;align-items:center;gap:10px;border:1px solid #f5d39185;background:#0a2525e6;color:#ffebbd;font:500 14px/1.4 system-ui;border-radius:24px;min-height:44px;padding:6px 15px;cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+#game #temple-bearing svg{width:19px;height:19px;color:#ffd27c}
+#game #temple-bearing b{font:20px/1 system-ui}
+#game #temple-bearing[hidden],#game.clear-view #temple-bearing,#game:has(#temple-menu[open]) #temple-bearing{display:none}
+@media(max-width:920px){#game #temple-bearing{top:max(68px,calc(52px + env(safe-area-inset-top)));font-size:13px;min-height:38px;gap:6px;padding-inline:12px}}
+@media(max-height:465px) and (min-width:580px){#game #temple-bearing{top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));transform:none}}
+
+#game #overlay #temple-mode-link{display:flex;position:absolute;top:max(var(--edge),env(safe-area-inset-top));left:max(var(--edge),env(safe-area-inset-left));border:1px solid #ffe0ad80;border-radius:32px;min-height:40px;padding:7px 15px;align-items:center;font:500 14px/1.2 system-ui;color:#ffedc4;background:#12211bc4;z-index:3}
+#game #overlay:not([data-mode=title]) #temple-mode-link{display:none}
+@media(orientation:portrait){#game #overlay #temple-mode-link{top:calc(max(var(--edge),env(safe-area-inset-top)) + 39px);left:12px;min-height:33px;padding:6px 9px;font-size:13px}}
+@media(orientation:landscape) and (max-height:480px){#game #overlay #temple-mode-link{top:12px;left:12px;min-height:38px;font-size:13px}}

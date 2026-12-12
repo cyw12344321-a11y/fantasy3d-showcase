@@ -341,11 +341,10 @@ window.createTempleWellArt=function(T,well){
     }
     toggle.addEventListener('click', () => setOpen(panel.hidden));
     container.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !panel.hidden) { setOpen(false); toggle.focus(); event.preventDefault(); }
-      event.stopPropagation();
+      if (event.key === 'Escape' && !panel.hidden) { setOpen(false); toggle.focus(); event.preventDefault(); event.stopPropagation(); }
     });
     document.addEventListener('pointerdown', event => { if (!container.contains(event.target)) setOpen(false); });
-    document.addEventListener('temple-ui-open', event => { if (event.detail === 'weather') setOpen(false); });
+    document.addEventListener('temple-ui-open', event => { if (event.detail !== 'pets') setOpen(false); });
     document.addEventListener('temple-hud-hidden', () => setOpen(false));
     function render() {
       const names = labels[window.TempleI18n?.locale] || labels['zh-CN'];
@@ -629,25 +628,46 @@ window.createTempleWellArt=function(T,well){
   try {
     if (!window.THREE || !window.TempleWorld || !window.TempleActors) throw new Error(t('场景文件不完整，请完整解压后再打开 index.html。'));
     const T = window.THREE;
-    const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     const gpuBudget=window.TemplePerformance.createBudget({coarse:matchMedia('(pointer: coarse)').matches,memory:navigator.deviceMemory||0,cores:navigator.hardwareConcurrency||0});
+    const gate=window.TempleGate;
+    const renderer = new T.WebGLRenderer({ ...(gate?.canvas?{canvas:gate.canvas}:{}), antialias: gpuBudget.level!==2, powerPreference: 'high-performance' });
     let detailScale=gpuBudget.settings.scale;
     function resizeScene(){
-      const ratio=Math.min(devicePixelRatio,matchMedia('(pointer: coarse)').matches?1.15:1.5);
-      const pixelBudget=2560*1440;
+      const coarse=matchMedia('(pointer: coarse)').matches;
+      const ratio=gate?.hd?Math.min(coarse?1.65:2,Math.max(devicePixelRatio,1.2)):Math.min(devicePixelRatio,coarse?1.15:1.5);
+      const pixelBudget=gate?.hd&&!coarse?3840*2160:2560*1440;
       const cappedRatio=Math.min(ratio,Math.sqrt(pixelBudget/Math.max(1,innerWidth*innerHeight)));
-      const target=cappedRatio*detailScale;
+      const target=cappedRatio*(gate?.hd?1:gate?.eco?Math.min(.72,detailScale):detailScale);
       if(renderer.getPixelRatio()!==target)renderer.setPixelRatio(target);
       renderer.setSize(innerWidth,innerHeight);
     }
-    resizeScene();
-    renderer.shadowMap.enabled = gpuBudget.settings.shadows;
+    function setRenderBudget(){
+      resizeScene();
+      renderer.shadowMap.enabled=!!gate?.hd||(gpuBudget.settings.shadows&&!gate?.eco);
+      renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled;
+    }
+    function effectsLevel(){return gate?.eco ? .45 : gate?.hd ? 1 : gpuBudget.settings.effects;}
+    function refineShadows(){
+      for(const light of world.scene.children){
+        if(!light.isDirectionalLight||!light.castShadow)continue;
+        const shadow=light.shadow,edge=gate?.hd?2048:1024;
+        if(shadow.mapSize.x===edge)continue;
+        shadow.mapSize.set(edge,edge);
+        shadow.map?.setSize(edge,edge);
+        if(shadow.map)shadow.map.viewport.set(0,0,edge,edge);
+        shadow.needsUpdate=true;
+      }
+    }
+    addEventListener('temple:power',()=>{setRenderBudget();refineShadows();ambience?.setQuality(effectsLevel());});
+    setRenderBudget();
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     $('viewport').appendChild(renderer.domElement);
     renderer.domElement.setAttribute('aria-label', t('佛堂三维画面'));
+    // Request the dressed player before scenery saturates the mobile download queue.
+    void window.TempleWardrobe?.load?.(T,'lotus')?.catch(()=>{});
     const world = TempleWorld.create(T);
     const replacementStatue=window.TempleStatue?.create(T,world)||null;
     const exterior=window.TempleExterior?.create(T,world)||null;
@@ -663,7 +683,8 @@ window.createTempleWellArt=function(T,well){
     const decorCoreReady=Promise.all([world.roofReady,exterior?.ready,replacementStatue?.ready,replacementStatue?.guanyinReady,replacementStatue?.leftStatueReady]);
     const uploadedProps=window.TempleUploadedProps?.create(T,world,Promise.all([exterior?.ready,replacementStatue?.ready]))||null;
     const ambience=window.TempleAmbience?.create(T,world,exterior)||null;
-    ambience?.setQuality(gpuBudget.settings.effects);
+    if(gate?.hd)refineShadows();
+    ambience?.setQuality(effectsLevel());
     const navigation=window.TempleNavigation;
     const companions=window.TempleIslandCompanions.create(T,world,navigation);
     const pets=window.TemplePets.create(T,world,navigation,companions.canOccupy);
@@ -710,7 +731,7 @@ window.createTempleWellArt=function(T,well){
     const PRAYER_ALIGN_DURATION = .64;
     let started = false, paused = true, entryPending = false, prayer = null, nearest = null, isMoving = false;
     let decorCoreLoaded=false;
-    let clock = 0, lastTime = performance.now(), footsteps = 0, muted = false, toastUntil = 0;
+    let clock = 0, lastTime = performance.now(), footsteps = 0, muted = gate?.muted??false, toastUntil = 0;
     let yaw = 0, pitch = layout.camera.pitch??.08, distance = layout.camera.distance, dragging = null;
     let speech = null, audioStarted = false, pageVisible = true;
     let profilePanel=null, profileOpen=false, latestProfile=null,roomActivities=null,motion=null,shengbei=null,chess=null;
@@ -773,8 +794,8 @@ window.createTempleWellArt=function(T,well){
     function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(stats)); } catch (_) { saveAvailable = false; } }
     function toast(text, duration = 3.1) { $('toast').textContent = t(text); $('toast').classList.add('visible'); toastUntil = clock + duration; }
     async function unlockAudio() {
-      if (!audio || audioStarted) return;
-      try { await audio.unlock(); audioStarted = true; audio.setMuted(muted); updateSoundButton(); } catch (_) { /* Silent play remains usable. */ }
+      if (!audio || (audioStarted&&audio.context?.state==='running')) return;
+      try { audio.setMuted(muted); audioStarted = await audio.unlock(); audio.setMuted(muted); updateSoundButton(); } catch (_) { /* Silent play remains usable. */ }
     }
     function updateSoundButton() {
       const status = audio && audio.status;
@@ -1162,6 +1183,7 @@ window.createTempleWellArt=function(T,well){
       else if(['scripture','tea'].includes(navigation?.templeIndoorArea(player.root.position.x,player.root.position.z))){$('interaction-label').textContent=t(player.root.position.x<0?'room.scripture':'room.tea');$('interaction-note').textContent=t('room.return');}
       else if(!navigation?.templeIndoorArea(player.root.position.x,player.root.position.z)&&(player.root.position.z>11||Math.abs(player.root.position.x)>8)){$('interaction-label').textContent=t('exterior.explore');const p=player.root.position;$('interaction-note').textContent=t(Math.abs(p.x)<7&&p.z<74?'exterior.ramp':p.x>=0&&p.x<78&&p.z>73&&p.z<88?'exterior.path':'exterior.shore');}
       else { $('interaction-label').textContent = t('走近一方空拜垫'); $('interaction-note').textContent = t('中央一列的空拜垫正在等你'); }
+      const prompt=$('interact');if(prompt.getAttribute('aria-label')!==prompt.dataset.label)prompt.setAttribute('aria-label',prompt.dataset.label);
       targetRing.visible = !!nearest && !nearest.npc && !rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy;
       if (nearest) { targetRing.position.set(nearest.x,groundHeight(nearest.x,nearest.z)+.007,nearest.z); }
     }
@@ -1192,6 +1214,8 @@ window.createTempleWellArt=function(T,well){
       updatePrompt();
     }
     function setOverlay(mode) {
+      $('overlay').dataset.mode=mode;
+      if($('game').classList.contains('chat-open'))$('chat-close')?.click();
       stopPrayer();chess?.close();
       paused = true; audioEnvironment.active=false;audio?.update(0,false,audioEnvironment); releaseLook(); keys.clear(); dragging = null; $('overlay').hidden = false;
       $('welcome-title').dataset.i18n=mode==='help'?'help.title':'pause.title';
@@ -1200,7 +1224,7 @@ window.createTempleWellArt=function(T,well){
       $('welcome-copy').textContent = mode === 'help' ? t('help.copy') : t('佛堂为你留了一盏灯。准备好了，就继续。');
       $('start').firstElementChild.dataset.i18n='welcome.resume';
       $('start').firstElementChild.textContent = t('welcome.resume');
-      $('pause').textContent = '▶'; updatePrompt();
+      $('pause').textContent = '▶'; updatePrompt(); $('start').focus({preventScroll:true});
     }
     function entryLabel(key,busy){
       const button=$('start'),label=button.firstElementChild;
@@ -1211,7 +1235,7 @@ window.createTempleWellArt=function(T,well){
       entryPending=false;entryLabel('welcome.resume',false);
       started = true; paused = false; lastTime = performance.now();
       audio?.setHallActive(insideRitualHall());
-      $('overlay').hidden = true; $('pause').textContent = 'Ⅱ'; updatePrompt();
+      $('overlay').hidden = true; $('start').blur(); $('pause').textContent = 'Ⅱ'; updatePrompt();
     }
     function updateEntry(status){
       if(status.canRoam&&!document.hidden){finishEntry();return;}
@@ -1229,7 +1253,10 @@ window.createTempleWellArt=function(T,well){
     $('start').addEventListener('click', enter);
     $('help').addEventListener('click', () => { if (started) setOverlay('help'); });
     $('pause').addEventListener('click', () => { if (!started) return; if (paused) enter(); else setOverlay('pause'); });
-    $('sound').addEventListener('click', async () => { muted = !muted; await unlockAudio(); if (audio) audio.setMuted(muted); updateSoundButton(); });
+    $('sound').addEventListener('click', async () => { muted = !muted; gate?.setMuted(muted); await unlockAudio(); if (audio) audio.setMuted(muted); updateSoundButton(); });
+    $('gate-sound')?.addEventListener('click',()=>{
+      muted=gate?.muted??muted;audio?.setMuted(muted);updateSoundButton();
+    });
     function petNearby() {
       if(!started||paused||profileOpen||shengbei?.isOpen||motion?.busy||prayer||rituals.active||roomActivities?.isBusy||chess?.isBusy||network?.status.pendingComplete)return false;
       if(companions.mountSubject){
@@ -1255,7 +1282,11 @@ window.createTempleWellArt=function(T,well){
     $('practice').addEventListener('click',()=>{stopPrayer();unlockAudio();rituals.start('woodfish');});
     $('offer-incense').addEventListener('click',()=>{stopPrayer();unlockAudio();rituals.start('incense',insideWealthHall()?'wealth':'hall');});
     $('chat-input').addEventListener('focus', () => {stopPrayer();releaseLook();keys.clear();});
-    document.addEventListener('temple-ui-open',()=>{stopPrayer();releaseLook();keys.clear();});
+    document.addEventListener('temple-ui-open',event=>{
+      stopPrayer();releaseLook();keys.clear();
+      if(event.detail!=='weather')ambience?.closePanel?.();
+      if(event.detail!=='chat'&&$('game').classList.contains('chat-open'))$('chat-close')?.click();
+    });
     $('chat-form').addEventListener('submit', event => {
       event.preventDefault();
       if (!started || paused) return;
@@ -1270,20 +1301,24 @@ window.createTempleWellArt=function(T,well){
       $('chat-input').blur(); keys.clear();
     });
     addEventListener('keydown', event => {
-      if(chess?.isBusy||wishes.isOpen||profileOpen||guide.isOpen)return;
+      if(event.defaultPrevented||event.isComposing||event.keyCode===229||shengbei?.isOpen||shengbei?.isAnimating||chess?.isBusy||wishes.isOpen||profileOpen||guide.isOpen||document.querySelector('dialog[open]')||roomActivities?.panelOpen||gate?.inLite)return;
+      if((event.code==='Space'||event.code==='Enter')&&event.target?.closest?.('button:focus-visible,summary:focus-visible,a:focus-visible'))return;
       const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
       if(entryPending&&!typing&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(event.code)){
         event.preventDefault();keys.add(event.code);return;
       }
       if (event.code === 'Escape') {
+        const guest=$('guestbook-panel');
+        if(guest&&!guest.hidden){event.preventDefault();$('guestbook-toggle')?.click();$('guestbook-toggle')?.focus();return;}
         event.preventDefault();
-        if (typing) { $('chat-input').blur(); return; }
+        if ($('game').classList.contains('chat-open')) { $('chat-close')?.click(); return; }
+        if (typing) { document.activeElement?.blur(); return; }
         if (started) { if (paused) enter(); else setOverlay('pause'); } return;
       }
       if (typing) return;
       if (!started || paused) return;
       if (prayer && !event.repeat && event.code !== 'KeyE') stopPrayer();
-      if (event.code === 'Enter') { event.preventDefault(); releaseLook();keys.clear(); $('chat-input').focus(); return; }
+      if (event.code === 'Enter') { event.preventDefault(); releaseLook();keys.clear(); if($('chat-toggle'))$('chat-toggle').click();else $('chat-input').focus(); return; }
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(event.code)) event.preventDefault();
       if (event.repeat && ['KeyE','Space','KeyC','KeyZ','KeyG'].includes(event.code)) return;
       if(['Space','KeyC','KeyZ','KeyG'].includes(event.code)){event.preventDefault();motion.request({Space:'jump',KeyC:'sit',KeyZ:'lie',KeyG:'greet'}[event.code]);return;}
@@ -1332,7 +1367,7 @@ window.createTempleWellArt=function(T,well){
       button.addEventListener('pointerdown', e => { e.preventDefault(); if (started && !paused && !profileOpen) { stopPrayer(); keys.add(button.dataset.move); button.setPointerCapture(e.pointerId); } });
       ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => button.addEventListener(type, () => keys.delete(button.dataset.move)));
     });
-    addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resizeScene(); });
+    addEventListener('resize', () => { releaseLook();camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resizeScene(); });
     const remoteHead=new T.Vector3();
     const target = new T.Vector3(), desiredCamera = new T.Vector3(), projected = new T.Vector3();
     const cameraOffsets=[[0,0,0],[.18,0,0],[-.18,0,0],[0,.18,0],[0,0,.18],[0,0,-.18]].map(p=>new T.Vector3(...p));
@@ -1347,7 +1382,8 @@ window.createTempleWellArt=function(T,well){
     }]));
     let exteriorCameraReady=false;
     const roomCameraRay=new T.Ray(),roomCameraHit=new T.Vector3();
-    const roomCameraBoxes=[...navigation.roomColliders.cameraObstacles,...(garden?.cameraObstacles||[])].map(b=>new T.Box3(new T.Vector3(b.x-b.hx,b.y-b.hy,b.z-b.hz),new T.Vector3(b.x+b.hx,b.y+b.hy,b.z+b.hz)));
+    // The garden references the live room, coastal trunks and furniture list.
+    const roomCameraBoxes=(garden?.cameraObstacles ?? navigation.roomColliders.cameraObstacles).map(b=>new T.Box3(new T.Vector3(b.x-b.hx,b.y-b.hy,b.z-b.hz),new T.Vector3(b.x+b.hx,b.y+b.hy,b.z+b.hz)));
     const cameraSweep=new T.Box3(),nearbyCameraBoxes=[];
     function roomClearDistance(from,to){const d=roomDirection.subVectors(to,from),length=d.length();if(length<.001)return length;roomCameraRay.set(from,d.divideScalar(length));let safe=length;for(const box of nearbyCameraBoxes){const hit=roomCameraRay.intersectBox(box,roomCameraHit);if(hit){const distance=from.distanceTo(hit);if(distance>.03&&distance<safe)safe=Math.max(.12,distance-.22);}}return safe;}
 
@@ -1378,7 +1414,7 @@ window.createTempleWellArt=function(T,well){
       world.scene.fog.density=lookingUp?.006:overview===2?.0006:exteriorView?.001:outside?.0015:.010;
       if(ambience&&indoor&&!exteriorView)world.scene.fog.color.set(0x4c3b2c);
       for(const light of world.lights)if(light.isDirectionalLight)light.castShadow=indoor&&!exteriorView&&light.userData?.hallShadow===true;
-      for(const light of world.scene.children)if(light.isDirectionalLight&&light.layers.mask===2)light.castShadow=!indoor||exteriorView;
+      for(const light of world.scene.children)if(light.isDirectionalLight&&light.layers.mask===2&&!light.userData?.weatherManaged)light.castShadow=!indoor||exteriorView;
       if(lookingUp&&viewedCeiling&&!reviewCamera){viewedCeiling.aimCamera(camera);return;}
       const fov=layout.camera.fov??65;
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
@@ -1510,14 +1546,37 @@ window.createTempleWellArt=function(T,well){
       if(companions.mountSubject)return;
       if(!motion.pose(running)){player.hideProps();player.pose(clock,isMoving);}
     }
+    // This build shares instanced trees between the coast and the rainforest.
+    // Cull only their draw batches, never the terrain, collision or distant views.
+    const groveBounds=[],groveMeshes=[],groveView=new T.Frustum(),viewProjection=new T.Matrix4();
+    world.landscape?.treesReady?.then(()=>{
+      const land=world.landscape;
+      if(!land?.state.rainforest?.ready)return;
+      const cells=new Map();
+      for(const tree of navigation.islandTrees){
+        const key=Math.floor(tree.x/36)+','+Math.floor(tree.z/36);
+        let bounds=cells.get(key);
+        if(!bounds){bounds=new T.Box3();cells.set(key,bounds);}
+        const y=navigation.islandHeight(tree.x,tree.z);
+        bounds.expandByPoint(new T.Vector3(tree.x,y,tree.z));
+        bounds.expandByPoint(new T.Vector3(tree.x,y+tree.height,tree.z));
+      }
+      for(const bounds of cells.values())groveBounds.push(bounds.expandByScalar(10));
+      for(const mesh of land.root.children)if(mesh.isInstancedMesh&&mesh.name.startsWith('Rainforest '))groveMeshes.push(mesh);
+    });
+    let nextEcoFrame=0,firstFrameDrawn=false;
     let nextBackdropFrame=0, nextWorshipperPose=0;
     let frameCount=0,fpsTime=performance.now(),measuredFPS=0,nextPromptUpdate=0;
     let windowLongest=0,windowOver50=0,lastFrameWindow={longestMs:0,over50ms:0};
     function frame(now) {
       requestAnimationFrame(frame);
       if(!pageVisible)return;
+      if(!paused&&gate?.eco){
+        if(now+1<nextEcoFrame)return;
+        nextEcoFrame=Math.max(now,nextEcoFrame)+1000/30;
+      }
       if(paused && now<nextBackdropFrame)return;
-      if(paused)nextBackdropFrame=now+(started?250:100);
+      if(paused)nextBackdropFrame=now+(started?500:200);
       const frameMs=Math.max(0,now-lastTime);
       const dt=Math.min(frameMs/1000,.05);lastTime=now;
       if(started&&!paused){windowLongest=Math.max(windowLongest,frameMs);if(frameMs>50)windowOver50++;}
@@ -1546,8 +1605,8 @@ window.createTempleWellArt=function(T,well){
         pets.update(dt,player.root);
       }
       // Synced prayer tree visual update.
-      uploadedProps?.update(started?clock:now/1000,dt,started&&!paused&&!chess?.isBusy?player.root.position:null,camera.position,gpuBudget.settings.effects);
-      if (!paused || !started) world.update(started ? clock : now / 1000, dt, started ? player.root.position : null,camera.position,gpuBudget.settings.effects);
+      uploadedProps?.update(started?clock:now/1000,dt,started&&!paused&&!chess?.isBusy?player.root.position:null,camera.position,effectsLevel());
+      if (!paused || !started) world.update(started ? clock : now / 1000, dt, started ? player.root.position : null,camera.position,effectsLevel());
       shengbei?.update(dt);
       if(started&&!paused){rituals.updateIncense?.(dt);replacementStatue?.updateBlessing?.(dt);}
       playerRing.position.x = player.root.position.x; playerRing.position.z = player.root.position.z;
@@ -1561,8 +1620,17 @@ window.createTempleWellArt=function(T,well){
       world.landscape?.updateView(camera.position);
       for(const npc of npcs)npc.root.visible=camera.position.distanceToSquared(npc.root.position)<2025;
       camera.updateMatrixWorld();
+      if(groveMeshes.length){
+        let showTrees=!!overview||!!reviewCamera||!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);
+        if(!showTrees){
+          groveView.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+          for(const bounds of groveBounds)if(groveView.intersectsBox(bounds)){showTrees=true;break;}
+        }
+        for(const mesh of groveMeshes)mesh.visible=showTrees;
+      }
       chooseRemoteDetail(now);
       const refreshRemoteLabels=remotes.size<=6||now>=nextRemoteLabels;
+      const hideNames=$('game').classList.contains('hide-player-text');
       if(refreshRemoteLabels)nextRemoteLabels=now+100;
       crowd?.begin();
       for(const r of remotes.values()){
@@ -1607,6 +1675,11 @@ window.createTempleWellArt=function(T,well){
           crowd.draw(r,clock,seat?.seatHeight??.18,jumpHeight);
         }
         if(!refreshRemoteLabels)continue;
+        if((hideNames&&!r.speech)||camera.position.distanceToSquared(position)>900){
+          if(!r.label.hidden)r.label.hidden=true;
+          if(r.speech)r.speech.element.hidden=true;
+          continue;
+        }
         const headPosition=remoteHead.copy(r.headWorld);projected.copy(headPosition);projected.y+=.48;projected.project(camera);headPosition.y+=.25;
         let labelVisible=projected.z<=1&&projected.z>=-1&&Math.abs(projected.x)<.96&&Math.abs(projected.y)<.76&&camera.position.distanceToSquared(headPosition)<676;
         if(labelVisible&&clock>=(r.nextVisibilityCheck||0)){r.nextVisibilityCheck=clock+.20;r.occluded=!!exterior?.state.ready&&exterior.clearDistance(camera.position,headPosition,.08)<camera.position.distanceTo(headPosition)-.12;}
@@ -1619,14 +1692,22 @@ window.createTempleWellArt=function(T,well){
       if (toastUntil && clock > toastUntil) { $('toast').classList.remove('visible'); toastUntil = 0; }
       beadReward.update(now);
       if(pageVisible&&!paused)profilePanel?.tick(dt);
+      gate?.track?.(player.root.position,camera,started&&!paused&&!overview,now);
       renderer.render(world.scene, camera);
+      if(!firstFrameDrawn){
+        firstFrameDrawn=true;
+        const progress=$('entry-progress');
+        if(progress)progress.value=3;
+        document.dispatchEvent(new Event('temple:first-frame'));
+        if(!$('temple-client')&&$('entry-loading'))$('entry-loading').hidden=true;
+      }
       frameCount++;
       if (now - fpsTime > 1000) { measuredFPS = Math.round(frameCount * 1000 / (now - fpsTime)); frameCount = 0; fpsTime = now;
        lastFrameWindow={longestMs:Math.round(windowLongest),over50ms:windowOver50};
        windowLongest=0;windowOver50=0;
-       if(gpuBudget.sample(measuredFPS,now,started&&!paused)){
+       if(gpuBudget.sample(measuredFPS,now,started&&!paused&&!gate?.eco&&!gate?.hd)){
         const settings=gpuBudget.settings;detailScale=settings.scale;resizeScene();
-        renderer.shadowMap.enabled=settings.shadows;
+        renderer.shadowMap.enabled=settings.shadows;renderer.shadowMap.needsUpdate=settings.shadows;
         ambience?.setQuality(settings.effects);
        }
       }
@@ -1677,7 +1758,17 @@ window.createTempleWellArt=function(T,well){
  function setup(){
   const game=document.getElementById('game'),motion=document.getElementById('motion-controls');let menu=document.getElementById('temple-menu');
   if(!game||!motion||game.classList.contains('clean-hud'))return;
-  if(!menu){menu=document.createElement('details');menu.id='temple-menu';menu.innerHTML='<summary aria-label="游戏菜单">☰</summary><div><a href="https://yinian-quiet-temple.cyw12344321.chatgpt.site/">进入原站联机佛堂</a></div>';const switchMode=menu.querySelector('a');const welcomeMode=document.getElementById('temple-mode-link');switchMode.href=welcomeMode.href;switchMode.target='_top';switchMode.textContent=welcomeMode.textContent;document.querySelector('.top-actions').append(menu);}
+  const welcomeMode=document.getElementById('temple-mode-link');
+  if(!menu){
+   menu=document.createElement('details');menu.id='temple-menu';
+   menu.innerHTML='<summary aria-label="游戏菜单">☰</summary><div></div>';
+   if(welcomeMode){
+    const link=document.createElement('a');link.className='temple-mode-switch';
+    link.href=welcomeMode.href;link.target='_top';link.textContent=welcomeMode.textContent;
+    menu.querySelector('div').append(link);
+   }
+   document.querySelector('.top-actions').append(menu);
+  }
   game.classList.add('clean-hud');
   const input=window.TempleTouchInput={x:0,y:0},top=document.querySelector('.top-actions'),content=menu.querySelector(':scope > div');
   const names=document.createElement('button');names.id='player-text-toggle';names.className='icon-button';names.type='button';names.textContent='◉';
@@ -1695,18 +1786,26 @@ window.createTempleWellArt=function(T,well){
   const chat=document.getElementById('chat-form'),chatToggle=document.createElement('button');chatToggle.id='chat-toggle';chatToggle.type='button';chatToggle.textContent='言';chatToggle.setAttribute('aria-label','打开聊天');game.append(chatToggle);
   const chatClose=document.createElement('button');chatClose.id='chat-close';chatClose.type='button';chatClose.textContent='×';chatClose.setAttribute('aria-label','收起聊天');chat.append(chatClose);
   function closeChat(){game.classList.remove('chat-open');document.getElementById('chat-input').blur();}
-  chatToggle.addEventListener('click',()=>{game.classList.add('chat-open');document.getElementById('chat-input').focus();});chatClose.addEventListener('click',closeChat);chat.addEventListener('submit',()=>setTimeout(closeChat,0));
+  chatToggle.addEventListener('click',()=>{document.dispatchEvent(new CustomEvent('temple-ui-open',{detail:'chat'}));game.classList.add('chat-open');document.getElementById('chat-input').focus();});chatClose.addEventListener('click',closeChat);chat.addEventListener('submit',()=>{if(!document.getElementById('chat-input').value.trim())closeChat();});
   const touch=document.getElementById('touch-controls');touch.replaceChildren();const stick=document.createElement('button');stick.id='touch-joystick';stick.type='button';stick.setAttribute('aria-label','拖动摇杆跑步，松手停止');stick.innerHTML='<span class="stick-up">⌃</span><span class="stick-down">⌄</span><span class="stick-left">‹</span><span class="stick-right">›</span><span class="stick-knob"></span>';touch.append(stick);
   let pointer=null;const reset=()=>{pointer=null;input.x=input.y=0;stick.style.setProperty('--stick-x','0px');stick.style.setProperty('--stick-y','0px');};
   function move(event){const r=stick.getBoundingClientRect(),dx=event.clientX-r.left-r.width/2,dy=event.clientY-r.top-r.height/2,max=r.width*.30,length=Math.hypot(dx,dy),scale=Math.min(1,max/(length||1));stick.style.setProperty('--stick-x',dx*scale+'px');stick.style.setProperty('--stick-y',dy*scale+'px');input.x=length<max*.12?0:dx*scale/max;input.y=length<max*.12?0:dy*scale/max;}
   stick.addEventListener('pointerdown',event=>{if(pointer!==null||!document.getElementById('overlay').hidden)return;event.preventDefault();pointer=event.pointerId;stick.setPointerCapture(pointer);move(event);});
   stick.addEventListener('pointermove',event=>{if(event.pointerId===pointer){event.preventDefault();move(event);}});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(type,event=>{if(event.pointerId===pointer)reset();});
-  addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
-  const overlay=document.getElementById('overlay');function ready(){game.classList.toggle('hud-ready',overlay.hidden);if(!overlay.hidden){reset();document.dispatchEvent(new Event('temple-hud-hidden'));}}
+  addEventListener('blur',reset);addEventListener('resize',reset);document.addEventListener('temple-ui-open',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  const overlay=document.getElementById('overlay');function ready(){game.classList.toggle('hud-ready',overlay.hidden);if(!overlay.hidden){menu.open=false;reset();document.dispatchEvent(new Event('temple-hud-hidden'));}}
   new MutationObserver(ready).observe(overlay,{attributes:true,attributeFilter:['hidden']});ready();
-  menu.addEventListener('toggle',()=>{if(menu.open){reset();document.exitPointerLock?.();}});
-  function renderLabels(){menu.querySelector(':scope > summary').setAttribute('aria-label',t('hud.menu'));const admin=menu.querySelector('a[href="/admin.html"]');if(admin)admin.textContent=t('hud.admin');statsTitle.textContent=t('hud.records');chatToggle.textContent=t('hud.chat.open');chatToggle.setAttribute('aria-label',t('hud.chat.open'));chatClose.setAttribute('aria-label',t('hud.chat.close'));stick.setAttribute('aria-label',t('hud.move'));document.getElementById('interact').dataset.label=t('hud.bow');}
+  document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false;},true);
+  document.addEventListener('keydown',e=>{
+   if(menu.open&&e.key==='Escape'&&!e.isComposing&&!e.defaultPrevented&&!document.querySelector('dialog[open]')){
+    menu.open=false;menu.querySelector('summary').focus();e.preventDefault();e.stopPropagation();
+   }
+  });
+  menu.addEventListener('toggle',()=>{if(menu.open){reset();closeChat();document.exitPointerLock?.();document.dispatchEvent(new CustomEvent('temple-ui-open',{detail:'menu'}));}});
+  function renderLabels(){
+   const swap=menu.querySelector('.temple-mode-switch');if(swap&&welcomeMode)swap.textContent=welcomeMode.textContent;
+   menu.querySelector(':scope > summary').setAttribute('aria-label',t('hud.menu'));const admin=menu.querySelector('a[href="/admin.html"]');if(admin)admin.textContent=t('hud.admin');statsTitle.textContent=t('hud.records');chatToggle.textContent=t('chat.icon');chatToggle.setAttribute('aria-label',t('hud.chat.open'));chatClose.setAttribute('aria-label',t('hud.chat.close'));stick.setAttribute('aria-label',t('hud.move'));document.getElementById('interact').dataset.label=t('hud.bow');}
   renderLabels();window.TempleI18n?.onChange(renderLabels);
  }
  if(document.readyState==='interactive'||document.readyState==='complete')setup();

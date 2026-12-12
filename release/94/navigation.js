@@ -3437,8 +3437,13 @@ function templeStructureSurfaces(terrainHeight){
  const entryZ=mainDoor.centre[2],entrySections=L.entrance.filter(s=>s.z>=entryZ);
  for(let i=1;i<entrySections.length;i++){
   const a=entrySections[i-1],b=entrySections[i];
-  surfaces.push({id:'entry-'+i,stoneAtlas:a.z===entryZ,
-   vertices:[[-a.halfWidth,L.floorY,a.z],[a.halfWidth,L.floorY,a.z],[b.halfWidth,L.floorY,b.z],[-b.halfWidth,L.floorY,b.z]],indices:[0,3,2,0,2,1]});
+  const cuts=[a.z,...[doorStoneZ,frontZ].filter(z=>z>a.z&&z<b.z),b.z];
+  for(let j=1;j<cuts.length;j++){
+   const from=cuts[j-1],to=cuts[j],inside=from>=doorStoneZ&&to<=frontZ;
+   const w0=inside?doorStoneX:templeEntranceWidth(from),w1=inside?doorStoneX:templeEntranceWidth(to);
+   surfaces.push({id:'entry-'+i+(j>1?'-'+j:''),stoneAtlas:a.z===entryZ,
+    vertices:[[-w0,L.floorY,from],[w0,L.floorY,from],[w1,L.floorY,to],[-w1,L.floorY,to]],indices:[0,3,2,0,2,1]});
+  }
  }
  // Build each full cap as one solid so the return shares the front face and top.
  const cap=[[doorStoneX,doorStoneZ],[innerX,doorStoneZ],[innerX,backZ],[outerX,backZ],[outerX,frontZ],[doorStoneX,frontZ]];
@@ -3459,7 +3464,7 @@ function templeTriangleHeight(surface,x,z){
 const roomColliders={
   "source": {
     "worldSha256": "c2bde6c9ddd936c3cb5896e6f18bb9493cb584898b1edaff1a687cdc2af2f5f0",
-    "layoutSha256": "55a1580ba136a4659200191529fec91ea71e1c48bef9566755c585c6f1c06974",
+    "layoutSha256": "72da43fc6212b9713fd0cd2869216975d04d7e06fe0ef692e605271e7c779c62",
     "sideHallsSha256": "d206b192d419ded0e8a2189a777588c0eef05109d447d64e80cdc58fa1f149cb",
     "islandSha256": "b206259bd52ad637cc2d5a8fbbd25b080eddd337166f001b3a4eaaa484f7bc54",
     "entryFrameSha256": "a0e79ae48a69872e3d8afb8edc8a28dca8e4d851f067a7312182a9ecf1cd3da9",
