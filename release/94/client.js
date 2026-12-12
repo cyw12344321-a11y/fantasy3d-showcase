@@ -1255,7 +1255,7 @@ window.createTempleWellArt=function(T,well){
     panel.append(title);
     container.append(toggle, panel);
     top.append(container);
-    const rows = pets.status().map(id => {
+    const rows = pets.status().map(({id}) => {
       const row = document.createElement('div');
       row.className = 'pet-row';
       const description = document.createElement('div');
