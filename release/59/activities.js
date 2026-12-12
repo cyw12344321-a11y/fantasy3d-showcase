@@ -851,6 +851,11 @@
       this._nextAmbientUpdate = 0;
       this._hallAmbience = false;
       this._ambientKnocks = 0;
+      this._musicTrack = 'chant';
+      this._musicVolume = 70;
+      this._playingTrack = null;
+      this._musicBus = null;
+      this._requestId = 0;
       this._chantPromise = null;
       this._chantSource = null;
       this._chantGain = null;
@@ -895,7 +900,10 @@
         ambientKnocks:this._ambientKnocks,
         chantLoaded:!!this._chantBuffer,
         chantLoop:!!this._chantSource?.loop,
-        chantAudible:!!this._chantSource&&this.enabled&&this._hallAmbience,
+        chantAudible:!!this._chantSource&&this.enabled&&this._chantLevel>0,
+        musicTrack:this._musicTrack,
+        musicVolume:this._musicVolume,
+        playingTrack:this._playingTrack,
         chantSeconds:this._chantBuffer?.duration||0,
         chantSampleRate:this._chantBuffer?.sampleRate||0,
         chantLoops:this._chantSource?Math.floor(Math.max(0,this.context.currentTime-this._chantStartedAt)/this._chantBuffer.duration):0,
@@ -906,7 +914,7 @@
         surfLevel:this._surfLevel||0,
         surfError:this._surfError,
         rainLoaded:!!this._rain,
-        rainAudible:!!this._rain&&this.enabled&&this._environmentActive&&this._weather==='rain',
+        rainAudible:!!this._rain&&this.enabled&&this._rainLevel>0,
         rainLevel:this._rainLevel||0,
         rainError:this._rainError,
         thunderCount:this._thunderCount,
@@ -916,7 +924,13 @@
 
     async unlock() {
       if (!this.available) return false;
-      if (this._unlockPromise) return this._unlockPromise;
+      if (this._unlockPromise) {
+        // A browser may leave resume() pending until the next real gesture.
+        if (this.context && this.context.state !== 'running') {
+          try { this.context.resume().catch(() => {}); } catch (_) {}
+        }
+        return this._unlockPromise;
+      }
       this._unlockPromise = this._open();
       try {
         return await this._unlockPromise;
@@ -929,7 +943,11 @@
       try {
         if (!this.context || this.context.state === 'closed') {
           const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-          this.context = new AudioContextClass();
+          const gateContext = window.TempleGate?.audioContext;
+          this.context = gateContext && gateContext.state !== 'closed' ? gateContext : new AudioContextClass();
+          this._requestId++;
+          this._chantPromise = this._chantBuffer = this._chantGain = this._chantSource = null;
+          this._playingTrack = this._chantLevel = this._musicBus = null;
           this.master = this.context.createGain();
           this.master.gain.value = 0;
           this.master.connect(this.context.destination);
@@ -950,7 +968,9 @@
           this._thunders.clear();
           this._lastThunder = -Infinity;
         }
-        if (this.context.state !== 'running') await this.context.resume();
+        const context = this.context;
+        if (context.state !== 'running') await context.resume();
+        if (this.context !== context || context.state !== 'running') return false;
         if (!this._ambience.length) this._startAmbience();
         // Read the latest preference after resume: a mute click can occur while
         // the browser is resolving its audio permission / activation state.
@@ -971,45 +991,109 @@
       this._fadeSurf();
       this._fadeRain();
       if(this.muted)this._stopThunders();
+      else this._loadChant();
       return this.muted;
     }
 
     setHallActive(value) {
-      this._hallAmbience=!!value;
+      const entering = !!value && !this._hallAmbience;
+      this._hallAmbience = !!value;
+      if (entering) {
+        this._stopThunders();
+        this._loadChant();
+        // Keep the exterior drones out of the recording, even between updates.
+        for (const voice of this._ambience) {
+          voice.gain.gain.setTargetAtTime(0, this.context.currentTime, .065);
+        }
+      }
       this._fadeChant();
       this._fadeSurf();
       this._fadeRain();
     }
 
+    setHallMusic(track, volume) {
+      const next = track === 'pines' ? 'pines' : 'chant';
+      if (next !== this._musicTrack) {
+        this._requestId++;
+        this._chantPromise = null;
+        this._chantError = null;
+        this._musicTrack = next;
+      }
+      if (Number.isFinite(volume)) this._musicVolume = Math.max(0, Math.min(100, volume));
+      this._fadeChant();
+      this._loadChant();
+    }
+
     _fadeChant() {
-      if(!this._chantGain||!this.context||this.context.state==='closed')return;
-      const level=this._hallAmbience&&!this.muted?0.58:0;
-      if(this._chantLevel===level)return;
-      this._chantLevel=level;
-      this._chantGain.gain.setTargetAtTime(level,this.context.currentTime,.18);
+      if (!this._chantGain || !this.context || this.context.state === 'closed') return;
+      const trim = this._playingTrack === 'pines' ? 1.18 : 1;
+      const active = this._hallAmbience && !this.muted && this._environmentActive;
+      const level = active ? .58 * (this._musicVolume / 70) * trim : 0;
+      if (this._chantLevel === level) return;
+      const fade = level === 0 ? .14 : this._chantLevel ? .055 : .36;
+      this._chantLevel = level;
+      this._chantGain.gain.setTargetAtTime(level, this.context.currentTime, fade);
     }
 
     _loadChant() {
-      if(this._chantPromise||this._chantSource||!this.context)return;
-      const context=this.context;
-      this._chantError=null;
-      this._chantPromise=(async()=>{
-        const response=await (window.TempleAssets?.fetch('assets/hall-chant-loop.mp3')||fetch('assets/hall-chant-loop.mp3'));
-        if(!response.ok)throw new Error('Chant unavailable');
-        const bytes=await response.arrayBuffer();
-        // Decode mono at 24 kHz: about 7 MB for this long recording, rather
-        // than tying its memory cost to a phone's 48/96 kHz output device.
-        const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-        const decoder=Offline?new Offline(1,1,24000):context;
-        const buffer=await decoder.decodeAudioData(bytes);
-        if(context!==this.context||context.state==='closed')return;
-        const gain=context.createGain();gain.gain.value=0;gain.connect(this.master);
-        const source=context.createBufferSource();source.buffer=buffer;
-        source.loop=true;source.loopStart=0;source.loopEnd=buffer.duration;
+      if (!this.enabled || !this._musicVolume || this._chantPromise || this._playingTrack === this._musicTrack) return;
+      const context = this.context, track = this._musicTrack, id = ++this._requestId;
+      const current = () => id === this._requestId && context === this.context && context.state !== 'closed';
+      const path = track === 'pines' ? 'assets/hall-pines.mp3' : 'assets/hall-chant-clean.mp3';
+      this._chantError = null;
+      this._chantPromise = (async () => {
+        const response = await (window.TempleAssets?.fetch(path) || fetch(path));
+        if (!response.ok) throw new Error('Music unavailable');
+        const bytes = await response.arrayBuffer();
+        if (!current()) return;
+        // Decode just the selected mono loop at 24 kHz, independent of the device output rate.
+        const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        const decoder = Offline ? new Offline(1, 1, 24000) : context;
+        const buffer = await decoder.decodeAudioData(bytes);
+        if (!current()) return;
+        if (!this._musicBus) {
+          this._musicBus = context.createGain();
+          this._musicBus.gain.value = 1;
+          this._musicBus.connect(this.master);
+        }
+        const source = context.createBufferSource(), gain = context.createGain();
+        gain.gain.value = 0;
+        gain.connect(this._musicBus);
+        source.buffer = buffer;
+        source.loop = true;
+        // Some MP3 decoders expose encoder delay + padding instead of the gapless duration.
+        const duration = 1729098 / 24000;
+        const padded = Math.abs(buffer.duration - 72.096) < .001;
+        source.loopStart = padded ? 1105 / 24000 : 0;
+        source.loopEnd = padded ? source.loopStart + duration : buffer.duration;
         source.connect(gain);
-        this._chantBuffer=buffer;this._chantGain=gain;this._chantSource=source;
-        this._chantLevel=null;this._chantStartedAt=context.currentTime;source.start();this._fadeChant();
-      })().catch(()=>{this._chantError='unavailable';}).finally(()=>{this._chantPromise=null;});
+        source.onended = () => { source.disconnect(); gain.disconnect(); };
+        const now = context.currentTime;
+        source.start(now, source.loopStart);
+        if (this._chantSource) {
+          this._chantGain.gain.setTargetAtTime(0, now, .16);
+          this._chantSource.stop(now + 1.3);
+        }
+        this._chantBuffer = buffer;
+        this._chantGain = gain;
+        this._chantSource = source;
+        this._playingTrack = track;
+        this._chantLevel = null;
+        this._chantStartedAt = now;
+        this._fadeChant();
+      })().catch(() => {
+        if (current()) { this._chantError = 'unavailable'; this.onMusicError?.(); }
+      }).finally(() => {
+        if (current()) this._chantPromise = null;
+      });
+    }
+
+    _duckMusic(now, level, hold) {
+      if (!this._musicBus || !this._chantLevel) return;
+      const gain = this._musicBus.gain;
+      gain.cancelScheduledValues(now);
+      gain.setTargetAtTime(level, now, .024);
+      gain.setTargetAtTime(1, now + hold, .29);
     }
 
     _fadeMaster() {
@@ -1033,7 +1117,7 @@
         const gain = this.context.createGain();
         oscillator.type = 'sine';
         oscillator.frequency.value = frequency;
-        gain.gain.setValueAtTime(index ? 0.0035 : 0.005, now);
+        gain.gain.setValueAtTime(0, now);
         oscillator.connect(gain);
         gain.connect(this.master);
         oscillator.start(now);
@@ -1134,15 +1218,15 @@
       if(!this._rain||!this.context||this.context.state==='closed')return;
       const indoors=this._environmentIndoors||this._hallAmbience;
       const blend=indoors?rainMix.indoors:rainMix.outdoors;
-      const level=!this.muted&&this._environmentActive&&this._weather==='rain'?blend.level:0;
+      const level=!this.muted&&this._environmentActive&&!this._hallAmbience&&this._weather==='rain'?blend.level:0;
       if(this._rainLevel===level)return;
       this._rainLevel=level;
-      this._rain.gain.gain.setTargetAtTime(level,this.context.currentTime,.55);
+      this._rain.gain.gain.setTargetAtTime(level,this.context.currentTime,this._hallAmbience ? .085 : .55);
       this._rain.low.frequency.setTargetAtTime(blend.cutoff,this.context.currentTime,.45);
     }
 
     thunder(strength = 1) {
-      if(!this.enabled||!this._environmentActive||this._weather!=='rain'||this._thunders.size>=2)return false;
+      if(!this.enabled||this._hallAmbience||!this._environmentActive||this._weather!=='rain'||this._thunders.size>=2)return false;
       const context=this.context,now=context.currentTime;
       if(now-this._lastThunder<3.8)return false;
       const numeric=Number(strength),amount=Math.max(.2,Math.min(1,Number.isFinite(numeric)?numeric:1)),indoors=this._environmentIndoors||this._hallAmbience,created=[];
@@ -1212,6 +1296,7 @@
       const now = this.context.currentTime;
       if (now - this._lastBell < 0.45) return;
       this._lastBell = now;
+      this._duckMusic(now, .69, .48);
       const complete = kind === 'complete';
       const base = complete ? 440 : 349.23;
       this._tone(base, 0.072, complete ? 2.4 : 1.8, 0);
@@ -1232,6 +1317,7 @@
       const now = this.context.currentTime;
       if (now - this._lastKnock < 0.2) return;
       this._lastKnock = now;
+      this._duckMusic(now, .82, .11);
       // A short falling body tone plus a quiet overtone suggests wood without
       // loading recordings or creating a continuous extra oscillator.
       this._tone(560, 0.055, 0.11, 0, 380);
@@ -1250,7 +1336,7 @@
       this._coastStrength=this._coastalStrength(environment,inHall);
       this.setHallActive(inHall);
       if(this._coastStrength>0&&!this._surf.length)this._startSurf();
-      if(this._weather==='rain'&&this._environmentActive&&!this._rain)this._startRain();
+      if(this._weather==='rain'&&!this._hallAmbience&&this._environmentActive&&!this._rain)this._startRain();
       if(!this._environmentActive||this._weather!=='rain')this._stopThunders();
       if (!this.enabled || !this._ambience.length) return;
       const now = this.context.currentTime;
@@ -1259,9 +1345,9 @@
       this._nextAmbientUpdate = this._elapsed + 0.15;
       this._updateSurf();
       this._ambience.forEach((voice, index) => {
-        const base = index ? 0.0035 : 0.005;
+        const base = this._hallAmbience || !this._environmentActive ? 0 : index ? .0035 : .005;
         const level = base * (0.84 + 0.16 * Math.sin(this._elapsed * 0.19 + index * 2));
-        voice.gain.gain.setTargetAtTime(level, now, 0.6);
+        voice.gain.gain.setTargetAtTime(level, now, base ? .6 : .065);
       });
     }
 
@@ -1269,6 +1355,10 @@
       if (!this.context) return;
       this.setMuted(true);
       if(this._chantSource){try{this._chantSource.stop();}catch(_){}this._chantSource.disconnect();}
+      this._requestId++;
+      this._chantPromise = this._playingTrack = null;
+      this._musicBus?.disconnect();
+      this._musicBus = null;
       this._chantGain?.disconnect();
       this._chantSource=null;this._chantGain=null;this._chantBuffer=null;
       this._surf.forEach(voice=>{

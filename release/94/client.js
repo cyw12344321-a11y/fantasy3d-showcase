@@ -697,6 +697,7 @@ window.createTempleWellArt=function(T,well){
     const camera = new T.PerspectiveCamera(layout.camera.fov??65, innerWidth / innerHeight, .1, 1200);
     camera.layers.enable(1);
     const audio = window.TempleAudio ? new TempleAudio() : null;
+    if (gate) gate.hallAudio = audio;
     const audioEnvironment={position:null,indoors:false,active:false,weather:'clear'};
     const names = ['明和', '行愿', '静初', '觉安', '慧宁', '清远', '善然', '圆心', '安之', '知朴', '念初', '澄心'];
     const robes = ['#a1aaa4', '#8e9f9d', '#a4a29a', '#8e969e', '#a7ada1'];
@@ -794,9 +795,19 @@ window.createTempleWellArt=function(T,well){
     function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(stats)); } catch (_) { saveAvailable = false; } }
     function toast(text, duration = 3.1) { $('toast').textContent = t(text); $('toast').classList.add('visible'); toastUntil = clock + duration; }
     async function unlockAudio() {
-      if (!audio || (audioStarted&&audio.context?.state==='running')) return;
-      try { audio.setMuted(muted); audioStarted = await audio.unlock(); audio.setMuted(muted); updateSoundButton(); } catch (_) { /* Silent play remains usable. */ }
+      if (!audio || muted || (audioStarted && audio.context?.state === 'running')) return;
+      try {
+        audio.setMuted(muted);
+        audioStarted = await audio.unlock();
+        audio.setMuted(muted);
+        updateSoundButton();
+      } catch (_) { /* Silent play remains usable. */ }
     }
+    function resumeOnGesture(event) {
+      if (event.isTrusted && started && !paused && !muted && audio?.context?.state !== 'running') unlockAudio();
+    }
+    addEventListener('pointerup', resumeOnGesture, true);
+    addEventListener('keydown', resumeOnGesture, true);
     function updateSoundButton() {
       const status = audio && audio.status;
       $('sound').textContent = muted ? '♪' : '♫';
@@ -1253,7 +1264,11 @@ window.createTempleWellArt=function(T,well){
     $('start').addEventListener('click', enter);
     $('help').addEventListener('click', () => { if (started) setOverlay('help'); });
     $('pause').addEventListener('click', () => { if (!started) return; if (paused) enter(); else setOverlay('pause'); });
-    $('sound').addEventListener('click', async () => { muted = !muted; gate?.setMuted(muted); await unlockAudio(); if (audio) audio.setMuted(muted); updateSoundButton(); });
+    $('sound').addEventListener('click', () => {
+      muted = !muted; gate?.setMuted(muted); audio?.setMuted(muted);
+      updateSoundButton();
+      if (!muted) unlockAudio();
+    });
     $('gate-sound')?.addEventListener('click',()=>{
       muted=gate?.muted??muted;audio?.setMuted(muted);updateSoundButton();
     });
