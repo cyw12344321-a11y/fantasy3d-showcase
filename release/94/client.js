@@ -3075,7 +3075,116 @@ window.TempleAirspace = (() => {
   const table=actions[locale]||actions.en,unit=locale==='zh-CN'||locale==='zh-TW'?'米':'m';
   return name+' · '+(table[action]||table.idle)+' · '+Math.round(Math.max(0,distance))+unit;
  }
- window.TemplePerformance={createBudget,direction,poseInterval,playerLabel,levels};
+ // Canvas writes discard the current image, including writes of the same size.
+ // Commit a pending change only when a new frame is about to replace it.
+ function createSurface(renderer,gate,{suspend,restore}){
+  const canvas=renderer.domElement,gl=renderer.getContext?.();
+  canvas.style.width=canvas.style.height='100%';
+  let dirty=true,lost=false,rebuilding=false,pressure=0,losses=0;
+  let width=0,height=0,dpr=0,logicalWidth=0,logicalHeight=0;
+  let failures=0,retryAt=0,notice=null,timer=0;
+  function showRecovery(){
+   if(notice)return;
+   const words=({
+    'zh-CN':['正在恢复画面…','重新加载游戏'],
+    'zh-TW':['正在恢復畫面…','重新載入遊戲'],
+    ja:['画面を復元中…','ゲームを再読み込み'],
+    ko:['화면을 복구하는 중…','게임 다시 불러오기']
+   })[window.TempleI18n?.locale]||['Restoring the scene…','Reload game'];
+   notice=document.createElement('div');
+   notice.id='scene-recovery';
+   notice.setAttribute('role','status');
+   notice.style.cssText='position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;align-content:center;gap:1rem;background:radial-gradient(ellipse at center,#21433d,#0b201e);color:#ffefca;font:500 1rem/1.5 system-ui;letter-spacing:.08em;touch-action:none';
+   notice.textContent=words[0];
+   document.body.append(notice);
+   // Keep the room and player in place. Only the user can request a reload.
+   timer=setTimeout(()=>{
+    if(!notice)return;
+    const retry=document.createElement('button');
+    retry.type='button';retry.textContent=words[1];
+    retry.style.cssText='background:#f3deb1;color:#16312c;font:inherit;border:0;border-radius:2rem;padding:.7rem 1.35rem';
+    retry.onclick=()=>{
+     try{sessionStorage.setItem('temple-retry-entry','1');}catch{}
+     location.reload();
+    };
+    notice.append(retry);
+   },8000);
+  }
+  function contextLost(event){
+   event?.preventDefault();
+   if(lost)return;
+   lost=true;losses++;dirty=true;
+   showRecovery();suspend();
+  }
+  canvas.addEventListener('webglcontextlost',contextLost);
+  canvas.addEventListener('webglcontextrestored',()=>{
+   // Three restores its caches first. Rebuild resolution and shadows on the
+   // next visible frame, even when returning with the same viewport.
+   lost=false;rebuilding=true;dirty=true;failures=retryAt=0;
+   pressure=Math.min(2,pressure+1);width=height=dpr=0;
+  });
+  function unavailable(){
+   if(!lost&&gl?.isContextLost?.())contextLost();
+   return lost;
+  }
+  function begin(camera,now){
+   if(unavailable()||now<retryAt)return false;
+   const w=window.innerWidth,h=window.innerHeight;
+   if(!(w>=2&&h>=2&&Number.isFinite(w*h))){dirty=true;return false;}
+   if(w!==logicalWidth||h!==logicalHeight){
+    dirty=true;logicalWidth=w;logicalHeight=h;
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+   }
+   if(rebuilding){restore();rebuilding=false;}
+   return true;
+  }
+  function commitSize(detailScale){
+   const w=logicalWidth,h=logicalHeight;
+   const limit=gate?.hd?2:gate?.eco?1.15:1.5;
+   const ratio=Math.min(limit,Math.max(window.devicePixelRatio||1,gate?.hd?1.2:1));
+   const budget=gate?.hd?3840*2160:gate?.eco?1280*800:2560*1440;
+   const scale=gate?.hd?1:gate?.eco?Math.min(.72,detailScale):detailScale;
+   // Only a real context loss reduces this session's GPU footprint.
+   // Keep foliage and textures intact, and honor a manual quality change.
+   const cap=pressure===2?1024000:pressure?1728000:budget;
+   const target=Math.min(ratio*scale,pressure===2?1:pressure?1.25:limit,Math.sqrt(Math.min(budget,cap)/(w*h)));
+   if(w!==width||h!==height||target!==dpr){
+    if(renderer.setDrawingBufferSize)renderer.setDrawingBufferSize(w,h,target);
+    else{
+     if(renderer.getPixelRatio()!==target)renderer.setPixelRatio(target);
+     renderer.setSize(w,h,false);
+    }
+    width=w;height=h;dpr=target;
+   }
+   dirty=false;
+  }
+  function present(scene,camera,detailScale,now){
+   if(lost)return false;
+   try{
+    if(failures)renderer.resetState?.();
+    if(dirty){
+     commitSize(detailScale);
+     if(unavailable())return false;
+    }
+    renderer.render(scene,camera);
+    if(unavailable())return false;
+   }catch(error){
+    if(unavailable())return false;
+    if(!failures)console.error(error);
+    failures++;dirty=true;
+    if(failures>=3)retryAt=now+Math.min(2000,250*(failures-2));
+    showRecovery();
+    return false;
+   }
+   if(notice){clearTimeout(timer);notice.remove();notice=null;}
+   failures=retryAt=0;
+   return true;
+  }
+  return {begin,present,refresh(){dirty=true;},manualQuality(){if(!lost)pressure=0;dirty=true;},
+   get pending(){return dirty;},get pressure(){return pressure;},
+   get status(){return {lost,losses,pressure,failures,recovering:!!notice};}};
+ }
+ window.TemplePerformance={createSurface,createBudget,direction,poseInterval,playerLabel,levels};
 })();
 ;
 (function () {
@@ -3088,28 +3197,32 @@ window.TempleAirspace = (() => {
     const T = window.THREE;
     const gpuBudget=window.TemplePerformance.createBudget({coarse:matchMedia('(pointer: coarse)').matches,memory:navigator.deviceMemory||0,cores:navigator.hardwareConcurrency||0});
     const gate=window.TempleGate;
-    const renderer = new T.WebGLRenderer({ ...(gate?.canvas?{canvas:gate.canvas}:{}), antialias: gpuBudget.level!==2, powerPreference: 'high-performance' });
+    // Loading may span a screen lock after the welcome screen created GL.
+    const canvas=gate?.canvas;
+    const initialGL=canvas?.getContext('webgl2');
+    const reuse=initialGL&&!initialGL.isContextLost?.();
+    const renderer = new T.WebGLRenderer({ ...(reuse?{canvas}:{}), antialias: gpuBudget.level!==2, powerPreference: 'high-performance' });
+    if(canvas&&!reuse)gate.canvas=renderer.domElement;
     let detailScale=gpuBudget.settings.scale;
-    function resizeScene(){
-      // Match device resolution by pixel cost, regardless of touch input.
-      const limit=gate?.hd?2:gate?.eco?1.15:1.5;
-      const ratio=Math.min(limit,Math.max(devicePixelRatio,gate?.hd?1.2:1));
-      const pixelBudget=gate?.hd?3840*2160:gate?.eco?1280*800:2560*1440;
-      const scale=gate?.hd?1:gate?.eco?Math.min(.72,detailScale):detailScale;
-      const target=Math.min(ratio*scale,Math.sqrt(pixelBudget/Math.max(1,innerWidth*innerHeight)));
-      if(renderer.getPixelRatio()!==target)renderer.setPixelRatio(target);
-      renderer.setSize(innerWidth,innerHeight);
-    }
+    const surface=window.TemplePerformance.createSurface(renderer,gate,{
+      suspend(){
+        keys.clear();releaseLook();
+        document.dispatchEvent(new Event('temple:render-suspended'));
+      },
+      restore(){
+        setRenderBudget();refineShadows();resumeDrawing();
+      }
+    });
     function setRenderBudget(){
-      resizeScene();
-      renderer.shadowMap.enabled=!!gate?.hd||(gpuBudget.settings.shadows&&!gate?.eco);
+      surface.refresh();
+      renderer.shadowMap.enabled=surface.pressure<2&&(!!gate?.hd||(gpuBudget.settings.shadows&&!gate?.eco));
       renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled;
     }
     function effectsLevel(){return gate?.eco ? .45 : gate?.hd ? 1 : gpuBudget.settings.effects;}
     function refineShadows(){
       for(const light of [...world.lights,...world.scene.children]){
         if(!light.isDirectionalLight||!(light.userData?.hallShadow||(light.layers.mask===2&&!light.userData?.weatherManaged)))continue;
-        const shadow=light.shadow,edge=gate?.hd?2048:1024;
+        const shadow=light.shadow,edge=gate?.hd&&!surface.pressure?2048:1024;
         if(shadow.mapSize.x===edge)continue;
         shadow.mapSize.set(edge,edge);
         shadow.map?.setSize(edge,edge);
@@ -3118,7 +3231,7 @@ window.TempleAirspace = (() => {
       }
     }
     addEventListener('temple:power',()=>{
-      setRenderBudget();refineShadows();ambience?.setQuality(effectsLevel());
+      surface.manualQuality();setRenderBudget();refineShadows();ambience?.setQuality(effectsLevel());
       world.landscape?.setQuality?.(gate?.eco?'eco':gate?.hd?'hd':'normal');
     });
     setRenderBudget();
@@ -3158,7 +3271,7 @@ window.TempleAirspace = (() => {
     const garden=window.TempleIslandGarden?.create(T,world,exterior,navigation)||null;
     const stoneChessProps=window.TempleStoneChessWorld?.create(T,world,uploadedProps?.treeReady||Promise.resolve())||null;
     const groundHeight=(x,z)=>navigation.templeGroundHeight(x,z)+world.prayerMatLift(x,z);
-    const camera = new T.PerspectiveCamera(layout.camera.fov??65, innerWidth / innerHeight, .1, 1200);
+    const camera = new T.PerspectiveCamera(layout.camera.fov??65, innerWidth>=2&&innerHeight>=2?innerWidth/innerHeight:1, .1, 1200);
     camera.layers.enable(1);
     const audio = window.TempleAudio ? new TempleAudio() : null;
     if (gate) gate.hallAudio = audio;
@@ -3200,7 +3313,7 @@ window.TempleAirspace = (() => {
     let decorCoreLoaded=false;
     let clock = 0, lastTime = performance.now(), footsteps = 0, muted = gate?.muted??false, toastUntil = 0;
     let yaw = 0, pitch = layout.camera.pitch??.08, distance = layout.camera.distance, dragging = null;
-    let speech = null, audioStarted = false, pageVisible = true;
+    let speech = null, audioStarted = false, pageVisible = !document.hidden;
     let profilePanel=null, profileOpen=false, latestProfile=null,roomActivities=null,motion=null,shengbei=null,chess=null;
     const flight=window.TempleFlight.create(T,{world,nav:navigation,player,pets,companions,voyage,host:$('game'),keys,toast,
       onEnd(){playerRing.visible=true;isMoving=false;releaseLook();nextPromptUpdate=0;}});
@@ -3864,9 +3977,19 @@ window.TempleAirspace = (() => {
       chess?.reset();
       network?.disconnect();
     });
-    addEventListener('pageshow',event=>{if(event.persisted&&started)setOverlay('pause');});
+    function resumeDrawing(){
+      surface.refresh();
+      lastTime=fpsTime=performance.now();
+      nextBackdropFrame=nextEcoFrame=frameCount=windowLongest=windowOver50=0;
+    }
+    addEventListener('pageshow',event=>{
+      pageVisible=!document.hidden;
+      if(pageVisible)resumeDrawing();
+      if(event.persisted&&started)setOverlay('pause');
+    });
     document.addEventListener('visibilitychange', () => {
       pageVisible = !document.hidden; keys.clear();
+      if(pageVisible)resumeDrawing();
       if(pageVisible&&entryPending)updateEntry(network.status);
       if (!pageVisible && started && !paused) setOverlay('pause');
     });
@@ -3912,7 +4035,7 @@ window.TempleAirspace = (() => {
       button.addEventListener('pointerdown', e => { e.preventDefault(); if (started && !paused && !profileOpen) { stopPrayer(); keys.add(button.dataset.move); button.setPointerCapture(e.pointerId); } });
       ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => button.addEventListener(type, () => keys.delete(button.dataset.move)));
     });
-    addEventListener('resize', () => { releaseLook();camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resizeScene(); });
+    addEventListener('resize', () => { releaseLook();surface.refresh(); });
     const remoteHead=new T.Vector3();
     const target = new T.Vector3(), desiredCamera = new T.Vector3(), projected = new T.Vector3();
     const cameraOffsets=[[0,0,0],[.18,0,0],[-.18,0,0],[0,.18,0],[0,0,.18],[0,0,-.18]].map(p=>new T.Vector3(...p));
@@ -4136,12 +4259,13 @@ window.TempleAirspace = (() => {
     let windowLongest=0,windowOver50=0,lastFrameWindow={longestMs:0,over50ms:0};
     function frame(now) {
       requestAnimationFrame(frame);
-      if(!pageVisible)return;
+      if(!pageVisible||!surface.begin(camera,now))return;
       if(!paused&&gate?.eco){
+        if(surface.pending)nextEcoFrame=now;
         if(now+1<nextEcoFrame)return;
         nextEcoFrame=Math.max(now,nextEcoFrame)+1000/30;
       }
-      if(paused && now<nextBackdropFrame)return;
+      if(paused&&!surface.pending&&now<nextBackdropFrame)return;
       if(paused)nextBackdropFrame=now+(started?500:200);
       const frameMs=Math.max(0,now-lastTime);
       const dt=Math.min(frameMs/1000,.05);lastTime=now;
@@ -4263,7 +4387,7 @@ window.TempleAirspace = (() => {
       beadReward.update(now);
       if(pageVisible&&!paused)profilePanel?.tick(dt);
       gate?.track?.(player.root.position,camera,started&&!paused&&!flight.active&&!overview,now);
-      renderer.render(world.scene, camera);
+      if(!surface.present(world.scene,camera,detailScale,now))return;
       if(!firstFrameDrawn){
         firstFrameDrawn=true;
         const progress=$('entry-progress');
@@ -4276,8 +4400,8 @@ window.TempleAirspace = (() => {
        lastFrameWindow={longestMs:Math.round(windowLongest),over50ms:windowOver50};
        windowLongest=0;windowOver50=0;
        if(gpuBudget.sample(measuredFPS,now,started&&!paused&&!gate?.eco&&!gate?.hd)){
-        const settings=gpuBudget.settings;detailScale=settings.scale;resizeScene();
-        renderer.shadowMap.enabled=settings.shadows;renderer.shadowMap.needsUpdate=settings.shadows;
+        const settings=gpuBudget.settings;detailScale=settings.scale;surface.refresh();
+        renderer.shadowMap.enabled=settings.shadows&&surface.pressure<2;renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled;
         ambience?.setQuality(settings.effects);
        }
       }
@@ -4314,7 +4438,7 @@ window.TempleAirspace = (() => {
       ambience:ambience?.state,interior:navigation?.templeIndoorArea(player.root.position.x,player.root.position.z),sideRooms:world.sideRooms?.map(r=>r.id),
       camera: { view:['player','temple','island','coast','ceiling','elephants','meadow'][Number(overview)],mouseLook:dragging?.pointerType==='mouse',lockedPointer:document.pointerLockElement===renderer.domElement,yaw, pitch, distance,obstructed:cameraObstructed,avoidAngle:cameraAvoidAngle,position:camera.position.toArray() },
       audio: audio ? audio.status : null,
-      render: { speedMode:'run-only',fps: measuredFPS, frameWindow:lastFrameWindow, pixelRatio:renderer.getPixelRatio(), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, revision: T.REVISION }
+      render: { speedMode:'run-only',fps: measuredFPS, frameWindow:lastFrameWindow, pixelRatio:renderer.getPixelRatio(),surface:surface.status, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, revision: T.REVISION }
     });
     window.TempleI18n?.onChange(()=>{renderer.domElement.setAttribute('aria-label',t('scene.label'));$('toast').classList.remove('visible');toastUntil=0; refreshViewButton();$('identity').textContent=t('identity',{name:identity.name});updateStats();updatePrompt();updateSoundButton();const n=network?.status;$('save-status').textContent=t(n?.storageAvailable===false?'save.identityUnavailable':n?.pendingComplete?'save.pending':n?.connected?'save.saved':'save.connecting');if(latestProfile)profilePanel?.update(latestProfile,stats,identity); });
     requestAnimationFrame(frame);
@@ -4363,7 +4487,7 @@ window.TempleAirspace = (() => {
   stick.addEventListener('pointerdown',event=>{if(pointer!==null||!document.getElementById('overlay').hidden)return;event.preventDefault();pointer=event.pointerId;stick.setPointerCapture(pointer);move(event);});
   stick.addEventListener('pointermove',event=>{if(event.pointerId===pointer){event.preventDefault();move(event);}});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(type,event=>{if(event.pointerId===pointer)reset();});
-  addEventListener('blur',reset);addEventListener('resize',reset);document.addEventListener('temple-ui-open',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  addEventListener('blur',reset);addEventListener('resize',reset);document.addEventListener('temple-ui-open',reset);document.addEventListener('temple:render-suspended',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
   const overlay=document.getElementById('overlay');function ready(){game.classList.toggle('hud-ready',overlay.hidden);if(!overlay.hidden){menu.open=false;reset();document.dispatchEvent(new Event('temple-hud-hidden'));}}
   new MutationObserver(ready).observe(overlay,{attributes:true,attributeFilter:['hidden']});ready();
   document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false;},true);
