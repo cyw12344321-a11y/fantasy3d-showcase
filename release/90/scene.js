@@ -3782,6 +3782,271 @@
 ;
 (function(){
  'use strict';
+ // Glaze, cinnabar lacquer and worn gilding for the three existing scans.
+ // Classify the atlas in linear light. All detail follows object space so that
+ // a half-scale pavilion gets the same number of courses as the main hall.
+ function porcelain(T,material,hall,grain){
+  const glaze={main:0x306973,scripture:0x46678f,tea:0x437f70}[hall];
+  const before=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'-celadon-v1';
+  material.userData.porcelain=hall;
+  material.onBeforeCompile=function(s,renderer){
+   before.call(this,s,renderer);
+   s.uniforms.qiGlaze={value:new T.Color(glaze)};
+   s.uniforms.qtGrain=grain;
+   s.vertexShader='varying vec3 qtHouse;\n'+s.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n qtHouse=position+vec3(0.,3.191,0.);');
+   s.fragmentShader='varying vec3 qtHouse; uniform vec3 qiGlaze; uniform sampler2D qtGrain;\n'+s.fragmentShader;
+   s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    vec3 qc=diffuseColor.rgb;
+    vec3 qp=qtHouse;
+    vec2 qa=abs(qp.xz-vec2(.09,-2.18));
+    float qy=qp.y;
+    float qlum=dot(qc,vec3(.25,.60,.15));
+    float qblue=(qc.b-qc.r)/(qc.b+qc.r+.018);
+    float qtRoof=smoothstep(13.7,14.75,qy)*smoothstep(-.12,.29,qblue);
+    float qgold=smoothstep(.26,.56,qc.g/(qc.r+.008))*smoothstep(.14,.52,(qc.g-qc.b)/(qc.g+.01))*smoothstep(.054,.43,qc.r);
+    float qwhite=smoothstep(.26,.7,qc.b/(qc.r+.018))*smoothstep(.20,.58,qlum);
+    float qred=smoothstep(.16,.7,-qblue)*smoothstep(.01,.08,qc.r)*(1.-qgold)*(1.-qwhite);
+    // Wood pores run up posts and turn along the grain of lintels.
+    float qface=qa.x-qa.y>5.2?qp.z:qp.x;
+    vec2 quv=vec2(qface,qp.y);
+    vec2 qwoodUV=(qy>10.1||qy<2.9)?quv.yx:quv;
+    vec3 qgrain=texture2D(qtGrain,qwoodUV*vec2(.33,.092)).rgb;
+    float qpore=clamp(dot(qgrain,vec3(.8,.58,.28))-.35,-.35,.45);
+    vec3 qwood=vec3(.435,.053,.027)*(.24+clamp(qc.r*1.43,0.,1.55))*(1.+qpore*.65);
+    vec3 qplaster=vec3(1.,.906,.716)*(.26+qlum*.82+qpore*.10);
+    vec3 qbrass=vec3(1.,.575,.166)*(.16+qc.r*.94);
+    qc=mix(qc,qwood,.76*qred);
+    qc=mix(qc,qplaster,.72*qwhite*(1.-qtRoof));
+    qc=mix(qc,qbrass,qgold*.85);
+    // Continuous ceramic joints across UV seams. Analytic antialiasing
+    // fades the overlap relief before a course projects below two pixels.
+    float pitch=qa.y;
+    if(qy<21.35) pitch=qp.z>15.6&&qa.x<9.3?qa.x:max(qa.x-5.,qa.y);
+    float course=pitch*1.26-qy*.69;
+    float band=fract(course), radius=max(fwidth(course),.002);
+    float joint=(1.-smoothstep(.014,.045+radius,min(band,1.-band)))*(1.-smoothstep(.16,.62,radius));
+    float lip=(1.-smoothstep(.025,.055+radius,abs(band-.10)))*(1.-smoothstep(.11,.54,radius));
+    float qtileLight=.22+clamp(6.2*qlum,0.,2.1);
+    vec3 qtile=qiGlaze*qtileLight*(1.-joint*.34+lip*.18+qpore*.24);
+    qc=mix(qc,qtile,.94*qtRoof);
+    diffuseColor.rgb=qc;
+   `).replace('#include <roughnessmap_fragment>',`
+    #include <roughnessmap_fragment>
+    roughnessFactor=mix(roughnessFactor,.51,qred);
+    roughnessFactor=mix(roughnessFactor,.34,qgold);
+    roughnessFactor=mix(roughnessFactor,.31+.18*joint,qtRoof);
+   `).replace('#include <metalnessmap_fragment>',`
+    #include <metalnessmap_fragment>
+    metalnessFactor=mix(metalnessFactor,.35,qgold);
+   `);
+  };
+ }
+ // New joinery uses the dimensions of the uploaded scan at floor level.
+ // Batch the surrounds and painted panels independently. Local +Z is outward
+ // on each wall. Nothing here contributes a collider or narrows an opening.
+ function joinery(T,group,layout,state){
+  const compact=!!window.TempleGate?.eco||(!window.TempleGate?.hd&&(
+   window.navigator?.connection?.saveData||window.navigator?.deviceMemory<=4||window.navigator?.hardwareConcurrency<=4));
+  const trim=new T.MeshStandardMaterial({vertexColors:true,roughness:.56,side:T.DoubleSide});
+  trim.name='Polished hardwood, warm paper and gilt window tracery';
+  trim.customProgramCacheKey=()=>'qt-silk-window-v1';
+  trim.onBeforeCompile=s=>{
+   s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    float qiPaper=step(.79,vColor.r)*step(.56,vColor.g);
+    float qiGilt=step(.56,vColor.r)*(1.-qiPaper);
+    float qiTint=clamp(abs(normalize(vNormal).z),0.,1.);
+    totalEmissiveRadiance+=qiPaper*vec3(.17,.066,.015)*(.55+.45*qiTint);
+   `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.36,qiGilt);')
+     .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=.3*qiGilt;');
+  };
+  const paint=new T.MeshStandardMaterial({color:0x18504b,metalness:.09,roughness:.52});
+  paint.name='Mineral pigment friezes';
+  const painted=state.joinery={halls:[],compact,painted:false};
+  const load=small=>TempleAssets.texture(T,'assets/beam-danqing'+(small?'-small':'')+'.webp');
+  load(compact).catch(()=>load(!compact)).then(tex=>{
+   tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=compact?2:8;
+   paint.map=tex;paint.color.set(0xf6ebd9);paint.emissiveMap=tex;
+   paint.emissive.set(0xffd3a4);paint.emissiveIntensity=.12;
+   if(!compact){paint.bumpMap=tex;paint.bumpScale=.018;}
+   paint.needsUpdate=true;painted.painted=true;
+  }).catch(()=>{painted.fallback=true;});
+
+  const dark=0x451e18,cinnabar=0x8e3020,jade=0x134347,gold=0xe4ad58,paper=0xf9d694,edge=0xa5632e;
+  const palette=new Map();
+  const solid=()=>({p:[],c:[],idx:[],uv:[]});
+  let wall=0,parts,art,windows;
+  function quad(target,a,b,c,d,color,uv){
+   const j=target.p.length/3;
+   for(const v of [a,b,c,d]){
+    const [x,y,z]=v;
+    if(wall===0)target.p.push(x,y,z);
+    if(wall===1)target.p.push(z,y,-x);
+    if(wall===2)target.p.push(-x,y,-z);
+    if(wall===3)target.p.push(-z,y,x);
+   }
+   if(uv)target.uv.push(...uv);
+   else{
+    if(!palette.has(color))palette.set(color,new T.Color(color).toArray());
+    const rgb=palette.get(color);
+    for(let k=0;k<4;k++)target.c.push(...rgb);
+   }
+   target.idx.push(j,j+1,j+2,j,j+2,j+3);
+  }
+  // Solid frame sections bridge the irregular scan. Each tracery strip
+  // has two glancing bevels instead of coplanar lines on a flat window.
+  function box(x,y,z,w,h,depth,color){
+   const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2,f=z+depth/2,k=z-depth/2;
+   const A=[l,b,f],B=[r,b,f],C=[r,t,f],D=[l,t,f],E=[l,b,k],F=[r,b,k],G=[r,t,k],H=[l,t,k];
+   for(const q of [[A,B,C,D],[B,F,G,C],[F,E,H,G],[E,A,D,H],[D,C,G,H],[E,F,B,A]])quad(parts,...q,color);
+  }
+  function fillet(x,y,u,v,z,w,col){
+   const l=Math.hypot(u-x,v-y),dx=(y-v)*w/(2*l),dy=(u-x)*w/(2*l);
+   const A=[x-dx,y-dy,z],B=[u-dx,v-dy,z],C=[u+dx,v+dy,z],D=[x+dx,y+dy,z];
+   if(compact){quad(parts,A,B,C,D,col);return;}
+   const E=[x,y,z+w*.38],F=[u,v,z+w*.38];
+   quad(parts,A,B,F,E,col);quad(parts,E,F,C,D,col);
+  }
+  function bloom(x,y,z,radius){
+   const at=(i,r)=>[x+r*radius*Math.cos(i*Math.PI/16),y+r*radius*Math.sin(i*Math.PI/16)];
+   const arc=(a,b,c,d,w,col)=>fillet(...at(a,b),...at(c,d),z,w*radius,col);
+   for(let i=0;i<32;i++){
+    arc(i,1,i+1,1,.115,dark);
+    if(!compact)arc(i,.863,i+1,.863,.049,gold);
+    if(i%4===0){
+     arc(i,.80,i+1,.67,.070,dark);arc(i+1,.67,i+2,.37,.070,dark);
+     arc(i+2,.37,i+3,.67,.070,dark);arc(i+3,.67,i+4,.80,.070,dark);
+     arc(i,.28,i+4,.28,.10,gold);
+    }
+   }
+  }
+  function windowBay(x,z,w=4.66){
+   const y=7.3,h=6.65;
+   windows++;
+   // Deep reveal, bevelled lacquer frame, gilt beading, rice paper and lattice.
+   box(x,y,z-.38,w+.24,h+.20,.7,dark);
+   box(x,y,z-.039,w-.31,h-.34,.064,paper);
+   for(const a of [-1,1]){
+    box(x+a*w*.5,y,z,.24,h+.22,.32,cinnabar);
+    box(x,y+a*h*.5,z,w-.24,.235,.32,cinnabar);
+    box(x+a*(w*.5-.17),y,z+.07,.072,h-.25,.12,gold);
+    box(x,y+a*(h*.5-.17),z+.07,w-.24,.072,.12,gold);
+    box(x,y+a*(h*.5+.18),z-.06,w+.64,.16,.54,dark);
+    box(x,y+a*(h*.5+.18),z+.223,w+.46,.056,.04,edge);
+   }
+   const half=w*.5-.19,r=Math.min(half*.85,1.61);
+   const line=(a,b,c,d,width=.092,color=dark)=>fillet(x+a,y+b,x+c,y+d,z+.016,width,color);
+   for(const sign of [-1,1]){
+    const t=2.02*sign;
+    line(-half,t,half,t,.15);
+    for(const m of [-1,1]){
+     const q=m*(half-.25);
+     line(q,-3.13,q,3.13,.105);
+     const p=m*(r+.02);
+     line(p,-2,p,2,.092);
+     line(p,.86*sign,m*r*.85,.86*sign);
+     line(m*r*.56,sign*2.02,m*r*.56,sign*r*.79,.105);
+     const corner=m*(half-.43);
+     line(corner,sign*1.8,corner,sign*1.45,.09,edge);
+     line(corner,sign*1.8,corner-m*.38,sign*1.8,.09,edge);
+    }
+    const step=half/3;
+    for(let i=-3;i<3;i++){
+     const a=i*step,b=(i+.5)*step,c=(i+1)*step;
+     line(a,2.55*sign,b,3.1*sign);line(b,3.1*sign,c,2.55*sign);
+     line(a,2.55*sign,b,2.08*sign);line(b,2.08*sign,c,2.55*sign);
+    }
+   }
+   bloom(x,y,z+.067,r);
+  }
+  function frieze(x,y,z,w,h,row,depth=.56){
+   const l=x-w/2,r=x+w/2,b=y-h/2,t=y+h/2;
+   box(x,y,z-depth/2-.02,w+.16,h+.16,depth,dark);
+   const [v1,v2]=[[.687,.996],[.324,.669],[.006,.303]][row];
+   quad(art,[l,b,z],[r,b,z],[r,t,z],[l,t,z],null,[.003,v1,.997,v1,.997,v2,.003,v2]);
+   for(const a of [-1,1]){
+    box(x,y+a*(h/2+.04),z+.016,w+.18,.09,.105,edge);
+    box(x,y+a*(h/2+.135),z-.065,w+.28,.11,.28,jade);
+    box(x+a*(w/2+.045),y,z+.009,.086,h,.09,gold);
+   }
+  }
+  function lineRoof(){
+   // Dark boarding just under the measured upper roof profile, covering
+   // scan pinholes while leaving the upturned silhouettes untouched.
+   wall=0;
+   const rows=[[0,30.45],[1.4,29.1],[3.5,27.13],[5.7,25.65],[8.4,24.51],[10.4,23.89],[12,23.43],[13.5,23.08]];
+   for(const sign of [-1,1]){
+    for(let j=1;j<rows.length;j++){
+     const [d0,y0]=rows[j-1],[d1,y1]=rows[j];
+     const z0=-2.17+sign*d0,z1=-2.17+sign*d1;
+     quad(parts,[-14.18,y0,z0],[-14.18,y1,z1],[14.18,y1,z1],[14.18,y0,z0],0x142e31);
+    }
+   }
+   // Four separate returns stay outside the roof envelope above the nave.
+   for(const sign of [-1,1]){
+    box(.08,20.57,sign<0?-13.38:11.96,31.82,3.61,.45,0x3c1d17);
+    box(.08+sign*15.78,20.57,-.71,.38,3.61,24.90,0x3c1d17);
+   }
+  }
+  function createBatch(data,mat,name,parent){
+   const geometry=new T.BufferGeometry();
+   geometry.setAttribute('position',new T.Float32BufferAttribute(data.p,3));
+   if(data.uv.length)geometry.setAttribute('uv',new T.Float32BufferAttribute(data.uv,2));
+   else geometry.setAttribute('color',new T.Float32BufferAttribute(data.c,3));
+   geometry.setIndex(data.idx);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+   const mesh=new T.Mesh(geometry,mat);mesh.name=name;mesh.layers.set(1);mesh.receiveShadow=true;
+   parent.add(mesh);
+   return data.idx.length/3;
+  }
+  for(const hall of [{id:'main',scale:1,x:0,z:0},...layout.sideHalls]){
+   const {x,z,id,scale}=hall,main=id==='main';
+   const root=new T.Group();root.name='Painted joinery';root.layers.set(1);
+   root.position.set(x,-layout.assetOffsetY,z);root.scale.setScalar(scale);group.add(root);
+   parts=solid();art=solid();windows=0;
+   lineRoof();
+   for(wall=0;wall<4;wall++){
+    const side=wall%2===1,front=wall===0;
+    const plane=side?21.26:front?15.91:16.94;
+    // Three small framed fields beneath the upper brackets. Their
+    // ends coincide with the pillars, leaving the capitals exposed.
+    const s=side?1.93:0;
+    const u=side?8.06:8.95;
+    const base=wall===0?12.69:wall===2?14.17:16.83;
+    const shift=wall===3?-s:s;
+    for(let k=-1;k<=1;k++)frieze(shift+k*u,19.47,base,u-.44,.89,2,.80);
+    if(front&&!main){
+     // Raised side-hall front walls sit ahead of the half-scale scans.
+     for(const sign of [-1,1]){
+      const x=sign*12.94;
+      bloom(x,5.30,17.21,1.77);
+      frieze(x,10.98,17.18,12.9,2.38,id==='scripture'?0:1,.28);
+      for(const q of [-1,1]){
+       box(x+q*4.38,4.88,16.942,.14,7.28,.075,edge);
+       box(x+q*4.61,4.88,16.962,.21,7.28,.111,dark);
+      }
+      frieze(x,1.60,17.01,8.36,1.10,2,.17);
+     }
+     continue;
+    }
+    const centers=side?[-6.43,7.54]:[-14.44,14.44];
+    for(const a of centers){
+     const bx=wall===3?-a:a;
+     windowBay(bx,plane,side?5.76:4.69);
+     frieze(bx,12.23,plane+.39,side?11.15:8.49,1.75,side?2:0);
+    }
+    if(!side){
+     if(!front)windowBay(0,plane,7.7);
+     frieze(0,12.16,plane+.40,11.54,2.05,1);
+    }
+   }
+   const triangles=createBatch(parts,trim,'Gilt lattice and roof lining',root)+createBatch(art,paint,'Lotus and phoenix friezes',root);
+   state.triangles+=triangles;
+   painted.halls.push({id,triangles,windows,paintings:art.idx.length/6});
+  }
+ }
  window.TempleExterior={create(T,world){
   const nav=window.TempleNavigation,layout=nav.templeSceneLayout;
   const group=new T.Group();group.name='Temple exterior on stone platform';group.position.y=layout.assetOffsetY;world.scene.add(group);
@@ -3836,6 +4101,12 @@
   const footingStone=new T.MeshStandardMaterial({color:0xaaa394,roughness:.96});
   landscape.coatOpenStone(footingStone);
   const stoneFinish=window.TempleFinishes;
+  const grain={value:null};
+  if(stoneFinish?.load)void stoneFinish.load(T,'timber').then(base=>{
+   const map=base.clone();
+   map.wrapS=map.wrapT=T.MirroredRepeatWrapping;map.needsUpdate=true;
+   grain.value=map;
+  }).catch(()=>{});
   if(stoneFinish){
    void stoneFinish.apply(T,stone,'stone',{tint:0xbec8c2,bump:.048,roughness:.89});
    void stoneFinish.apply(T,footingStone,'stone',{tint:0xb7beb6,bump:.028,roughness:.94});
@@ -3988,6 +4259,7 @@
    const cutouts=[...doorCutouts,...drumRecesses];
    if(file==='temple-shell-lowered.json')restoreMainLanternTassel(geometry,material);
    if(file==='temple-shell-lowered.json'&&window.TempleInteriorFinish){const finish=window.TempleInteriorFinish.create(T);finished=finish.applySourceShell(geometry,material,{assetOffsetY:layout.assetOffsetY-.009,floorCutoff:layout.foundations[0].cutoff,cutouts});renderedMaterial=finished.materials;state.interiorFinish=finished.report;}
+   porcelain(T,material,'main',grain);
    landscape.coatRoofSnow(material,5.8);
    const mesh=new T.Mesh(geometry,renderedMaterial);mesh.name=label;if(file==='temple-shell-lowered.json')mesh.position.y=-.009;if(finished){mesh.customDepthMaterial=finished.depthMaterial;mesh.customDistanceMaterial=finished.distanceMaterial;mesh.userData.templeInteriorClip=finished.clip;}mesh.layers.set(1);mesh.receiveShadow=true;mesh.castShadow=true;group.add(mesh);
    if(file==='temple-shell-lowered.json'){
@@ -4005,9 +4277,11 @@
      const foundation=layout.foundations.find(f=>f.id===h.id);
      const stoneCutouts=(h.entryPad?.bounds??[]).map(([x0,x1,z0,z1])=>[x0,x1,-.3,foundation.cutoff,z0,z1+.04]);
      const f=window.TempleInteriorFinish.create(T).applySourceShell(g,m,{envelope,cutouts:pavilionCutouts,floorCutoff:foundation.cutoff});
+     porcelain(T,m,h.id,grain);
      landscape.coatRoofSnow(m,6.5);
      const pavilion=new T.Mesh(g,f.materials);pavilion.name='User '+h.label+' matching exterior';pavilion.position.set(h.x,layout.assetOffsetY*h.scale-layout.assetOffsetY-.0045,h.z);pavilion.scale.setScalar(h.scale);pavilion.customDepthMaterial=f.depthMaterial;pavilion.customDistanceMaterial=f.distanceMaterial;pavilion.userData.templeInteriorClip=f.clip;pavilion.userData.sideHallId=h.id;pavilion.layers.set(1);pavilion.castShadow=pavilion.receiveShadow=true;group.add(pavilion);restoreOriginalStone(pavilion,{envelope,cutouts:stoneCutouts},foundation.cutoff);
     }
+    if(world.architecture)joinery(T,group,layout,state);
     state.sideHalls=layout.sideHalls.map(h=>({id:h.id,x:h.x,z:h.z,scale:h.scale,door:h.door}));
    }
    state.triangles+=manifest.triangleCount*(file==='temple-shell-lowered.json'?3:1);return manifest.triangleCount;

@@ -2700,15 +2700,13 @@
   // The original stone ring is a single shell after welding duplicate UV seam vertices.
   const stoneVertices=new Uint8Array(p.count);
   for(const [start,count] of stoneVertexRanges)stoneVertices.fill(1,start,start+count);
-  const oldRibbons=[[.262,.297,.322,.362],[.357,.387,-.333,-.290]];
+  // These detached ribbon components are identified by welding UV seams
+  // in the original 57,112-vertex upload. A bounds-only clip left red shards.
   const indices=g.index.array,kept=[];
-  function oldRibbonAt(i,bounds){
-   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-   return y>.17&&y<.42&&x>=bounds[0]&&x<=bounds[1]&&z>=bounds[2]&&z<=bounds[3];
-  }
+  function retired(i){return p.count===57112&&((i>=50600&&i<=50868)||(i>=52328&&i<=52557));}
   for(let i=0;i<indices.length;i+=3){
    const a=indices[i],b=indices[i+1],c=indices[i+2];
-   if(!oldRibbons.some(box=>oldRibbonAt(a,box)&&oldRibbonAt(b,box)&&oldRibbonAt(c,box)))kept.push(a,b,c);
+   if(!(retired(a)&&retired(b)&&retired(c)))kept.push(a,b,c);
   }
   g.setIndex(kept);
   const base=heightAt(mesh.position.x,mesh.position.z);
@@ -2726,6 +2724,92 @@
   }
   p.needsUpdate=true;g.computeBoundingBox();g.computeBoundingSphere();
   return (indices.length-kept.length)/3;
+ }
+
+ // One small seamless noise tile supplies the stone patina, bark grain and soil.
+ function treeFinish(T,mesh,texture){
+  const material=mesh.material;
+  material.roughness=.94;
+  material.onBeforeCompile=shader=>{
+   shader.uniforms.treeGrain={value:texture};
+   shader.vertexShader='varying vec3 vTreeP;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nvTreeP = position * 22.002414;');
+   shader.fragmentShader='varying vec3 vTreeP; uniform sampler2D treeGrain;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    vec3 pigment=diffuseColor.rgb;
+    vec3 pTree=vTreeP;
+    vec2 grainUV=vec2(pTree.x+.67*pTree.z,pTree.y+.23*pTree.z);
+    float marbling=texture2D(treeGrain,grainUV*.037).r;
+    float stoneToBark=smoothstep(1.06,1.62,pTree.y);
+    float grain=texture2D(treeGrain,grainUV*mix(vec2(.68),vec2(.91,.115),stoneToBark)+marbling*.074).r;
+    float crown=smoothstep(8.0,10.4,pTree.y)*smoothstep(.002,.030,pigment.g-.78*pigment.b)*smoothstep(-.016,.024,pigment.g-pigment.r*.89);
+    float lightness=smoothstep(.018,.66,pigment.g);
+    vec3 needles=mix(vec3(.010,.046,.027),vec3(.090,.27,.073),smoothstep(0.,.54,lightness));
+    needles=mix(needles,vec3(.40,.54,.112),smoothstep(.4,1.,lightness));
+    vec3 warmBark=pigment*vec3(1.16,.91,.79)+vec3(.012,.006,.003);
+    // Bark ridges use the existing noise tile, with vertical fibres that
+    // twist with the trunk. Leave fabric and gold out of the bark treatment.
+    float stem=(1.-smoothstep(7.6,10.5,pTree.y))*smoothstep(1.15,2.5,pTree.y);
+    vec2 barkUV=vec2(.127*pTree.x+.109*pTree.z,.027*pTree.y);
+    float knot=texture2D(treeGrain,barkUV+vec2(.11*marbling,0.)).r;
+    float furrow=1.-smoothstep(.688,.77,knot+.135*(grain-.81));
+    warmBark*=1.+stem*(1.14*(knot-.81)-.37*furrow+.06);
+    vec3 schist=mix(pigment*vec3(.74,.835,.89),vec3(.052,.102,.029),smoothstep(.846,.98,marbling)*.76);
+    vec3 mineral=mix(schist,warmBark,stoneToBark);
+    diffuseColor.rgb=mix(mineral,needles,crown)*(.65+.44*grain+.17*(marbling-.84));
+   `);
+  };
+  material.customProgramCacheKey=()=> 'qt-verdigris-bark-1';
+  material.needsUpdate=true;
+ }
+
+ // The undergrowth follows the fitted soil, inside the preserved perimeter.
+ // All stones, fern leaves and ground rosettes use a single opaque draw.
+ function undergrowth(T,soil){
+  let seed=17293;
+  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const tau=Math.PI*2,points=[],colors=[],indices=[],v=new T.Color();
+  const moss=new T.Color(0x5a793a),granite=new T.Color(0x655e4d);
+  const mint=new T.Color(0x92b54a),green=new T.Color(0x234b2d);
+  const put=(x,y,z,color)=>{points.push(x,y,z);colors.push(color.r,color.g,color.b);};
+  const low=window.TempleGate?.eco||(!window.TempleGate?.hd&&window.navigator?.deviceMemory<=4);
+  for(let i=0;i<(low?16:25);i++){
+   const angle=i*2.4+rand()*.3,reach=(i%3===0?2:3.65)+rand()*.43;
+   const cx=soil.centreX+Math.cos(angle)*reach,cz=soil.centreZ+Math.sin(angle)*reach;
+   for(let j=0;j<4;j++){
+    const a=rand()*tau,d=j===0?0:.24+rand()*.42;
+    const x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d,y=soil.heightAt(x,z)-.045;
+    const r=j===0?.29+.19*rand():.10+rand()*.16,h=r*(.40+.39*rand()),start=points.length/3;
+    const greenTop=.34+rand()*.64;
+    for(let k=0;k<3;k++)for(let n=0;n<7;n++){
+     const ang=tau*n/7+k*.14,rad=r*[1,.91,.37][k]*(.78+rand()*.37);
+     v.copy(granite).lerp(moss,greenTop*k*.5).multiplyScalar(.53+.26*k+rand()*.22);
+     put(x+Math.cos(ang)*rad,y+h*[-.35,.55,.95][k]+rand()*h*.12,z+Math.sin(ang)*rad*.80,v);
+     const b=start+k*7+n,c=start+k*7+(n+1)%7;
+     if(k!==2)indices.push(b,b+7,c,c,b+7,c+7);
+     else if(n>0&&n<6)indices.push(start+14,c,b);
+    }
+   }
+   for(let j=0;j<(low?3:6);j++){
+    const a=j*2.4+rand(),d=.32+rand()*.45,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
+    const y=soil.heightAt(x,z)-.047,length=.24+rand()*.38;
+    for(let k=0;k<8;k++){
+     const ang=k*2.4+rand()*.46,dx=Math.cos(ang),dz=Math.sin(ang),h=length*(.65+rand()*.55);
+     const start=points.length/3;
+     for(const [along,rise,across,light] of [[0,0,0,0],[.29,.75,-.11,.37],[.26,.80,.0,.70],[.29,.75,.11,.36],[.84,.63,0,.88]]){
+      v.copy(green).lerp(mint,light*(.52+rand()*.48));
+      put(x+(dx*along-dz*across)*h,y+rise*h,z+(dz*along+dx*across)*h,v);
+     }
+     for(const index of [0,1,2,0,2,3,1,4,2,2,4,3])indices.push(start+index);
+    }
+   }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+  const bed=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.93,side:T.DoubleSide}));
+  bed.layers.set(1);bed.name='Wishing tree moss and understory';bed.receiveShadow=true;
+  soil.mesh.add(bed);
  }
 
  function fillSoil(T,mesh,scene,heightAt,stoneVertexRanges){
@@ -2772,13 +2856,14 @@
    return heightAt(x,z)+.67+.43*Math.pow(Math.max(0,1-r/edge),1.3)+grain;
   }
   const positions=[],colors=[],indices=[],uv=[];
-  const earth=new T.Color(0x685137),shade=new T.Color(0x3b3022),moss=new T.Color(0x59603a),color=new T.Color();
+  const earth=new T.Color(0x786043),shade=new T.Color(0x392c24),moss=new T.Color(0x536632),color=new T.Color();
   for(let ring=0;ring<=rings;ring++)for(let i=0;i<segments;i++){
    const a=i/segments*Math.PI*2,t=ring/rings,r=radius[i]*t;
    const x=centreX+Math.cos(a)*r,z=centreZ+Math.sin(a)*r;
    positions.push(x,surface(x,z),z);uv.push((x-centreX)*.5,(z-centreZ)*.5);
    color.copy(earth).lerp(shade,.13+.24*(.5+.5*Math.sin(x*9.7+z*14.3)));
-   if(t>.76)color.lerp(moss,.34*(.5+.5*Math.sin(i*1.7)));
+   const cover=.53+.19*Math.sin(x*1.5+z*2.3)+.15*Math.cos(z*3.9-x)+.13*Math.cos(x*4.1-z);
+   color.lerp(moss,T.MathUtils.smoothstep(cover,.24,.78)*T.MathUtils.smoothstep(t,.2,.52));
    colors.push(color.r,color.g,color.b);
    if(ring<rings){const a0=ring*segments+i,b0=ring*segments+(i+1)%segments;indices.push(a0,b0,a0+segments,b0,b0+segments,a0+segments);}
   }
@@ -2793,8 +2878,9 @@
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geometry.setIndex(indices);geometry.computeVertexNormals();geometry.computeBoundingSphere();
   const pixels=new Uint8Array(64*64*4);let seed=260121;
-  for(let i=0;i<pixels.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=186+seed%70;pixels.set([v,v,v,255],i);}
-  const texture=new T.DataTexture(pixels,64,64);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.needsUpdate=true;
+  for(let i=0;i<pixels.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=164+(seed>>>16)%92;pixels.set([v,v,v,255],i);}
+  const texture=new T.DataTexture(pixels,64,64);texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
+  texture.generateMipmaps=true;texture.needsUpdate=true;treeFinish(T,mesh,texture);
   const material=new T.MeshStandardMaterial({vertexColors:true,map:texture,bumpMap:texture,bumpScale:.045,roughness:1});
   const soil=new T.Mesh(geometry,material);soil.name='Wishing tree full soil bed';soil.layers.set(1);soil.receiveShadow=true;scene.add(soil);
   let buriedVertices=0;
@@ -2804,8 +2890,23 @@
    const cap=(surface(x,z)-mesh.position.y-.12)/scale,old=p.getY(i);
    if(old>cap&&weight>0){p.setY(i,old+(cap-old)*weight);buriedVertices++;}
   }
-  p.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
-  return {mesh:soil,heightAt:surface,centreX,centreZ,radius,perimeterKey,buriedVertices,triangles:indices.length/3};
+  // Triangle areas on the unit-scale source are too small to accumulate
+  // in normalized signed bytes. Rebuild in float to retain lit surfaces.
+  p.needsUpdate=true;
+  const original=mesh.geometry.attributes.normal;
+  mesh.geometry.deleteAttribute('normal');
+  mesh.geometry.computeVertexNormals();
+  // Preserve the artist's smooth seams where no vertices were displaced.
+  const normal=mesh.geometry.attributes.normal;
+  if(original)for(let i=0;i<p.count;i++){
+   if(stone[i]||p.getY(i)>=.17||normal.getX(i)**2+normal.getY(i)**2+normal.getZ(i)**2<.25){
+    normal.setXYZ(i,original.getX(i),original.getY(i),original.getZ(i));
+   }
+  }
+  mesh.geometry.computeBoundingBox();mesh.geometry.computeBoundingSphere();
+  const bed={mesh:soil,heightAt:surface,centreX,centreZ,radius,perimeterKey,buriedVertices,triangles:indices.length/3};
+  undergrowth(T,bed);
+  return bed;
  }
 
  function decorate(T,mesh,scene){
@@ -2869,6 +2970,37 @@
    }
    sprays.push(limb.getPointAt(1));
   });
+  // Bridge six free ends retained from the uploaded canopy to the closest
+  // patch of bark or leaf mass. Coordinates are in metres around the trunk.
+  const ties=[
+   [[-5.16,12.1,-8.36],[-5.85,12.31,-8.81]],
+   [[.56,16.42,-6.96],[.39,16.23,-6.94]],
+   [[5.85,11.86,7.23],[5.82,11.86,7.56]],
+   [[6.01,18.32,2.15],[6.05,18.47,3.20]],
+   [[7.17,13.47,-6.49],[7.19,13.26,-6.55]],
+   [[8.00,11.92,-5.78],[8.04,12.10,-6.83]]
+  ];
+  for(const [a,b] of ties){
+   const start=vector(...a),end=vector(...b),mid=start.clone().lerp(end,.47);
+   mid.y+=.13;
+   branch(new T.QuadraticBezierCurve3(start,mid,end),.081,5,6);
+   sprays.push(mid);
+  }
+  // A recessed heartwood surface closes hairline gaps between scan patches.
+  // All rings lie inside the existing tree. Batch them with the branches.
+  const rings=[[1.18,1.0],[2.4,.82],[3.68,.63],[5.60,.43],[7.2,.65],[8.64,.78],[9.22,.32]];
+  for(let k=0;k<rings.length;k++){
+   const [y,r]=rings[k],n=points.length/3;
+   for(let j=0;j<12;j++){
+    const a=j*Math.PI/6;
+    points.push(.65+Math.sin(a)*r,y,Math.cos(a)*r);
+    barkColors.push(.122,.068,.028);
+    if(k>0){
+     const x=n+j,z=n+(j+1)%12;
+     indices.push(x-12,z-12,x,z-12,z,x);
+    }
+   }
+  }
   const woodGeometry=new T.BufferGeometry();
   woodGeometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
   woodGeometry.setAttribute('color',new T.Float32BufferAttribute(barkColors,3));
@@ -2876,40 +3008,145 @@
   const wood=add(new T.Mesh(woodGeometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.97,side:T.DoubleSide})));
   wood.name='Wishing tree connected boughs';wood.receiveShadow=true;
 
+  // UV-atlas-selected green vertices, 1.2 m apart on the existing crown.
+  // This keeps the sprays rooted without a texture readback on mobile GPUs.
+  const crownVertices=[
+   23907,26434,43438,14109,1643,14471,3746,10349,42771,20521,31962,22584,36216,55600,16331,19291,14080,35297,
+   16419,8426,11784,33384,11008,21275,20011,15902,15520,1307,18395,6935,6677,55572,2748,20406,31736,53123,
+   43942,24646,10262,7691,45585,17148,44154,19539,52834,14571,45442,8776,54833,2157,2047,39858,14884,43532,
+   51834,44668,52109,52643,55731,43217,22904,37264,18226,2252,29749,54130,29282,53009,45582,49359,34835,44517,
+   24329,52144,23013,35197,42672,583,5215,21656,15689,28237,11294,22453,3600,18784,45175,11921,50959,38731,
+   28035,21798,10686,38349,19465,20236,8352,53864,26391,52202,50000,40484,36250,16302,56663,21953,1674,52813,
+   33375,21948,33568,22538,19077,29339,246,49973,6525,22262,519,29231,51226,22787,777,28875,21504,5523,
+   2302,8371,18531,38925,50465,44420,28885,19004,40849,39528,6433,50141,55211,27995,54770,53402,20746,54408,
+   43452,36320,16959,19741,46221,7443,32727,22944,5834,6328,51764,55793,54207,18355,39152,23158,28746,13304,
+   18675,3387,28074,44836,50335,6723,2817,22000,7497,2576,17464,34169,39495,17223,55063,53934,54346,5404,
+   33394,43403,42220,14308,9143,12786,10998,28742,44928,14368,5520,44609,21783,16445,16987,32170,6042,7561,
+   19834,50021,35963,8445,12416,28225,53341,56080,39080,39918,50302,51886,23746,12557,44009,21759,29383,51653,
+   33183,11151,45720,38669,33709,1827,37070,29185,35326,3973,28656,38852,40797,14863,2947,52019,8518,40413,
+   30181,53485,44975,7389,56156,51503,33827,3733,44758,11235,37620,46910,3482,32770,44620,28428,7774,28486,
+   15492,37453,5459,13567,3835,7196,53576,42366,5606,53495,16515,22146,5796,43810,24397,16590,28929,50377,
+   45364,37667,55907,19183,15048,12547,30108,51869,44186,20944,43610,36327,3079,3867,11570,6692,54147,44048,
+   38603,21639,33919,3195,36589,3765,37714,5989,6879,1086,37176,40163,27810,20967,51582,7376,26356,45134,
+   39767,37042,16045,32038,54800,2192,38975,9797,34592
+  ];
   const leafGeometry=new T.BufferGeometry();
-  leafGeometry.setAttribute('position',new T.Float32BufferAttribute([0,0,0,-.19,.025,.37,-.13,.012,.72,0,0,1,.13,.012,.72,.19,.025,.37,0,.078,.48],3));
-  leafGeometry.setIndex([0,1,6,1,2,6,2,3,6,3,4,6,4,5,6,5,0,6]);leafGeometry.computeVertexNormals();
-  const leavesPerSpray=24,greens=[0x435d22,0x587829,0x718c31,0x849e43,0x526928].map(value=>new T.Color(value));
-  const foliage=add(new T.InstancedMesh(leafGeometry,new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.84}),sprays.length*leavesPerSpray));
+  const blades=[],hues=[],bladeUV=[],leafIndices=[];
+  for(const [t,w,y,light] of [[0,.00,0,.28],[.26,.185,.062,.68],[.56,.22,.077,.91],[.80,.116,.018,1.05],[1,0,-.098,1.1]]){
+   const n=blades.length/3;
+   for(const s of [-1,0,1]){
+    blades.push(w*s,y+w*(1-Math.abs(s))*.31,t);
+    bladeUV.push(s,t);
+    const shade=light*(s===0?1.13:s===-1?.79:.94);
+    hues.push(shade,shade,shade);
+   }
+   if(n>0)for(let k=0;k<2;k++){
+    const j=n+k;
+    if(n!==3)leafIndices.push(j-3,j-2,j);
+    if(t!==1)leafIndices.push(j,j-2,j+1);
+   }
+  }
+  leafGeometry.setAttribute('position',new T.Float32BufferAttribute(blades,3));
+  leafGeometry.setAttribute('uv',new T.Float32BufferAttribute(bladeUV,2));
+  leafGeometry.setAttribute('color',new T.Float32BufferAttribute(hues,3));
+  leafGeometry.setIndex(leafIndices);leafGeometry.computeVertexNormals();
+  const compact=window.TempleGate?.eco||(!window.TempleGate?.hd&&(window.navigator?.deviceMemory<=4||window.navigator?.hardwareConcurrency<=4));
+  const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const greens=[0x245d3d,0x357448,0x528943,0x61954a,0x86ad53,0xa5bd58,0xd3c96b].map(c=>new T.Color(c));
+  const bladesMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.74});
+  bladesMaterial.onBeforeCompile=shader=>{
+   shader.uniforms.treeTime=time;
+   if(!compact){
+    shader.vertexShader='varying vec2 qtBlade;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n qtBlade=uv;');
+    shader.fragmentShader='varying vec2 qtBlade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+     float sideBlade=abs(qtBlade.x), veins=fwidth(qtBlade.x);
+     float vein=1.-smoothstep(.011,.023+veins,sideBlade);
+     float ribs=abs(fract(qtBlade.y*5.-sideBlade*.80)-.5);
+     float fine=1.-smoothstep(.02,.05+veins,ribs);
+     diffuseColor.rgb+=vec3(.15,.18,.056)*(vein+.20*fine)*(1.-smoothstep(.08,.55,veins));
+    `);
+   }
+   shader.vertexShader='uniform float treeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    #ifdef USE_INSTANCING
+     vec3 leafBase=instanceMatrix[3].xyz;
+     float leafPhase=dot(leafBase,vec3(.54,.19,.47));
+     float breeze=sin(treeTime*1.44+leafPhase)+.33*sin(3.6*treeTime+leafBase.x*5.);
+     transformed.y+=position.z*position.z*breeze*.072;
+     transformed.x+=position.z*sin(leafPhase+treeTime*1.12)*.075;
+    #endif
+   `);
+  };
+  bladesMaterial.customProgramCacheKey=()=> 'qt-foliage-breeze-2-'+Number(compact);
+  const perTwig=compact?13:19,perCrown=compact?4:7;
+  const foliage=add(new T.InstancedMesh(leafGeometry,bladesMaterial,sprays.length*perTwig+crownVertices.length*perCrown));
   foliage.name='Wishing tree layered foliage';
   let leaf=0;
-  for(const centre of sprays)for(let i=0;i<leavesPerSpray;i++){
-   const yaw=random()*Math.PI*2,length=.52+random()*.82;
-   const spread=Math.sqrt(random())*1.12;
-   dummy.position.copy(centre).add(vector(Math.sin(yaw)*spread,(random()-.45)*1.14,Math.cos(yaw)*spread));
-   dummy.rotation.set((random()-.46)*1.4,yaw,(random()-.5)*.85);dummy.scale.set(.66+random()*.66,1,length);dummy.updateMatrix();
-   foliage.setMatrixAt(leaf,dummy.matrix);foliage.setColorAt(leaf++,greens[Math.floor(random()*greens.length)]);
+  function fan(centre,count,side,twig){
+   const heading=random()*6.28,exposure=T.MathUtils.clamp((centre.y-8)*.052+random()*.47,0,1);
+   for(let i=0;i<count;i++){
+    const yaw=heading+i*2.4+random()*.49;
+    const spread=twig ? Math.sqrt(random())*.56 : .035;
+    const length=(twig ? .56 : .43)+random()*(twig ? .68 : .58);
+    dummy.position.copy(centre).add(vector(Math.sin(yaw)*spread,twig?(random()-.46)*.69:0,Math.cos(yaw)*spread));
+    dummy.rotation.set((random()-.4)*1.55-side*.4,yaw,(random()-.5)*1.26,'YXZ');
+    dummy.scale.set(length*(.74+random()*.57),length,length);dummy.updateMatrix();
+    foliage.setMatrixAt(leaf,dummy.matrix);
+    const index=Math.floor((exposure*.45+random()*.55)*greens.length);
+    foliage.setColorAt(leaf++,greens[index]);
+   }
   }
-  foliage.computeBoundingSphere();
+  for(const centre of sprays)fan(centre,perTwig,.31,true);
+  const source=mesh.geometry.attributes;
+  for(const idx of crownVertices){
+   if(idx>=source.position.count)continue;
+   const centre=vector().fromBufferAttribute(source.position,idx).multiplyScalar(mesh.scale.y);
+   fan(centre,perCrown,source.normal.getY(idx),false);
+  }
+  foliage.count=leaf;
+  foliage.computeBoundingSphere();foliage.boundingSphere.radius+=.24;
+  foliage.receiveShadow=!compact;
 
-  const clothGeometry=new T.BufferGeometry(),cloth=[],triangles=[];
+  const clothGeometry=new T.BufferGeometry(),cloth=[],triangles=[],silkUV=[];
   for(const side of [-1,1]){
    const start=cloth.length/3;
    for(let i=0;i<=8;i++){
     const t=i/8,width=.072*(1-.19*t),x=side*(.016+.118*t)+.024*Math.sin(t*5.6);
-    for(const edge of [-1,1])cloth.push(x+edge*width,.019-t*(side===1?1:.73),side*.024+.065*Math.sin(t*4.9)+edge*.17*width*Math.sin(t*7.2));
-    if(i<8){const a=start+i*2;triangles.push(a,a+1,a+2,a+1,a+3,a+2);}
+    for(const edge of [-1,0,1]){
+     cloth.push(x+edge*width,.019-t*(side===1?1:.76)+(i===8&&edge===0?.065:0),
+      side*.024+.065*Math.sin(t*4.9)+edge*.17*width*Math.sin(t*7.2)+.019*(1-Math.abs(edge)));
+     silkUV.push(edge,t);
+    }
+    if(i<8)for(let k=0;k<2;k++){const a=start+i*3+k;triangles.push(a,a+1,a+3,a+1,a+4,a+3);}
    }
   }
-  const knotSource=new T.SphereGeometry(1,8,5).scale(.10,.075,.062).translate(0,.022,0);
+  const knotSource=new T.SphereGeometry(1,8,4).scale(.107,.082,.075).translate(0,.022,0);
   const knotStart=cloth.length/3;
   cloth.push(...knotSource.attributes.position.array);
   for(const i of knotSource.index.array)triangles.push(knotStart+i);
+  for(let i=knotStart;i<cloth.length/3;i++)silkUV.push(0,-1);
+  // A tiny pierced brass cash charm, joined to the knot by a braided cord.
+  const cord=cloth.length/3;
+  cloth.push(-.012,.018,.052,.012,.018,.052,-.012,-.218,.103,.012,-.218,.103);
+  triangles.push(cord,cord+1,cord+2,cord+1,cord+2,cord+3);
+  for(let i=0;i<4;i++)silkUV.push(0,-2);
+  const charm=cloth.length/3,facets=12;
+  for(let i=0;i<facets;i++){
+   const a=i*Math.PI*2/facets+Math.PI/4,dx=Math.cos(a),dy=Math.sin(a);
+   for(const [j,r] of [.031/Math.max(Math.abs(dx),Math.abs(dy)),.067,.078,.09].entries()){
+    cloth.push(dx*r,-.286+dy*r,.107+(j===2?.012:0));
+    silkUV.push([.2,.55,1,.52][j],-2);
+    if(j===3)continue;
+    const u=charm+i*4+j,v=charm+(i+1)%facets*4+j;
+    triangles.push(u,u+1,v,v,u+1,v+1);
+   }
+  }
+  clothGeometry.setAttribute('uv',new T.Float32BufferAttribute(silkUV,2));
   clothGeometry.setAttribute('position',new T.Float32BufferAttribute(cloth,3));clothGeometry.setIndex(triangles);clothGeometry.computeVertexNormals();knotSource.dispose();
   const silk=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.61});
   silk.onBeforeCompile=shader=>{
-   shader.uniforms.ribbonTime=time;shader.vertexShader='uniform float ribbonTime;\n'+shader.vertexShader;
+   shader.uniforms.ribbonTime=time;shader.vertexShader='varying vec2 tieUV; uniform float ribbonTime;\n'+shader.vertexShader;
    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    tieUV=uv;
     float phase=0.0;
     #ifdef USE_INSTANCING
      phase=dot(instanceMatrix[3].xz,vec2(.71,.89));
@@ -2918,19 +3155,34 @@
     transformed.z+=sin(ribbonTime*1.9+phase+tail*3.2)*tail*tail*.16;
     transformed.x+=sin(ribbonTime*1.1+phase)*tail*tail*.08;
    `);
+   shader.fragmentShader='varying vec2 tieUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    vec3 gilt=vec3(1.,.61,.154);
+    float edgeWidth=max(.028,fwidth(tieUV.x)*.52);
+    if(tieUV.y< -1.5){
+     diffuseColor.rgb=gilt*(.62+tieUV.x*.66);
+    }else if(tieUV.y>=0.){
+     float thread=1.-smoothstep(.02,.032+edgeWidth,abs(abs(tieUV.x)-.80));
+     float border=1.-smoothstep(.008,.016+edgeWidth*.15,abs(tieUV.y-.912));
+     float lozenge=abs(tieUV.x)*.3+abs(tieUV.y-.78)*1.6;
+     float stitch=1.-smoothstep(.008,.015+edgeWidth*.23,abs(lozenge-.105));
+     float pattern=max(thread,max(border,stitch));
+     diffuseColor.rgb=mix(diffuseColor.rgb,gilt,pattern*.83*(1.-smoothstep(.18,1.2,edgeWidth)));
+    }
+   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    if(tieUV.y< -1.5)roughnessFactor=.34;`);
   };
-  silk.customProgramCacheKey=()=> 'wishing-tree-ribbon-wind';
-  const reds=[0x9c2427,0xba292e,0xd0343b,0x8f1826,0xc9403e].map(value=>new T.Color(value));
+  silk.customProgramCacheKey=()=> 'wishing-tree-embroidered-ribbon-2';
+  const reds=[0xa5192f,0xc7262b,0xe13c2f,0x9c1525,0xd33421].map(value=>new T.Color(value));
   const ribbons=add(new T.InstancedMesh(clothGeometry,silk,anchors.length));ribbons.name='Branch-tied red ribbons';
   anchors.forEach(({position,yaw},i)=>{
-   dummy.position.copy(position);dummy.rotation.set(0,yaw,0);dummy.scale.set(.84+random()*.45,.72+random()*.76,1);dummy.updateMatrix();
+   dummy.position.copy(position);dummy.rotation.set(0,yaw,0,'XYZ');dummy.scale.set(1.07+random()*.45,.96+random()*.87,1);dummy.updateMatrix();
    ribbons.setMatrixAt(i,dummy.matrix);ribbons.setColorAt(i,reds[Math.floor(random()*reds.length)]);
   });
   ribbons.computeBoundingSphere();ribbons.boundingSphere.radius+=.22;
   const personal=add(new T.Mesh(clothGeometry,silk.clone()));personal.name='Tied wish ribbon';
   personal.material.color.setHex(0xe94444);personal.material.onBeforeCompile=silk.onBeforeCompile;personal.material.customProgramCacheKey=silk.customProgramCacheKey;
-  personal.position.copy(playerAnchor.position);personal.rotation.y=playerAnchor.yaw;personal.scale.set(1.5,1.32,1.16);personal.visible=false;
-  return {personal,update:t=>{time.value=t;},branches:limbs.length*5,leaves:leaf,ribbons:anchors.length};
+  personal.position.copy(playerAnchor.position);personal.rotation.y=playerAnchor.yaw;personal.scale.set(1.81,1.94,1.3);personal.visible=false;
+  return {personal,update:t=>{time.value=reduced?0:t;},branches:limbs.length*5+ties.length,leaves:leaf,ribbons:anchors.length};
  }
 
  window.TempleWishingTree={groundRoots,fillSoil,decorate};
