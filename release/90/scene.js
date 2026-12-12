@@ -3769,7 +3769,7 @@
   }
   const pebbleMat=new T.MeshStandardMaterial({color:0x8f9585,roughness:1}),stones=[];
   coatSnow(pebbleMat,'smoothstep('+coastSnowY+','+fullSnowY+',p.y)');
-  for(let i=0;i<60;i++){const a=rand()*Math.PI*2,r=.85+rand()*.08,x=Math.cos(a)*180*r,z=125+Math.sin(a)*210*r,y=N.islandHeight(x,z);if(y<G.seaY+.6)continue;dummy.position.set(x,y+.1,z);dummy.rotation.set(rand(),rand()*6.28,rand());dummy.scale.set(.25+rand()*.9,.16+rand()*.4,.35+rand()*.75);dummy.updateMatrix();stones.push(dummy.matrix.clone());}
+  for(let i=0;i<60;i++){const a=rand()*Math.PI*2,r=.85+rand()*.08,x=Math.cos(a)*180*r,z=125+Math.sin(a)*210*r,y=N.islandHeight(x,z);if(y<G.seaY+.6)continue;dummy.position.set(x,y+.1,z);dummy.rotation.set(rand(),rand()*6.28,rand());dummy.scale.set(.25+rand()*.9,.16+rand()*.4,.35+rand()*.75);dummy.updateMatrix();if(x>-127||z<130||z>170)stones.push(dummy.matrix.clone());}
   const pebbles=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),pebbleMat,stones.length);pebbles.name='Scattered beach stones';pebbles.layers.set(1);pebbles.castShadow=pebbles.receiveShadow=true;stones.forEach((m,i)=>pebbles.setMatrixAt(i,m));root.add(pebbles);
   function setWeather(mode){
    const snowing=mode==='snow';snowCover.value=Number(snowing);tracks.setActive(snowing);

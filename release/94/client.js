@@ -289,6 +289,955 @@ window.createTempleWellArt=function(T,well){
  window.TempleCare={create,clear,labels,unpose,greet,reach};
 })();
 ;
+/* Asian elephant family. Local +Z is forward. The feet and trunk are
+   continuous skins attached to moving joints, with a terrain sample per sole. */
+(function(){
+ 'use strict';
+ const {sin,cos,max,min,sqrt,PI}=Math,TAU=2*PI,mix=(a,b,t)=>a+(b-a)*t;
+ const clamp=x=>min(1,max(0,x)),ease=x=>(x=clamp(x),x*x*(3-2*x));
+ const band=(p,a,b,c,d)=>ease((p-a)/(b-a))*ease((d-p)/(d-c));
+ const skins=new WeakMap();
+ function leather(T){
+  if(skins.has(T))return skins.get(T);
+  const n=128,bytes=new Uint8Array(n*n*4);
+  let seed=803;
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   const u=x*TAU/n,v=y*TAU/n;
+   const wrinkle=sin(14*v+sin(7*u+sin(6*v))+2*sin(u*3+v));
+   const m=245+((seed>>>24)-128)*.069-23*max(0,wrinkle)**4-10*max(0,sin(13*u+2*sin(4*v)+sin(3*u+4*v)))**6;
+   const i=4*(y*n+x);bytes[i]=bytes[i+1]=bytes[i+2]=min(255,m);bytes[i+3]=255;
+  }
+  const tex=new T.DataTexture(bytes,n,n);tex.wrapS=tex.wrapT=T.RepeatWrapping;
+  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
+  const data={mat:new T.MeshStandardMaterial({map:tex,vertexColors:true,roughness:.93}),count:0};
+  skins.set(T,data);return data;
+ }
+ function create(T,kind){
+  const calf=kind==='calf',bull=kind==='father',scale=calf?.53:bull?1:.91;
+  const phase=calf?2.76:bull?.3:5.61;
+  const V=(x,y,z)=>new T.Vector3(x,y,z),C=n=>new T.Color(n);
+  const tint=C(calf?0xae9e94:bull?0x918f92:0xa19a97);
+  const rose=C(calf?0xe5aaa0:0xdb9d88),coal=C(0x372e31),nail=C(0xbaa692);
+  const shade=(q,m=0,c=rose)=>tint.clone().lerp(c,m).multiplyScalar(q);
+  const shared=leather(T);shared.count++;
+  const model=new T.Group(),body=new T.Group(),head=new T.Group();
+  model.name='Asian elephant · '+kind;model.scale.setScalar(scale);model.add(body);body.add(head);
+  const geometries=[],batch=()=>({p:[],colors:[],uv:[],ix:[]});
+  let seed=153;const random=()=>((seed=Math.imul(seed,48271)>>>0)/4294967296);
+  function point(b,x,y,z,c,u,v){
+   b.p.push(x,y,z);b.colors.push(c.r,c.g,c.b);b.uv.push(u??(x+.43*z)*1.4,v??(y+.18*z)*1.4);
+  }
+  function connect(b,start,n,rows,reverse=false){
+   for(let j=0;j<rows;j++)for(let k=0;k<n;k++){
+    const a=start+j*n+k,l=start+j*n+(k+1)%n;
+    if(reverse)b.ix.push(a,a+n,l,l,a+n,l+n);else b.ix.push(a,l,a+n,l,l+n,a+n);
+   }
+  }
+  function mesh(parent,b,name){
+   const g=new T.BufferGeometry();geometries.push(g);
+   g.setAttribute('position',new T.Float32BufferAttribute(b.p,3));g.setAttribute('color',new T.Float32BufferAttribute(b.colors,3));
+   g.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));g.setIndex(b.ix);g.computeVertexNormals();
+   const o=new T.Mesh(g,shared.mat);o.name=name;o.layers.set(1);o.receiveShadow=true;parent.add(o);return o;
+  }
+  // A closed succession of cross-sections. Heights, girths and asymmetric
+  // temple, cheek, brow and rump profiles are authored independently.
+  function shape(b,n,sections,vertex,rev=false){
+   const start=b.p.length/3;
+   for(let j=0;j<sections;j++)for(let i=0;i<n;i++)vertex(j,i*TAU/n);
+   connect(b,start,n,sections-1,rev);
+  }
+  function oval(b,x,y,z,rx,ry,rz,color,n=9,m=6,rot=0,tilt=0){
+   shape(b,n,m+1,(j,a)=>{
+    const t=j*PI/m,s=sin(t),ux=cos(a)*rx*s,uy=-cos(t)*ry,uz=-sin(a)*rz*s;
+    const dx=ux*cos(tilt)-uy*sin(tilt),dy=uy*cos(tilt)+ux*sin(tilt);
+    point(b,x+dx*cos(rot)+uz*sin(rot),y+dy,z+uz*cos(rot)-dx*sin(rot),color);
+   });
+  }
+  function cord(b,arr,n,col){
+   const p=arr.map(q=>V(...q)),t=V(),u=V(),v=V();
+   const base=Math.abs(arr[0][0]-arr.at(-1)[0])>Math.abs(arr[0][2]-arr.at(-1)[2])+.06?V(0,0,1):V(1,0,0);
+   shape(b,n,p.length,(j,a)=>{
+    const r=arr[j][3];t.subVectors(p[min(j+1,p.length-1)],p[max(j-1,0)]).normalize();
+    v.crossVectors(t,base).normalize();u.crossVectors(v,t);
+    const x=r*cos(a),y=r*sin(a),q=p[j];
+    point(b,q.x+x*u.x+y*v.x,q.y+x*u.y+y*v.y,q.z+x*u.z+y*v.z,typeof col==='function'?col(j,a):col);
+   });
+  }
+  const coat=batch();
+  // z, half-width, upper back, abdomen
+  const back=[[-1.68,.02,1.89,1.86],[-1.64,.23,2.16,1.57],[-1.55,.47,2.40,1.36],[-1.39,.65,2.59,1.19],[-1.2,.76,2.72,1.11],[-.97,.795,2.81,1.09],[-.74,.799,2.87,1.06],[-.52,.83,2.92,1.03],[-.26,.884,2.96,1.01],[-.01,.9,2.982,1.02],[.24,.879,2.956,1.04],[.43,.846,2.90,1.10],[.55,.82,2.85,1.14],[.62,.81,2.82,1.16],[.69,.825,2.79,1.18],[.86,.82,2.746,1.2],[1.02,.785,2.697,1.24],[1.15,.72,2.65,1.32],[1.29,.615,2.58,1.40],[1.43,.47,2.46,1.56],[1.53,.27,2.38,1.72],[1.59,.01,2.18,2.09]];
+  shape(coat,28,back.length,(j,a)=>{
+   let [z,r,h,l]=back[j];const s=sin(a),k=cos(a);
+   h+=calf?-.07:0;
+   const haunch=Math.exp(-((z+.99)**2)/.108)*(.08-.034*s)*max(0,1-1.5*s);
+   const shoulder=.047*Math.exp(-((z-.91)**2)/.043);
+   const f=Math.abs(k)**3*(haunch+shoulder);
+   const x=(r+f)*k*(calf?1.02:1);
+   const y=mix(l,h,(s+1)/2)-.032*sin(2*z)*k*k;
+   point(coat,x,y,z,shade((.87+.23*s+.027*cos(11*z)+random()*.038)*(j===13?.93:1)),(a/TAU)*7,z*1.5);
+  });
+  mesh(body,coat,'Arched back and shoulder folds');
+  // Head coordinates are relative to the joint behind the jaw.
+  const crown=batch(),eyes=batch();
+  const face=[[1.46,.025,1.25,.05],[1.53,.275,1.30,.32],[1.65,.405,1.34,.402],[1.83,.515,1.38,.46],[1.96,.58,1.414,.491],[2.08,.604,1.423,.510],[2.17,.600,1.424,.514],[2.25,.58,1.432,.515],[2.31,.581,1.436,.524],[2.384,.603,1.435,.532],[2.494,.606,1.423,.523],[2.655,.582,1.394,.501],[2.814,.54,1.363,.466],[2.954,.462,1.344,.38],[3.053,.351,1.34,.271],[3.10,.195,1.34,.155],[3.116,.022,1.34,.021]];
+  const H=2.26,Z=1.17;
+  shape(crown,28,face.length,(j,a)=>{
+   const [y,r,z,d]=face[j],k=cos(a),s=-sin(a),x=r*k;
+   const temple=ease((y-2.72)/.32)*Math.exp(-((Math.abs(x)-.244)**2)/.016);
+   const brow=clamp((s-.2)*2)*ease((y-2.19)/.13)*ease((2.56-y)/.18);
+   const freckles=random()>.81&&a>3.46&&Math.abs(x)>.3&&j<9;
+   point(crown,x,y-H+temple*.069,z+d*s-Z+.023*brow,shade(.87+.16*(y-2.2)+.08*s+.035*random(),freckles?.22:0),a/TAU*5,y*1.6);
+  });
+  for(const s of [-1,1]){
+   const rot=s*.91,ex=.412*s,ez=1.773,eye=calf?.094:.071;
+   oval(crown,s*.22,.54,.225,.177,.184,.184,shade(1.08),12,8);
+   oval(crown,ex,.026,ez-Z,.154,.118,.036,shade(.65,.16),13,7,rot,-s*.18);
+   oval(crown,ex,.099,ez-Z+.008,.167,.063,.051,shade(1.02),12,6,rot,-s*.16);
+   oval(crown,ex,-.067,ez-Z-.003,.132,.039,.056,shade(.76,.12),12,6,rot);
+   oval(eyes,ex+s*.004,0,ez-Z+.006,eye*1.18,eye*.93,eye*.94,C(0x392324),15,9,rot);
+   oval(eyes,ex+s*.018,.003,ez-Z+.023,eye*.89,eye*.86,eye*.85,C(0x1c1518),12,8,rot);
+   oval(eyes,ex+s*.045,eye*.33,ez-Z+.02+eye*.766,.017,.016,.017,C(0xfff6e2),8,5);
+   if(bull){
+    oval(crown,s*.249,-.376,.614,.148,.158,.159,shade(.90,.17),11,7);
+    cord(crown,[[s*.263,-.35,.62,.121],[s*.29,-.42,.713,.113],[s*.331,-.50,.816,.092],[s*.365,-.56,.946,.073],[s*.39,-.59,1.09,.053],[s*.399,-.58,1.22,.037],[s*.4,-.535,1.36,.019],[s*.393,-.474,1.448,.002]],12,(i)=>C(0xffedc7).multiplyScalar(.75+i*.033));
+   }
+  }
+  oval(crown,0,-.61,.456,.205,.145,.258,shade(.71,.18),12,7);
+  mesh(head,crown,'Twin domes and cheeks');const eyeMesh=mesh(head,eyes,'Blinking espresso eyes');
+  // Sculpt both sides of each ear as a continuous tapered shell.
+  const ears=[-1,1].map(s=>{
+   const b=batch(),sweep=calf?.936:.89;
+   const sections=[[.623,.052,.31],[.595,.013,.47],[.52,-.021,.666],[.40,-.043,.809],[.21,-.046,.934],[.063,-.058,.964],[-.058,-.063,.918],[-.181,-.066,.896],[-.266,-.062,.816],[-.381,-.025,.784],[-.49,.015,.684],[-.613,.088,.575],[-.708,.122,.433],[-.746,.20,.283]];
+   shape(b,26,sections.length,(j,a)=>{
+    const [y,l,h]=sections[j],t=(1+cos(a))/2,x=mix(l,h,t),lip=Math.pow(t,6),sag=Math.pow(x,2);
+    const z=.10-.38*x-.228*sag-.099*y+.09*lip+.022*cos(17*y+4*x)*x+.064*sin(a)*(1-.25*x);
+    const blush=.04+.23*lip+.06*max(0,sin(a))+(random()>.69?lip*.45:0);
+    point(b,s*x*sweep,y,z,shade(.72+.18*t+.094*sin(a)+.038*random()+.06*cos(17*y+4*x),blush),x*1.5,y*1.5);
+   },s<0);
+   const m=mesh(head,b,'Scalloped pinna');m.position.set(s*.403,.132,.192);return m;
+  });
+  const switchHair=batch();
+  cord(switchHair,[[0,0,0,.063],[0,-.15,-.122,.053],[0,-.387,-.183,.046],[0,-.66,-.222,.036],[0,-1.035,-.226,.028],[0,-1.338,-.193,.027],[0,-1.52,-.217,.017]],8,shade(.73));
+  for(let i=-2;i<=2;i++)cord(switchHair,[[0,-1.34,-.195,.016],[i*.018,-1.436,-.223,.021],[i*.025,-1.561,-.257,.022],[i*.026,-1.68,-.32,.011],[i*.02,-1.74+.038*i,-.358,.002]],5,coal);
+  const tail=mesh(body,switchHair,'Tail brush');tail.position.set(0,2.26,-1.49);
+  const legs=[];
+  for(const front of [true,false])for(const s of [-1,1]){
+   const b=batch(),ox=.45*s,oz=front?.90:-.94;
+   const radii=[[0,.19],[.025,.225],[.07,.245],[.139,.25],[.207,.24],[.264,.216],[.305,.203],[.36,.204],[.39,.199],[.44,.204],[.615,.21],[.736,.232],[.80,.229],[.846,.239],[.94,.243],[1.09,.27],[1.27,.316],[1.54,.384],[1.815,.406],[2.014,.329],[2.24,.01]];
+   shape(b,16,radii.length,(j,a)=>{
+    const [y,r]=radii[j],bulk=(front?.982:1.11),g=ease((y-.32)/1.1);
+    const x=r*cos(a)*mix(1,bulk,g)-.04*s*g;
+    const z=-r*sin(a)*(1.057+g*(front?.02:.13))+(front?.045:-.048)*sin(y*1.8);
+    point(b,x,y,z,shade((j===6||j===8||j===12?.78:.94)-.19*ease((y-.40)/.57)+.09*ease((y-1.20)/.43)+.035*random()+.061*cos(a)*s),a/TAU*2,y*1.84);
+   });
+   for(let i=-1.5;i<=1.5;i++){
+    const a=i*.44+s*.11;
+    oval(b,sin(a)*.238,.082,cos(a)*.246,.056,.064,.026,nail,8,5,a);
+   }
+   const m=mesh(model,b,front?'Foreleg':'Hindleg'),p=m.geometry.attributes.position;
+   m.position.set(ox,0,oz);m.geometry.boundingSphere=new T.Sphere(V(0,1,0),1.8);
+   const rest=new Float32Array(p.array),weights=[];
+   // Ease the normals into the crease of the chest and haunch.
+   const norms=m.geometry.attributes.normal;
+   const normal=V(),v=V();
+   for(let j=0;j<norms.count;j++){
+    const x=p.getX(j)+ox,y=p.getY(j),z=p.getZ(j)+oz;
+    const k=ease((y-1.14)/.36)*ease((s*x-.38)/.33);
+    if(k>0){
+     normal.fromBufferAttribute(norms,j).lerp(v.set(x,y-2,z*.31).normalize(),k).normalize();
+     norms.setXYZ(j,normal.x,normal.y,normal.z);
+    }
+   }
+   const normals=new Float32Array(norms.array);
+   for(let i=0;i<p.count;i++){
+    const h=rest[3*i+1],a=1-ease((h-.19)/1.46);
+    weights.push(a,sin(PI*clamp((h-.16)/1.38)),ease((h-.22)/1.19));
+   }
+   p.setUsage(T.DynamicDrawUsage);
+   legs.push({front,s,ox,oz,m,p,rest,weights,normals,norms,sole:V()});
+  }
+  const trunkBand=batch(),N=14,M=42;
+  const centers=Array.from({length:M+1},()=>V());
+  const offsets=[];
+  shape(trunkBand,N,M+1,(i,a)=>{
+   const t=i/M,wrinkle=i%2===0?.011*max(.38,1-t):0;
+   const r=.066+.071*(1-t)+.116*(1-t)**4+.019*t**22-wrinkle;
+   offsets.push(cos(a)*r,sin(a)*r*.93);
+   point(trunkBand,cos(a)*r,sin(a)*r,-i/M,shade((i%2?.997:.84)+.034*random(),t**3*.32+(random()>.84?.205:0)),a/TAU,t*3.5);
+  });
+  const trunk=mesh(head,trunkBand,'Prehensile trunk'),tp=trunk.geometry.attributes.position;
+  tp.setUsage(T.DynamicDrawUsage);trunk.geometry.boundingSphere=new T.Sphere(V(0,-.26,1.14),2.88);
+  const nose=batch();
+  oval(nose,0,0,0,.086,.078,.028,shade(.89,.55),12,7);
+  for(const s of [-1,1])oval(nose,s*.034,0,.022,.023,.035,.010,coal,8,6);
+  oval(nose,0,.055,.018,.033,.024,.033,shade(.82,.52));
+  const tip=mesh(head,nose,'Twin nostrils');
+  const nodes=Array.from({length:7},()=>V()),path=new T.CatmullRomCurve3(nodes,false,'catmullrom',.48);
+  const axis=V(1,0,0),vertical=V(),horizontal=V(),tangent=V(),basis=new T.Matrix4();
+  const hang=[[2.266,1.773],[1.921,1.994],[1.55,2.115],[1.15,2.126],[.745,2.10],[.459,2.206],[.442,2.449]];
+  const drink=[[2.266,1.773],[1.921,1.994],[1.55,2.115],[1.15,2.139],[.752,2.20],[.389,2.34],[.098,2.53]];
+  const lift=[[2.266,1.773],[2.143,2.119],[2.133,2.50],[2.231,2.844],[2.538,3.013],[2.88,2.946],[3.2,2.69]];
+  const smell=[[2.266,1.773],[1.934,1.996],[1.688,2.193],[1.63,2.57],[1.757,2.942],[2.023,3.103],[2.289,3.065]];
+  const curl=[[2.266,1.773],[1.940,2.035],[1.58,2.221],[1.235,2.35],[1.024,2.17],[1.108,1.853],[1.375,1.678]];
+  function bend(t,up,down,reach,feed,swing,ground){
+   // Raise a full length trunk in an outward arc, never shortening it
+   // straight through the tusks during the change in direction.
+   const bendOut=4*up*(1-up);
+   for(let i=0;i<7;i++){
+    const k=i/6,w=k*k;
+    const q=hang[i],a=drink[i],b=lift[i],c=smell[i],e=curl[i];
+    const y=q[0]+(a[0]-q[0])*down+(b[0]-q[0])*up+(c[0]-q[0])*reach+(e[0]-q[0])*feed;
+    const z=q[1]+(a[1]-q[1])*down+(b[1]-q[1])*up+(c[1]-q[1])*reach+(e[1]-q[1])*feed;
+    const outward=(c[1]-(b[1]+q[1])*.5)*bendOut;
+    nodes[i].set(swing*w,y-H+ground*w*down+(c[0]-(b[0]+q[0])*.5)*bendOut*.79,z-Z+outward+.064*sin(2*t-k)*w*(1-up-down));
+   }
+   // Turn the tip through the outward tangent when the elephant lifts
+   // its trunk from the water. The down and up tangents are nearly opposed.
+   const theta=-.07+2.32*up-.92*down+1.78*reach+2.21*feed+.34*bendOut;
+   const length=.243+.166*up+.106*down+.024*reach+.077*feed;
+   nodes[5].y=nodes[6].y-length*sin(theta);nodes[5].z=nodes[6].z-length*cos(theta);
+   const arch=4*(up*down+feed*down);
+   nodes[4].z-=.19*arch;nodes[4].y-=.03*arch;
+   for(let j=0;j<=M;j++)path.getPoint(j/M,centers[j]);
+   for(let j=0;j<=M;j++){
+    const p=centers[j];tangent.subVectors(centers[min(M,j+1)],centers[max(0,j-1)]).normalize();
+    vertical.crossVectors(tangent,axis).normalize();horizontal.crossVectors(vertical,tangent);
+    for(let k=j*N;k<(j+1)*N;k++){
+     const a=offsets[2*k],b=offsets[2*k+1];
+     tp.setXYZ(k,p.x+a*horizontal.x+b*vertical.x,p.y+a*horizontal.y+b*vertical.y,p.z+a*horizontal.z+b*vertical.z);
+    }
+   }
+   tip.position.copy(centers[M]);tip.quaternion.setFromRotationMatrix(basis.makeBasis(horizontal,vertical,tangent));
+   tp.needsUpdate=true;trunk.geometry.computeVertexNormals();
+  }
+  let elapsed=0,pace=0,turn=0,disposed=false;
+  function update(dt,{time,gait=0,speed=0,yawRate=0,action='idle',progress=0,look=0,feet,detail=1}={}){
+   if(disposed)return;
+   elapsed=Number.isFinite(time)?time:elapsed+dt;
+   const t=elapsed*(calf?1.21:1)+phase,p=clamp(progress);
+   pace+=(clamp(speed/(.78*scale))-pace)*(1-Math.exp(-dt*9));
+   turn+=(max(-1,min(1,yawRate))*(1-pace)-turn)*(1-Math.exp(-dt*12));
+   const cycle=gait/(scale*2.035),step=cycle*TAU;
+   const amt=band(p,0,.26,.71,1),spray=action==='spray',graze=action==='graze';
+   const play=action==='play'?amt:0,rest=action==='rest'?amt:0,greet=action==='greet'?amt:0;
+   const dust=action==='dust'?amt:0;
+   const up=spray?band(p,.25,.48,.74,.98):action==='trumpet'?amt:play*(.43+.26*sin(t*4));
+   const down=spray?band(p,0,.125,.25,.48):graze?band(p,0,.18,.41,.69):dust*ease((.54-p)/.27);
+   const feed=graze?band(p,.41,.69,.82,1):0;
+   const reach=action==='sniff'?amt:greet*.9;
+   const blink=1-.96*max(0,cos(t*1.38))**164;
+   const bob=.012*sin(1.96*t)+pace*.032*cos(2*step+.2)-.11*rest+.093*play*sin(5*t);
+   const sway=.43*pace*sin(step)+.112*sin(t*2.07)+.25*play*sin(5*t);
+   let avg=0;
+   const height=(x,z,i)=>(typeof feet==='function'?feet(x*scale,z*scale):feet?.[i])||0;
+   for(let i=0;i<4;i++){
+    const {s,front,ox,oz,sole,p:buffer,rest:base,weights,normals,norms}=legs[i];
+    const u=(cycle+(s===1?.5:0)+(front?.77:0))%1,w=clamp((u-.61)/.39);
+    const swing=sin(PI*w)**2;
+    const stomp=play*max(0,sin(5*t+s*1.46))**2*(front?.284:.121);
+    // The front and rear feet step in opposite arcs on a pivot.
+    const phaseOffset=u<.61?1-2*u/.61:2*ease(w)-1;
+    const dx=turn*oz*.194*phaseOffset;
+    const dz=(pace*.62-turn*ox*.194)*phaseOffset+stomp*.41;
+    const floor=height(ox+dx,oz+dz,i)/scale;
+    const lift=floor+(.161*pace+.122*Math.abs(turn))*swing+stomp;
+    avg+=floor*.25;
+    sole.set(ox+dx,lift,oz+dz);
+    for(let j=0;j<base.length;j+=3){
+     const k=weights[j],b=weights[j+1],c=weights[j+2];
+     // Differential of the longitudinal shear, applied to the bind normals.
+     if(detail&&j<16*21*3){
+      const ny=normals[j+1]+(normals[j]*dx+normals[j+2]*dz)*b*.93;
+      const d=1/sqrt(1+(ny-normals[j+1])*(ny+normals[j+1]));
+      norms.setXYZ(j/3,normals[j]*d,ny*d,normals[j+2]*d);
+     }
+     buffer.setXYZ(j/3,base[j]+dx*k+s*.027*b*pace,base[j+1]+lift*k+bob*c,base[j+2]+k*dz+b*((front?-.126:.172)*pace*swing+stomp*(front?.37:-.45)));
+    }
+    buffer.needsUpdate=true;if(detail)norms.needsUpdate=true;
+   }
+   body.position.set(.035*pace*sin(step),bob+avg,0);
+   head.position.set(0,H,Z);
+   head.rotation.set((.017*sin(t*1.41)+.043*pace*sin(step)-.045*up+.084*rest+.045*greet*sin(t*4))*(1-down),max(-.32,min(.32,look))*.78*(1-down)*(1-up*.7)+.026*sin(t*1.5),.028*sin(t*1.3)+.034*pace*sin(step)+dust*.105*sin(t*5));
+   eyeMesh.scale.y=blink*(1-.8*rest);
+   for(let i=0;i<2;i++){
+    const s=i?1:-1;
+    ears[i].rotation.y=s*(.085+.089*sin(t*1.97+.29*s)+.086*pace*cos(step)+(.24*up+.31*play+.28*greet+.28*dust+.18*max(0,sin(t*.83))**5)*sin(8*t+s*.61)-.195*up);
+    ears[i].rotation.z=s*(.05*sin(t*2+.36*s)-.056*rest);
+   }
+   tail.rotation.z=.181*sin(2*t)+pace*.112*sin(step)+(.112+.123*play)*sin(3.11*t);
+   tail.rotation.x=.055+.042*sin(t*3.28)+.058*pace*(1+sin(step));
+   const ground=down?max(-.17,min(.26,(typeof feet==='function'?height(0,2.53,0)/scale-avg:0)-bob)):0;
+   bend(t,up,down,reach,feed,(sway+.20*greet*sin(t*3))*(1-down)*(1-up*.84)*(1-feed),ground);
+  }
+  function getTip(position,direction){
+   tip.localToWorld(position.set(0,0,.035));direction.set(0,0,1).transformDirection(tip.matrixWorld);return position;
+  }
+  function getFeet(points){
+   model.updateWorldMatrix(true,false);
+   for(let i=0;i<4;i++)points[i].copy(legs[i].sole).applyMatrix4(model.matrixWorld);
+   return points;
+  }
+  function dispose(){
+   if(disposed)return;disposed=true;
+   model.removeFromParent();for(const g of geometries)g.dispose();
+   if(--shared.count===0){shared.mat.map.dispose();shared.mat.dispose();skins.delete(T);}
+  }
+  update(0);return {model,update,getFeet,getTip,dispose};
+ }
+ window.TempleElephant={create};
+})();;
+/* Ballistic trunk spray, water displaced by feet, and concentric waves.
+   All three animals share one droplet batch and one ripple batch. */
+(function(){
+ 'use strict';
+ function create(T,world,shore){
+  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const cap=reduced?540:1100,waves=30,segments=26,tau=Math.PI*2,gravity=9.81;
+  const {abs,max,min,sin,cos,sqrt,hypot}=Math;
+  const clamp=v=>max(0,min(1,v)),V=()=>new T.Vector3();
+  // The beach moves by up to 12 cm with the tide. Match the existing
+  // ocean's vertex shader, then interpolate on its actual two triangles
+  // per cell. Sampling a continuous sine at each splash would make the
+  // foam hover above some crests and disappear into others.
+  const ocean=world.scene.getObjectByName('Unbroken ocean horizon');
+  const pos=ocean?.geometry?.attributes.position,coast=ocean?.geometry?.attributes.coast;
+  const seaY=pos?.getY(0),originZ=pos?.getZ(0);
+  let stride=1,timeAtSea=0,tide=0,frameId=0;
+  if(coast)while(stride<coast.count&&coast.getX(stride)>coast.getX(stride-1))stride++;
+  const sectors=(coast?.count||0)/stride;
+  const radius=new Float32Array(pos?.count||0),levels=new Float32Array(radius.length),stamp=new Uint32Array(radius.length);
+  for(let i=0;i<radius.length;i++)radius[i]=hypot(pos.getX(i),pos.getZ(i)-originZ);
+  function vertex(i){
+   if(stamp[i]===frameId)return levels[i];
+   const x=pos.getX(i),z=pos.getZ(i),r=coast.getX(i),t=timeAtSea;
+   const k=clamp((r-4)/41),deep=k*k*(3-2*k);
+   const near=.082*sin(.69*r+1.04*t+.76*sin(.037*x+.019*z)+.30*sin(-.021*x+.048*z-.17*t));
+   const far=.065*sin(.21*x+.14*z-.72*t);
+   levels[i]=tide+near+(far-near)*deep;stamp[i]=frameId;return levels[i];
+  }
+  function height(x,z){
+   if(!coast)return shore.height(x,z);
+   const depth=shore.depth(x,z);
+   if(!(depth>-.121))return NaN;
+   // Resolve the radial sector first. In the basis of its two rays the
+   // four vertices are (R,0), (0,S), (R+d,0), (0,S+d).
+   const f=(Math.atan2(z-originZ,x)/tau+1)*sectors,n=Math.floor(f);
+   let a=(n%sectors)*stride,b=((n+1)%sectors)*stride;
+   const angular=tau/sectors,scaled=hypot(x,z-originZ)/sin(angular);
+   const u=scaled*sin((n+1-f)*angular),v=scaled*sin((f-n)*angular);
+   const end=a+stride-2;
+   while(a<end&&u/radius[a+1]+v/radius[b+1]>1){a++;b++;}
+   const s=v/radius[b],p=u/radius[a+1];
+   let dy;
+   if(s+p<=1){
+    const q=(u-(1-s)*radius[a])/(radius[a+1]-radius[a]);
+    dy=(1-s-q)*vertex(a)+s*vertex(b)+q*vertex(a+1);
+   }else{
+    const q=(v-(1-p)*radius[b])/(radius[b+1]-radius[b]);
+    dy=(1-p-q)*vertex(b)+p*vertex(a+1)+q*vertex(b+1);
+   }
+   return depth+dy>.005?seaY+dy:NaN;
+  }
+  const group=new T.Group();group.name='Elephants · spray and wakes';world.scene.add(group);
+  const stats={activeDrops:0,activeRipples:0,emitted:0,rings:0,impacts:0,sprays:0,bodyHits:0,footfalls:0,draws:0};
+  let seed=9411338;
+  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  function attr(g,name,n,dim){
+   const a=new T.BufferAttribute(new Float32Array(n*dim),dim).setUsage(T.DynamicDrawUsage);
+   g.setAttribute(name,a);return a;
+  }
+  function flush(a,n){a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true;}
+  function batch(g,mat,name,order){
+   const o=new T.Mesh(g,mat);o.name=name;o.renderOrder=order;o.layers.set(1);
+   o.visible=false;o.frustumCulled=false;group.add(o);return o;
+  }
+  // Camera-facing ellipses stretch along projected velocity, retaining a round
+  // glint at the apex and breaking up into thin streaks on the descent.
+  const gd=new T.BufferGeometry(),positions=attr(gd,'position',cap*4,3);
+  const velocity=attr(gd,'waterVelocity',cap*4,4),life=attr(gd,'waterFade',cap*4,2);
+  const corners=[],indices=[];
+  for(let i=0;i<cap*4;i+=4){
+   corners.push(-1,-1,1,-1,1,1,-1,1);indices.push(i,i+1,i+2,i,i+2,i+3);
+  }
+  gd.setIndex(indices);gd.setAttribute('uv',new T.Float32BufferAttribute(corners,2));
+  const tint=new T.Color();
+  const drops=batch(gd,new T.ShaderMaterial({
+   transparent:true,depthWrite:false,uniforms:{waterTint:{value:tint}},
+   vertexShader:`
+    attribute vec4 waterVelocity;
+    attribute vec2 waterFade;
+    varying vec2 bead;
+    varying vec2 fade;
+    void main(){
+     vec4 p=modelViewMatrix*vec4(position,1.);
+     vec2 velocity=(mat3(modelViewMatrix)*waterVelocity.xyz).xy;
+     float speed=length(velocity);
+     vec2 axis=speed>.001?velocity/speed:vec2(0.,1.);
+     float r=waterVelocity.w;
+     vec2 circle=vec2(axis.y,-axis.x)*uv.x+axis*uv.y;
+     p.xy+=circle*r+axis*uv.y*min(.078,speed*.008);
+     bead=circle;fade=waterFade;fade.x*=smoothstep(.3,1.5,-p.z);
+     gl_Position=projectionMatrix*p;
+    }`,
+   fragmentShader:`
+    uniform vec3 waterTint;
+    varying vec2 bead;
+    varying vec2 fade;
+    void main(){
+     float d=dot(bead,bead);
+     float rim=1.-smoothstep(.58,1.,d);
+     vec2 q=bead-vec2(-.26,.37);
+     float glint=(1.-smoothstep(.0,.38,dot(q,q)))*fade.y;
+     float alpha=fade.x*rim*(.58+.35*d+.5*glint);
+     vec3 hue=mix(vec3(.18,.55,.73),vec3(.64,.9,1.),.46+.35*bead.y+.2*d);
+     gl_FragColor=vec4((hue+1.6*glint)*waterTint,min(1.,alpha));
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+    }`
+  }),'Sunlit spray',4);
+  const gw=new T.BufferGeometry(),frame=attr(gw,'position',segments*waves*3,3);
+  const foam=attr(gw,'color',segments*waves*3,4),faces=[];
+  const xs=[],zs=[];
+  for(let i=0;i<segments;i++){xs.push(sin(i*tau/segments));zs.push(cos(i*tau/segments));}
+  for(let i=0;i<waves;i++)for(let j=0;j<segments;j++){
+   const l=(i*segments+j)*3,r=(i*segments+(j+1)%segments)*3;
+   faces.push(l,l+1,r,r,l+1,r+1,l+1,l+2,r+1,r+1,l+2,r+2);
+  }
+  gw.setIndex(faces);
+  const wakes=batch(gw,new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide}),'Wading ripples',3);
+  wakes.material.forceSinglePass=true;
+  const pool=Array.from({length:cap},()=>({})),circles=Array.from({length:waves},()=>({}));
+  let count=0,nWave=0,closed=false,quality=1;
+  function spawn(x,y,z,vx,vy,vz,size,alpha,source,delay=0){
+   if(count>=cap)return;
+   const d=pool[count++];stats.emitted++;
+   d.x=x+vx*delay;d.y=y+vy*delay-.5*gravity*delay*delay;d.z=z+vz*delay;
+   d.vx=vx;d.vy=vy-gravity*delay;d.vz=vz;
+   d.radius=size;d.alpha=alpha;d.owner=source;d.age=delay;d.seed=rnd()*tau;
+  }
+  function wave(x,z,start,end,lifetime,alpha){
+   if(nWave>=waves)return;
+   const q=circles[nWave++];stats.rings++;
+   q.x=x;q.z=z;q.y=height(x,z)+.014;q.start=start;q.end=end;q.time=0;q.duration=lifetime;q.power=alpha;
+  }
+  // A soft crown rises and spreads outwards at contact. Secondary drops do
+  // not spawn more crowns, so the pool stays bounded during family play.
+  function kick(x,y,z,s,force){
+   wave(x,z,.14*s,(.61+force*.34)*s,.75+force*.42,.36+force*.35);
+   if(force>.66)wave(x,z,.12*s,.53*s,1.04,.43);
+   const number=Math.floor((5+24*force)*quality);
+   for(let i=0;i<number;i++){
+    const a=(i+rnd())*tau/number,h=(.7+1.3*rnd())*sqrt(s);
+    spawn(x+.16*s*cos(a),y+.03,z+.16*s*sin(a),cos(a)*h,(.8+force*2.8)*(.44+rnd()*.61)*sqrt(s),sin(a)*h,(.016+rnd()*.034)*s,.94,null);
+   }
+  }
+  const tracked=Array.from({length:3},()=>({
+   tip:V(),direction:V(),lastTip:V(),feet:[V(),V(),V(),V()],last:[V(),V(),V(),V()],wait:[0,0,0,0],planted:[true,true,true,true],
+   initialized:false,lastAction:'',poolTimer:0,emission:0,jet:false,drip:0,forward:V(),base:V()
+  }));
+  function emit(dt,t,a,h){
+   const {model,rig,progress:p,action}=a,s=h.scale=a.kind==='father'?1:a.kind==='calf'?.53:.91;
+   h.base.copy(model.position);h.forward.set(0,0,1).applyQuaternion(model.quaternion);
+   rig.getFeet(h.feet);rig.getTip(h.tip,h.direction);
+   const changed=h.lastAction!==action;
+   if(changed){h.lastAction=action;h.poolTimer=0;h.drip=0;}
+   const playing=action==='play';
+   for(let i=0;i<4;i++){
+    const b=h.feet[i],prev=h.last[i],level=height(b.x,b.z);
+    h.wait[i]-=dt;
+    if(Number.isFinite(level)&&b.y<=level+.025){
+     const dy=b.y-prev.y,travel=hypot(b.x-prev.x,b.z-prev.z);
+     if(h.initialized&&h.wait[i]<=0){
+      const strike=!h.planted[i]||dy<-.26*s*dt;
+      if(strike||travel>.63*s*dt){
+       const force=playing?1:clamp(.27+abs(dy)*.32/dt+.12*a.speed);
+       kick(b.x,level,b.z,s,force);
+       h.wait[i]=playing?.21:.44;stats.footfalls++;
+      }else if(playing&&i<2&&dy<-.014*s*dt){
+       kick(b.x,level,b.z,s,.83);h.wait[i]=.46;stats.footfalls++;
+      }
+     }
+     h.planted[i]=true;
+    }else h.planted[i]=false;
+    prev.copy(b);
+   }
+   const spray=action==='spray',tip=h.tip,d=h.direction;
+   if(spray&&p<.39){
+    const water=height(tip.x,tip.z);
+    h.poolTimer-=dt;
+    if(tip.y<water+.04&&h.poolTimer<=0){
+     wave(tip.x,tip.z,.1*s,.84*s,1.15,.75);h.poolTimer=.34;
+    }else if(tip.y>water+.06&&p>.24){
+     h.drip-=dt;
+     if(h.drip<=0){spawn(tip.x,tip.y,tip.z,0,-.5,0,.032*s,.9,null);h.drip=.09;}
+    }
+   }
+   if(spray&&p>=.48&&p<.74){
+    if(!h.jet){h.jet=true;h.lastTip.copy(tip);h.emission=0;stats.sprays++;}
+    const power=clamp(min((p-.48)*31,(.74-p)*26)),rate=quality*222;
+    h.emission+=dt*rate;
+    const ux=d.z/Math.max(.01,hypot(d.x,d.z)),uz=-d.x/Math.max(.01,hypot(d.x,d.z));
+    while(h.emission>=1){
+     const delay=(--h.emission)/rate,k=delay/dt;
+     const spread=rnd()<.62?.17:.96,twist=sin((t-delay)*9)*.17;
+     const speed=(5.77+.28*sin(t*15)+spread*(rnd()-.5)*2.7)*sqrt(s)*(.6+.4*power);
+     const side=((rnd()-.5)*2.9*spread+twist)*sqrt(s),lift=(rnd()-.5)*1.34*spread;
+     const width=s*(.027+rnd()*.033)*(spread>.5?.65:1);
+     const x=tip.x+k*(h.lastTip.x-tip.x),y=tip.y+k*(h.lastTip.y-tip.y),z=tip.z+k*(h.lastTip.z-tip.z);
+     spawn(x,y,z,d.x*speed+ux*side,d.y*speed+lift,d.z*speed+uz*side,width,.67+.24*power,h,delay);
+    }
+   }else h.jet=false;
+   h.lastTip.copy(tip);h.initialized=true;
+  }
+  // Head and back receive the shower. Deflect droplets laterally off the hide
+  // instead of passing straight through the animal to the sea below.
+  function deflect(d,h){
+   const s=h.scale,f=h.forward,x=(d.x-h.base.x)/s,z=(d.z-h.base.z)/s,y=(d.y-h.base.y)/s;
+   if(y>3.25||y<1.83)return;
+   const across=x*f.z-z*f.x,along=x*f.x+z*f.z;
+   const body=(across/.91)**2+((y-1.98)/1.0)**2+(along/1.55)**2;
+   const brow=(across/.60)**2+((y-2.30)/.86)**2+((along-1.40)/.56)**2;
+   if(min(body,brow)>1.04)return;
+   const sign=across>0?1:-1,q=sqrt(s),v=sign*(1.25+rnd()*1.7)*q;
+   d.owner=null;d.vx=.28*d.vx+v*f.z;d.vz=.28*d.vz-v*f.x;
+   d.vy=(.27+1.68*rnd())*q;d.radius*=.68;d.alpha*=.76;
+   stats.bodyHits++;
+  }
+  function advance(dt){
+   for(let i=count-1;i>=0;i--){
+    const d=pool[i];d.age+=dt;
+    d.x+=dt*d.vx;d.z+=dt*d.vz;d.y+=dt*(d.vy-gravity*.5*dt);d.vy-=gravity*dt;
+    if(d.owner&&d.vy<0)deflect(d,d.owner);
+    const level=d.vy<0&&(!coast||d.y<=seaY+.121)?height(d.x,d.z):NaN;
+    if(d.y<=level||d.age>2.4||(coast&&d.y<seaY-.13)){
+     if(d.y<=level){
+      stats.impacts++;
+      if(d.age>.45&&rnd()<quality*.09)wave(d.x,d.z,.02,.28+rnd()*.17,.46+rnd()*.22,.34+rnd()*.18);
+     }
+     pool[i]=pool[--count];pool[count]=d;
+    }
+   }
+   for(let i=nWave-1;i>=0;i--){
+    const w=circles[i];w.time+=dt;
+    if(w.time>w.duration){circles[i]=circles[--nWave];circles[nWave]=w;}
+   }
+  }
+  function draw(time,env,opacity){
+   const night=env?.time==='night',dusk=env?.time==='sunset';
+   if(night)tint.setRGB(.145,.24,.42);
+   else if(dusk)tint.setRGB(1.1,.69,.48);
+   else tint.setRGB(.95,1.12,1.22);
+   if(env?.weather==='rain')tint.multiplyScalar(.76);
+   for(let i=0;i<count;i++){
+    const d=pool[i],r=d.radius*(1-.26*min(d.age,1));
+    const flash=.3+.7*sin(d.seed+time*8.4)**4;
+    const alpha=opacity*d.alpha*clamp((2.4-d.age)*3);
+    for(let k=i*4;k<i*4+4;k++){
+     positions.setXYZ(k,d.x,d.y,d.z);velocity.setXYZW(k,d.vx,d.vy,d.vz,r);
+     life.setXY(k,alpha,flash);
+    }
+   }
+   if(count){
+    flush(positions,count*4);flush(velocity,count*4);flush(life,count*4);gd.setDrawRange(0,count*6);
+   }
+   wakes.material.color.copy(tint);
+   for(let i=0;i<nWave;i++){
+    const w=circles[i],p=w.time/w.duration;
+    const r=w.start+(w.end-w.start)*(1-(1-p)**1.45);
+    const brightness=w.power*opacity*clamp((1-p)*1.7);
+    const width=(.032+.04*p)*min(1,w.end*1.7);
+    for(let j=0;j<segments;j++){
+     const phase=j*tau/segments,shine=sin(4*phase+2*time+w.x);
+     const rad=r*(1+.034*shine+.022*cos(phase*7-w.z));
+     const x=w.x+rad*xs[j],z=w.z+rad*zs[j];
+     const surface=height(x,z),base=(i*segments+j)*3;
+     const valid=Number.isFinite(surface),y=valid?surface+.014:w.y;
+     const a=valid?brightness*clamp(.71+.40*shine+.17*cos(phase*2-w.z)):0;
+     frame.setXYZ(base,x-width*xs[j],y,z-width*zs[j]);foam.setXYZW(base,.04,.29,.44,0);
+     frame.setXYZ(base+1,x,y+.008,z);foam.setXYZW(base+1,.73,1,1,a);
+     frame.setXYZ(base+2,x+width*xs[j],y,z+width*zs[j]);foam.setXYZW(base+2,.15,.42,.55,0);
+    }
+   }
+   if(nWave){flush(frame,nWave*segments*3);flush(foam,nWave*segments*3);gw.setDrawRange(0,nWave*segments*12);}
+   stats.activeDrops=count;stats.activeRipples=nWave;
+   drops.visible=count>0;wakes.visible=nWave>0;stats.draws=Number(drops.visible)+Number(wakes.visible);
+  }
+  function update(dt,time,actors,cameraPosition,effects=1,ambienceState){
+   if(closed||dt<=0)return;
+   let closest=Infinity;
+   for(const a of actors)if(a.rig&&a.model.visible)closest=min(closest,cameraPosition?cameraPosition.distanceToSquared(a.model.position):0);
+   if(closest>=65*65){
+    if(group.visible){
+     count=nWave=stats.activeDrops=stats.activeRipples=stats.draws=0;
+     for(const h of tracked){h.initialized=false;h.jet=false;}
+     group.visible=false;
+    }
+    return;
+   }
+   const distance=sqrt(closest);group.visible=true;
+   timeAtSea=ocean?.material?.uniforms?.time?.value??(reduced?0:time);
+   tide=.038*sin(.24*timeAtSea);frameId++;
+   quality=(reduced?.44:effects<.6?.64:1)*(distance>34?.52:1);
+   dt=min(dt,.1);advance(dt);
+   for(let i=0;i<actors.length;i++){
+    const a=actors[i],h=tracked[i];
+    if(!a.rig||!a.model.visible||!h)continue;
+    // The front feet can reach the incoming wave before the hips.
+    if(shore.depth(a.model.position.x,a.model.position.z)<-.68&&a.action!=='spray'&&a.action!=='play'){
+     h.initialized=false;h.jet=false;continue;
+    }
+    emit(dt,time,a,h);
+   }
+   draw(time,ambienceState,clamp((65-distance)/19));
+  }
+  function dispose(){
+   if(closed)return;closed=true;group.removeFromParent();
+   for(const obj of [wakes,drops]){obj.geometry.dispose();obj.material.dispose();}
+   count=nWave=stats.activeDrops=stats.activeRipples=stats.draws=0;
+  }
+  return {update,dispose,stats};
+ }
+ window.TempleSplash={create};
+})();;
+/* A pair of adults and a calf roam between the western meadow and the sea. */
+(function(){
+ 'use strict';
+ const {abs,max,min,sin,cos,hypot,atan2,PI}=Math;
+ const clamp=(x,a,b)=>max(a,min(x,b)),angle=a=>atan2(sin(a),cos(a));
+ const words={
+  'zh-CN':['看大象','返回角色'],'zh-TW':['看大象','返回角色'],
+  en:['Watch elephants','Back to player'],ja:['象を観察','戻る'],ko:['코끼리 보기','돌아가기']
+ };
+ function viewer(host,onChange){
+  const panel=document.getElementById('pet-panel');
+  if(!panel)return;
+  const button=document.createElement('button'),exit=document.createElement('button');
+  button.id='elephant-view';exit.id='elephant-exit';button.type=exit.type='button';
+  const style=document.createElement('style');
+  style.textContent=`
+   #game #pet-panel #elephant-view{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;color:#ffedc4;background:linear-gradient(110deg,#ad91552b,#91733c09),#20463c;cursor:pointer;margin:6px 0 9px;min-height:40px;border:1px solid #d4b37796;border-radius:9px;font-size:14px;font-family:inherit;font-weight:600;letter-spacing:.04em}
+   #elephant-view svg{width:24px;height:21px}
+   #game #elephant-exit{display:none;position:absolute;z-index:35;left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));cursor:pointer;pointer-events:auto;background:#0e302bd9;border:1px solid #ffe6a883;border-radius:24px;padding:0 16px;color:#ffefd2;font:500 14px/1.4 system-ui;height:42px}
+   #game.hud-ready[data-view=elephants] #elephant-exit{display:block}
+   #game.hud-ready[data-view=elephants] :is(.ritual-actions,#motion-controls,.interaction,#touch-controls,#chat-toggle,#first-visit,#room-actions,.stone-chess-near,#player-label,#speech-layer,#run-control,.topbar,.merit-panel,.bottom-bar){display:none!important}
+  `;
+  button.innerHTML='<svg aria-hidden="true" viewBox="0 0 28 23" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.45"><path d="M2 14V9C2 4 9 3 13 5C18-1 24 4 24 9v6q0 3 2 1q2 6-4 5q-2 0-2-6l-2-1v6h-4v-5H9v5H5V10M17 4c-7 0-7 6-3 9q4 3 4-5M21 8h.3"/></svg>';
+  const text=document.createElement('span');button.append(text);
+  function render(){const w=words[window.TempleI18n?.locale]||words['zh-CN'];text.textContent=w[0];exit.textContent=w[1];}
+  render();window.TempleI18n?.onChange?.(render);
+  const start=document.getElementById('crane-summon');
+  if(start)start.after(button);else panel.prepend(button);
+  host.append(exit,style);
+  button.addEventListener('click',()=>{
+   document.dispatchEvent(new CustomEvent('temple-ui-open',{detail:'elephants'}));
+   button.blur();onChange(true);
+  });
+  exit.addEventListener('click',()=>{exit.blur();onChange(false);});
+ }
+ // Discs follow the hips, shoulders, ears and proboscis as the elephant
+ // turns. A segment sweep also blocks a fast rider or pet crossing the herd.
+ const body=[[-.95,1.12],[0,1.19],[.96,1.46],[1.83,.89],[2.54,.62],[3.07,.36]];
+ function create(T,world,nav,{seed=Date.now()>>>0}={}){
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const pick=list=>list[Math.floor(random()*list.length)];
+  const terrain=(x,z)=>nav.islandHeight(x,z)+.01;
+  const group=new T.Group();group.name='Western shore · elephant family';world.scene.add(group);
+  const sea=nav.islandLandscape.seaY;
+  const water={
+   depth:(x,z)=>sea-nav.islandHeight(x,z),
+   height:(x,z)=>nav.islandHeight(x,z)<sea?sea:NaN
+  };
+  // Sample the actual triangle mesh of this beach at the requested depth.
+  function tideLine(z,depth){
+   let lo=-192,hi=-150;
+   for(let i=0;i<18;i++){
+    const x=(lo+hi)*.5;
+    if(water.depth(x,z)>depth)lo=x;else hi=x;
+   }
+   return (lo+hi)*.5;
+  }
+  const along=z=>atan2(tideLine(z+1,0)-tideLine(z-1,0),2);
+  let splash=null,shade=null,disposed=false;
+  let age=0,phase='sea',clock=0,linger=26+random()*5,stops=0,fromX=-177,fromZ=147;
+  let observing=false,focusX=-177,focusZ=147,extent=8,inspectTime=0;
+  const target=new T.Vector3(),eye=new T.Vector3();
+  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function member(kind,scale,side,x,z,yaw,action,duration,offset){
+   const a={kind,scale,side,x,z,yaw,action,duration,progress:offset,speed:0,yawRate:0,gait:0,look:0,
+    tx:x,tz:z,facing:yaw,delay:0,arrived:true,offset:random()*13,greetAt:0,blocked:0,rig:null,model:null,
+    discs:body.map(([d,r])=>({d:d*scale,r:r*scale,x:0,z:0})),sinceUpdate:1};
+   a.feet=(lx,lz)=>terrain(a.x+a.cos*lx+a.sin*lz,a.z-a.sin*lx+a.cos*lz)-a.y;
+   sync(a);return a;
+  }
+  function sync(a){
+   a.sin=sin(a.yaw);a.cos=cos(a.yaw);a.y=terrain(a.x,a.z);
+   for(const d of a.discs){d.x=a.x+a.sin*d.d;d.z=a.z+a.cos*d.d;}
+  }
+  const actors=[
+   member('father',1,1,tideLine(153,.41),153,along(153)+PI-.33,'spray',8,.08),
+   member('mother',.91,-1,tideLine(141,.375),141,along(141)+.31,'sniff',3.4,0),
+   member('calf',.53,0,tideLine(147,.183),147,along(147)+.22,'play',4.8,0)
+  ];
+  function canTravel(ax,az,bx,bz,r=.38){
+   if(min(ax,bx)>-82||max(az,bz)<124||min(az,bz)>181)return true;
+   const dx=bx-ax,dz=bz-az,len=dx*dx+dz*dz;
+   for(const a of actors){
+    if(a.x<min(ax,bx)-5||a.x>max(ax,bx)+5||a.z<min(az,bz)-5||a.z>max(az,bz)+5)continue;
+    for(const d of a.discs){
+     const x=d.x-ax,z=d.z-az,u=len?clamp((x*dx+z*dz)/len,0,1):0;
+     if((x-dx*u)**2+(z-dz*u)**2>=(r+d.r)**2)continue;
+     if(!len||x*dx+z*dz>0)return false;
+    }
+   }
+   return true;
+  }
+  // Ground collision is shared with followers without replacing the island's
+  // static navigation or changing a room's validated walking routes.
+  function attach(residents){
+   const canStand=residents.canOccupy,travel=residents.canTravel;
+   residents.canOccupy=(x,z,skip)=>canStand(x,z,skip)&&canTravel(x,z,x,z,.62);
+   residents.canTravel=(x,z,tx,tz,skip)=>travel(x,z,tx,tz,skip)&&canTravel(x,z,tx,tz);
+  }
+  function clear(a,x,z,yaw,obstacles){
+   const sx=sin(yaw),sz=cos(yaw);
+   for(const b of actors){
+    if(b===a||abs(b.x-x)>7.3||abs(b.z-z)>7.3)continue;
+    for(const d of a.discs){
+     const dx=x+sx*d.d,dz=z+sz*d.d;
+     for(const e of b.discs)if((dx-e.x)**2+(dz-e.z)**2<(d.r+e.r+.075)**2)return false;
+    }
+   }
+   for(const p of obstacles){
+    if(!p||abs(x-p.x)>6||abs(z-p.z)>6)continue;
+    for(const d of a.discs){
+     const gap=(x+sx*d.d-p.x)**2+(z+sz*d.d-p.z)**2;
+     if(gap<(d.r+p.r)**2&&gap<=(d.x-p.x)**2+(d.z-p.z)**2)return false;
+    }
+   }
+   return true;
+  }
+  const durations={idle:3.35,graze:5.2,sniff:3.2,rest:6.4,dust:4.8,play:4.0,trumpet:4.3,spray:8,greet:3.2};
+  function act(a,name){
+   a.action=name;a.progress=0;
+   a.duration=durations[name]*(name==='spray'?1:.85+random()*.32);
+  }
+  function wet(a){
+   return water.depth(a.x,a.z)>.10&&water.depth(a.x+a.sin*2.53*a.scale,a.z+a.cos*2.53*a.scale)>.08;
+  }
+  function relax(a){
+   const calf=a.side===0;
+   let name;
+   const atSea=wet(a);
+   if(atSea&&!(phase==='sea'&&clock>linger-5)){
+    if(a.action==='spray')name=calf?'play':pick(['sniff','rest','greet','idle']);
+    else if(a.action==='sniff'||a.action==='play'||random()<.58)name='spray';
+    else name=calf?'play':pick(['sniff','greet','trumpet','idle']);
+   }else if(atSea){
+    name=calf?'play':pick(['greet','rest','idle']);
+   }else{
+    const sandy=nav.islandRadius(a.x,a.z)>.807;
+    const actions=sandy?['sniff','dust','rest','greet',calf?'play':'trumpet']:calf?['play','play','sniff','graze','greet','trumpet']:['graze','graze','sniff','rest','trumpet','idle','greet'];
+    name=pick(actions.filter(s=>s!==a.action));
+   }
+   act(a,name);
+  }
+  // Choose loose destinations instead of looping a patrol. The adults
+  // pause to let the calf catch up, and stop in different places to forage.
+  function choose(){
+   if(phase==='sea')stops=2+Math.floor(random()*2);
+   const swimming=stops--<=0;
+   let x,z;
+   if(swimming){
+    z=141+random()*17;x=tideLine(z,.27);
+   }else if(phase==='sea'){
+    x=-157+random()*12;z=140+random()*17;
+   }else{
+    for(let i=0;i<18;i++){
+     x=-141+random()*8;z=139+random()*8;
+     if(hypot(x-fromX,z-fromZ)>6.5)break;
+    }
+   }
+   const duration=max(5,hypot(x-fromX,z-fromZ)/1.42);
+   fromX=x;fromZ=z;phase=swimming?'wading':'roam';clock=0;
+   linger=swimming?26+random()*12:5+random()*7;
+   for(const a of actors){
+    const s=a.side;
+    a.tz=z+s*(5.64+random()*.52)+(random()-.5)*(swimming?.48:1.05);
+    a.tx=swimming?tideLine(a.tz,s?.38+random()*.07:.175+random()*.045):x+(random()-.5)*3.4;
+    a.facing=swimming?along(a.tz)+(s>0?PI-.27:s<0?.27:.2)+(random()-.5)*.095:
+     s?(s>0?PI:0)+(random()-.5)*2.5:random()*2*PI;
+    a.delay=random()*(s?.84:1.25);
+    a.trip=max(.2,hypot(a.tx-a.x,a.tz-a.z));
+    a.arrived=false;a.blocked=0;
+    a.pace=clamp(hypot(a.tx-a.x,a.tz-a.z)/duration,.67,s?1.68:1.96);
+   }
+  }
+  function step(a,dt,time,obstacles,observer){
+   const calf=!a.side,near=observer&&hypot(observer.x-a.x,observer.z-a.z)<7.7;
+   a.yawRate=0;
+   a.progress=min(1,a.progress+dt/a.duration);
+   if(a.arrived||a.delay>0){
+    a.delay=max(0,a.delay-dt);
+    if(a.progress>=1){if(a.arrived)relax(a);else act(a,'idle');}
+    if(a.arrived&&near&&age>a.greetAt&&a.action!=='spray'){
+     a.greetAt=age+13+random()*8;act(a,calf?'play':'greet');
+    }
+   }else{
+    const dx=a.tx-a.x,dz=a.tz-a.z,dist=hypot(dx,dz);
+    const settling=dist<.085,previous=a.yaw;
+    let desired=settling?a.facing:atan2(dx,dz);
+    // Lead a walking animal around visitors. A resting one can watch them
+    // but never sweeps its trunk through their position.
+    if(!settling){
+     for(const b of obstacles){
+      if(!b)continue;
+      const rx=b.x-a.x,rz=b.z-a.z,along=rx*sin(desired)+rz*cos(desired),side=rx*cos(desired)-rz*sin(desired);
+      const pad=2.2*a.scale+b.r;
+      if(along>0&&along<min(6,dist+1)&&abs(side)<pad)
+       desired-=(side>=0?1:-1)*min(1.35,(pad-abs(side))*.65);
+     }
+     desired+=.115*sin(time*.79+a.offset)*min(1,dist*.35);
+    }
+    const error=angle(desired-previous),limit=(calf?1.65:.96)*dt;
+    const yaw=previous+clamp(error,-limit,limit);
+    let pace=settling?0:min(a.pace,dist*1.55)*max(0,cos(error))**2;
+    // Match progress along each animal's own route. A late starter can
+    // catch up without the others marching on or snapping back to it.
+    const progress=1-dist/a.trip;
+    for(const b of actors){
+     if(a===b||b.arrived)continue;
+     const lead=(progress-1+hypot(b.tx-b.x,b.tz-b.z)/b.trip)*min(a.trip,b.trip);
+     pace*=clamp((2.7-lead)*.72,0,1);
+    }
+    if(calf)pace*=1+.18*sin(2.8*time+a.offset);
+    const speed=a.speed+clamp(pace-a.speed,-dt*1.9,dt*1.26),length=min(dist,speed*dt);
+    const x=a.x+sin(yaw)*length,z=a.z+cos(yaw)*length;
+    if(water.depth(x,z)<(calf?.31:.54)&&clear(a,x,z,yaw,obstacles)){
+     a.yawRate=(yaw-previous)/dt;
+     a.x=x;a.z=z;a.yaw=yaw;a.speed=length/dt;
+     a.gait+=max(length,abs(yaw-previous)*a.scale*2.5);sync(a);a.blocked=0;
+    }else{
+     a.speed=0;a.blocked+=dt;
+     if(a.blocked>2.2){
+      for(const b of actors){b.speed=0;b.delay=0;b.arrived=true;act(b,near?'greet':'sniff');}
+      // A player may be stationary in the middle of the intended route.
+      // Regroup here and choose a fresh destination after a short pause.
+      phase='grass';clock=0;linger=3.2+random()*2;
+     }
+    }
+    if(!a.arrived){
+     if(settling&&abs(error)<.035){a.arrived=true;a.speed=0;relax(a);}
+     else if(a.speed>.07){a.action='walk';a.progress=0;}
+     else if(a.action==='walk'){act(a,'idle');}
+    }
+   }
+   const look=near?clamp(angle(atan2(observer.x-a.x,observer.z-a.z)-a.yaw),-.27,.27):.1*sin(.53*time+a.offset);
+   a.look+=((a.action==='spray'?0:look)-a.look)*(1-Math.exp(-dt*2.9));
+  }
+  // Soft ground contact beneath the belly and feet, even with shadows off.
+  // Conform the three fans to the beach gradient rather than floating planes.
+  function shadows(){
+   const n=20,m=4,vertices=[],rgba=[],indices=[];
+   for(const a of actors){
+    const base=vertices.length/3;
+    for(let i=0;i<=m;i++)for(let j=0;j<n;j++){
+     const k=base+i*n+j,next=base+i*n+(j+1)%n;
+     vertices.push(0,0,0);rgba.push(.043,.026,.021,.41*(1-i*i/(m*m))**2);
+     if(i)indices.push(k-n,k,next,next,next-n,k-n);
+    }
+   }
+   const geo=new T.BufferGeometry(),pos=new T.Float32BufferAttribute(vertices,3);
+   geo.setAttribute('position',pos);geo.setAttribute('color',new T.Float32BufferAttribute(rgba,4));geo.setIndex(indices);
+   const material=new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide,vertexColors:true,depthWrite:false});
+   material.forceSinglePass=true;
+   const mesh=new T.Mesh(geo,material);mesh.layers.set(1);mesh.frustumCulled=false;mesh.renderOrder=-2;group.add(mesh);
+   return {update(){
+    let k=0;
+    for(const a of actors){
+     for(let i=0;i<=m;i++)for(let j=0;j<n;j++){
+      const t=j*2*PI/n,side=cos(t)*i/m*1.64*a.scale,front=(.23+sin(t)*i/m*2.48)*a.scale;
+      const x=a.x+a.cos*side+a.sin*front,z=a.z-a.sin*side+a.cos*front;
+      pos.setXYZ(k++,x,terrain(x,z)+.021,z);
+     }
+    }
+    pos.needsUpdate=true;
+   },dispose(){geo.dispose();material.dispose();}};
+  }
+  function ensure(){
+   if(splash)return;
+   for(const a of actors){
+    a.rig=window.TempleElephant.create(T,a.kind);a.model=a.rig.model;group.add(a.model);
+   }
+   shade=shadows();splash=window.TempleSplash.create(T,world,water);
+  }
+  function update(dt,time,observer,petPosition,cameraPosition,effects,ambienceState,watching,mounted){
+   if(disposed||dt<=0)return;
+   const obstacles=[observer&&{x:observer.x,z:observer.z,r:mounted?1.23:.51},petPosition&&{x:petPosition.x,z:petPosition.z,r:.88}];
+   // Fixed maximum step keeps feet and trunk clearances valid after frame drops.
+   dt=min(dt,.15);
+   for(let remaining=dt;remaining>1e-8;remaining-=.05){
+    const h=min(.05,remaining);age+=h;clock+=h;
+    for(const a of actors)step(a,h,age,obstacles,observer);
+    if(phase==='roam'||phase==='wading'){
+     if(clock>68)for(const a of actors)if(!a.arrived){a.speed=0;a.arrived=true;relax(a);}
+     if(actors.every(a=>a.arrived)){phase=phase==='wading'?'sea':'grass';clock=0;}
+    }else if(clock>linger&&!actors.some(a=>a.action==='spray'))choose();
+   }
+   if(!watching)observing=false;
+   const center=actors[2];
+   const range=watching?0:hypot(cameraPosition.x-center.x,cameraPosition.y-center.y,cameraPosition.z-center.z);
+   group.visible=range<205&&(range<110||!nav.templeIndoorArea(cameraPosition.x,cameraPosition.z));
+   if(group.visible)ensure();
+   if(!splash)return;
+   let moved=false;
+   for(const a of actors){
+    a.sinceUpdate+=dt;
+    a.model.visible=group.visible;
+    if(!group.visible||a.sinceUpdate<(range>110?.25:range>58?.10:0))continue;
+    a.model.position.set(a.x,a.y,a.z);a.model.rotation.y=a.yaw;
+    a.rig.update(min(a.sinceUpdate,.3),{time:age+a.offset,speed:a.speed,yawRate:a.yawRate,gait:a.gait,action:a.action,
+     progress:a.progress,look:a.look,feet:a.feet,detail:range<60?1:0});
+    a.sinceUpdate=0;moved=true;
+   }
+   if(moved)shade.update();
+   splash.update(dt,time,actors,cameraPosition,effects,ambienceState);
+  }
+  // From the sand, frame both adults and the calf with the open sea beyond.
+  function view(camera,dt){
+   if(!observing)inspectTime=0;
+   inspectTime+=dt;
+   const mix=observing?1-Math.exp(-dt*3.35):1;
+   const loX=min(...actors.map(a=>a.x)),hiX=max(...actors.map(a=>a.x));
+   const loZ=min(...actors.map(a=>a.z)),hiZ=max(...actors.map(a=>a.z));
+   focusX+=((loX+hiX)*.5-focusX)*mix;focusZ+=((loZ+hiZ)*.5-focusZ)*mix;
+   const width=(hiZ-loZ)*.5+2.04,depth=(hiX-loX)*.5;
+   const distance=max(7.45,width/(Math.tan(camera.fov*PI/360)*camera.aspect))+.85*depth+1.15;
+   extent+=(distance-extent)*(distance>extent?max(mix,.19):mix);
+   const bearing=.29+(reduced?0:.115*sin(inspectTime*.119)),cy=terrain(focusX,focusZ);
+   const ex=focusX+cos(bearing)*extent,ez=focusZ-sin(bearing)*extent;
+   target.set(focusX,cy+1.68,focusZ);
+   let ey=max(cy+3.72,terrain(ex,ez)+1.58,cy+extent*.34);
+   // Keep a direct view of each body over the bank, including the calf.
+   for(const a of actors)for(let i=1;i<12;i++){
+    const u=i/12,h=terrain(ex+(a.x-ex)*u,ez+(a.z-ez)*u);
+    ey=max(ey,(h+.66-u*(a.y+1.34*a.scale))/(1-u));
+   }
+   eye.set(ex,observing?max(ey,eye.y+(ey-eye.y)*mix):ey,ez);
+   camera.position.copy(eye);camera.lookAt(target);camera.updateMatrixWorld();observing=true;
+  }
+  function diagnostics(){
+   return {phase,actors:actors.map(a=>({kind:a.kind,x:a.x,y:a.y,z:a.z,yaw:a.yaw,speed:a.speed,
+    gait:a.gait,action:a.action,progress:a.progress,depth:water.depth(a.x,a.z)})),water:{...splash?.stats}};
+  }
+  function dispose(){
+   if(disposed)return;
+   disposed=true;group.removeFromParent();shade?.dispose();splash?.dispose();for(const a of actors)a.rig?.dispose();
+  }
+  return {attach,update,view,diagnostics,dispose,canTravel};
+ }
+ window.TempleHerd={create,viewer};
+})();;
 // Flight heights are absolute world Y at the feet. Vertical departure and
 // approach use launch() to validate the column below the cruise envelope.
 window.TempleAirspace = (() => {
@@ -352,6 +1301,8 @@ window.TempleAirspace = (() => {
       for(const pad of nav.templeGardenLayout.pads) stamp(pad.x,pad.z,6,5,nav.templeGroundHeight(pad.x,pad.z)+3.8);
       // Reserve the southern alpaca trail when selecting an outdoor pad.
       obstacles.push({x:12.55,z:43.3,rx:1.8,rz:1.6,round:false});
+      // The western shore is shared with a roaming elephant family.
+      for(let x=-178;x<=-130;x+=4)stamp(x,148,3,20,land(x+3,146)+6.2);
       stamp(0,118,1.3,1.3,land(0,118)+1.8,true);
       stamp(-163.64,125,1.8,1.8,land(-163.64,125)+2.2,true);
       for (const t of nav.islandTrees) {
@@ -2189,6 +3140,7 @@ window.TempleAirspace = (() => {
     const navigation=window.TempleNavigation;
     const voyage=window.TempleVoyage.create(T,world,navigation,ambience);
     const companions=window.TempleIslandCompanions.create(T,world,navigation);
+    const herd=window.TempleHerd.create(T,world,navigation);herd.attach(companions);
     const pets=window.TemplePets.create(T,world,navigation,companions.canOccupy);
     window.TemplePets.mountControls(pets,document.querySelector('.top-actions'),greetCompanion,callCrane);
     const layout=navigation.templeSceneLayout;
@@ -2247,7 +3199,7 @@ window.TempleAirspace = (() => {
     const indoorViews=new Map([['ceiling',caisson],['wealth-ceiling',pavilionCeilings.tea],['scripture-ceiling',pavilionCeilings.scripture]]);
     const initialCeiling=indoorViews.get(initialView);
     let viewedCeiling=initialCeiling??caisson;
-    let overview=initialCeiling?4:ambience?.coastalLookout&&initialView==='coast'?3:0,suppressSceneClick=false;
+    let overview=initialCeiling?4:initialView==='elephants'?5:ambience?.coastalLookout&&initialView==='coast'?3:0,suppressSceneClick=false;
     let reviewCamera=null;
     if(location.hostname==='127.0.0.1'&&location.port==='8782'){
       window.templeReviewCamera=(position,target)=>{reviewCamera=position?{position,target}:null;};
@@ -2282,9 +3234,14 @@ window.TempleAirspace = (() => {
         ceilingButton.setAttribute('aria-pressed',String(overview===4));
         ceilingExit.textContent=t('ceiling.return');
       }
-      $('game').dataset.view=['player','temple','island','coast','ceiling'][overview];
+      $('game').dataset.view=['player','temple','island','coast','ceiling','elephants'][overview];
     }
-    function setOverview(value){overview=value;refreshViewButton();}
+    let snapAfterVisit=false;
+    function setOverview(value){if(overview===5&&value!==5)snapAfterVisit=true;overview=value;refreshViewButton();}
+    window.TempleHerd.viewer($('game'),show=>{
+      if(!started||paused||flight.active||chess?.isBusy||care.active)return;
+      releaseLook();keys.clear();setOverview(show?5:0);
+    });
     refreshViewButton();document.querySelector('.top-actions').prepend(overviewButton);
     overviewButton.addEventListener('click',()=>{setOverview(overview===4?0:(overview+1)%(ambience?.coastalLookout?4:3));keys.clear();dragging=null;});
     const SAVE_KEY = window.TEMPLE_CONFIG?.multiplayer ? 'quiet-temple-rooms-v1' : 'quiet-temple-v1';
@@ -2860,6 +3817,7 @@ window.TempleAirspace = (() => {
         event.preventDefault();keys.add(event.code);return;
       }
       if (event.code === 'Escape') {
+        if(overview===5&&started&&!paused){event.preventDefault();setOverview(0);return;}
         const guest=$('guestbook-panel');
         if(guest&&!guest.hidden){event.preventDefault();$('guestbook-toggle')?.click();$('guestbook-toggle')?.focus();return;}
         event.preventDefault();
@@ -2869,6 +3827,7 @@ window.TempleAirspace = (() => {
       }
       if (typing) return;
       if (!started || paused) return;
+      if(overview===5&&!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))return;
       if(event.code==='KeyF'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
         event.preventDefault();if(!event.repeat)callCrane();return;
       }
@@ -2999,6 +3958,7 @@ window.TempleAirspace = (() => {
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
       if(flight.active){flight.cameraView(camera,dt);return;}
       if(reviewCamera){camera.position.fromArray(reviewCamera.position);camera.lookAt(new T.Vector3().fromArray(reviewCamera.target));camera.updateMatrixWorld();return;}
+      if(overview===5){herd.view(camera,dt);return;}
       if(overview===3){
         const lookout=ambience.coastalLookout;
         camera.position.copy(lookout.position);camera.lookAt(lookout.target);camera.updateMatrixWorld();return;
@@ -3045,7 +4005,7 @@ window.TempleAirspace = (() => {
         if(best&&best.length>eye.distanceTo(desiredCamera)+.4){desiredCamera.copy(best.candidate);cameraAvoidAngle=best.angle;}
        }else cameraAvoidAngle=0;
       }
-      if (immediate) camera.position.copy(desiredCamera); else camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
+      if(immediate||snapAfterVisit){camera.position.copy(desiredCamera);snapAfterVisit=false;} else camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
       protectCamera(eye,camera.position,renderedView);
       if(eye.distanceTo(camera.position)<2.2&&eye.distanceTo(desiredCamera)>3.2)camera.position.copy(desiredCamera);
       const finalFloor=groundHeight(camera.position.x,camera.position.z);if(Number.isFinite(finalFloor))camera.position.y=Math.max(camera.position.y,finalFloor+.5);
@@ -3194,6 +4154,8 @@ window.TempleAirspace = (() => {
         if(!flight.active)pets.update(dt,player.root);
         care.update(dt,clock,camera,!isMoving&&readyToPet());
         voyage.update(dt,clock,camera.position,effectsLevel());
+        herd.update(dt,clock,flight.active?flight.origin:player.root.position,flight.active?null:pets.companion?.anchor.position,
+          camera.position,effectsLevel(),ambience?.state,overview===5,!!companions.mountSubject);
       }
       // Synced prayer tree visual update.
       uploadedProps?.update(started?clock:now/1000,dt,started&&!paused&&!chess?.isBusy?player.root.position:null,camera.position,effectsLevel());
@@ -3311,7 +4273,7 @@ window.TempleAirspace = (() => {
       requestHallDecor();
     }).catch(()=>{});
     addEventListener('online',()=>requestHallDecor(true));
-    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();flight.dispose();care.dispose();voyage.dispose();pets.dispose();}});
+    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();herd.dispose();flight.dispose();care.dispose();voyage.dispose();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
       guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",
@@ -3319,7 +4281,7 @@ window.TempleAirspace = (() => {
       player: { x: +player.root.position.x.toFixed(3), y:+player.root.position.y.toFixed(3), z: +player.root.position.z.toFixed(3), facing: +player.root.rotation.y.toFixed(3) },
       statue:replacementStatue?{...replacementStatue.state}:null,
       uploadedProps:uploadedProps?{...uploadedProps.state}:null,
-      loading:{...TempleAssets.state}, companions:companions.diagnostics(), pets:pets.status(),petting:care.active,flight:flight.state(),voyage:voyage.state,
+      loading:{...TempleAssets.state}, companions:companions.diagnostics(), pets:pets.status(),petting:care.active,flight:flight.state(),voyage:voyage.state,herd:herd.diagnostics(),
       exterior:exterior?{...exterior.state}:null,
       stats: { ...stats }, saveAvailable,
       profile:latestProfile,profileUI:profilePanel?.diagnostics?.(),locale:window.TempleI18n?.locale,roomActivities:roomActivities?.diagnostics?.(),architecture:world.architecture?.state,garden:garden?.state,
@@ -3333,7 +4295,7 @@ window.TempleAirspace = (() => {
       npcCount: npcs.length, worshippers:npcs.map(n=>({mat:n.mat.id,x:n.mat.x,z:n.mat.z})), npcPoses: npcs.map(n => +n.body.rotation.x.toFixed(3)),
       speech: speech ? speech.text : null,
       ambience:ambience?.state,interior:navigation?.templeIndoorArea(player.root.position.x,player.root.position.z),sideRooms:world.sideRooms?.map(r=>r.id),
-      camera: { view:['player','temple','island','coast','ceiling'][Number(overview)],mouseLook:dragging?.pointerType==='mouse',lockedPointer:document.pointerLockElement===renderer.domElement,yaw, pitch, distance,obstructed:cameraObstructed,avoidAngle:cameraAvoidAngle,position:camera.position.toArray() },
+      camera: { view:['player','temple','island','coast','ceiling','elephants'][Number(overview)],mouseLook:dragging?.pointerType==='mouse',lockedPointer:document.pointerLockElement===renderer.domElement,yaw, pitch, distance,obstructed:cameraObstructed,avoidAngle:cameraAvoidAngle,position:camera.position.toArray() },
       audio: audio ? audio.status : null,
       render: { speedMode:'run-only',fps: measuredFPS, frameWindow:lastFrameWindow, pixelRatio:renderer.getPixelRatio(), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, revision: T.REVISION }
     });
