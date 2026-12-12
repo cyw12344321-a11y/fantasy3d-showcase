@@ -1,3 +1,455 @@
+/* Sculpted coastal evergreens. Each sprig is grown at the end of a woody
+   branch. The same leaf atlas and the same trees are used at all qualities. */
+(function(){
+ 'use strict';
+ const {sin,cos,min,max,hypot,PI}=Math;
+ function rng(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);}
+ function atlas(T,bark){
+  const n=bark?128:256,bytes=new Uint8Array(n*n*4),random=rng(43626);
+  if(bark){
+   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const u=i/n*2*PI,v=j/n*2*PI,k=(j*n+i)*4;
+    const x=u+.032*sin(v+2*u)+.017*cos(v*3-u*5)+.011*sin(6*v+7*u);
+    const split=max(0,cos(17*x+sin(u*8)+.41*cos(v*2+u*2)))**8;
+    const l=.96+.067*sin(x*7)+.09*sin(31*x+v)+.18*(random()-.5)-.33*split;
+    bytes[k]=147*l;bytes[k+1]=110*l;bytes[k+2]=81*l;bytes[k+3]=255;
+   }
+  }else{
+   // Lancets with a lighter midrib and a darker half blade. Fill transparent
+   // texels with leaf colour too so distant mips never develop black fringes.
+   for(let k=0;k<bytes.length;k+=4){bytes[k]=119;bytes[k+1]=160;bytes[k+2]=82;}
+   function mark(x,y,a,r,w,l,twig=false){
+    const c=cos(a),s=sin(a),u=r*2;
+    const extentX=Math.ceil(Math.abs(r*c)+Math.abs(w*s)),extentY=Math.ceil(Math.abs(r*s)+Math.abs(w*c));
+    for(let j=max(1,Math.floor(y-extentY));j<min(255,y+extentY);j++)for(let i=max(1,Math.floor(x-extentX));i<min(255,x+extentX);i++){
+     const t=((i-x)*c+(j-y)*s)/u+.5;
+     if(t<0||t>1)continue;
+     const side=((j-y)*c-(i-x)*s)/w;
+     if(Math.abs(side)>(twig?1:4*t*(1-t)*(1.13-.27*t)))continue;
+     const k=(j*n+i)*4,light=l*(twig?1:.81+t*.25+(side<0?.07:-.065)+(Math.abs(side)<.09?.13:0));
+     bytes[k]=(twig?105:124)*light;bytes[k+1]=(twig?100:163)*light;bytes[k+2]=(twig?63:78)*light;bytes[k+3]=255;
+    }
+   }
+   for(let b=0;b<26;b++){
+    const angle=2.4*b+.23*random(),x=128+cos(angle)*(65+random()*41),y=125+sin(angle)*(57+random()*46);
+    const dx=x-128,dy=y-99,a=Math.atan2(dy,dx);
+    mark((128+x)*.5,(99+y)*.5,a,hypot(dx,dy)*.51,1.7,.9,true);
+    for(let j=0;j<19;j++){
+     const t=.16+random()*.89,theta=a+(j%2?1:-1)*(.3+random()*1.5),d=6+random()*15;
+     const py=99+t*dy+sin(theta)*d;
+     mark(128+t*dx+cos(theta)*d,py,theta,7+random()*7,3+random()*3.2,.56+.31*t+.0012*py+.25*random());
+    }
+   }
+  }
+  const t=new T.DataTexture(bytes,n,n);t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;
+  if(bark)t.wrapS=t.wrapT=T.RepeatWrapping;
+  t.colorSpace=T.SRGBColorSpace;t.generateMipmaps=true;t.needsUpdate=true;return t;
+ }
+ function form(T,variant,near,lower=false){
+  const rnd=rng(2798+variant*7073),V=(x,y,z)=>new T.Vector3(x,y,z);
+  const make=()=>({p:[],c:[],uv:[],i:[],n:[]}),wood=make(),leaves=make();
+  function pack(a){
+   const g=new T.BufferGeometry();g.setIndex(a.i);
+   for(const [k,key,d]of[['position','p',3],['color','c',3],['uv','uv',2],['normal','n',3]])
+    g.setAttribute(k,new T.Float32BufferAttribute(a[key],d));
+   g.computeBoundingSphere();return g;
+  }
+  function stem(points,radii,n){
+   let side=V(.9,0,.435),length=0;
+   for(let j=0;j<points.length;j++){
+    const a=points[j],prev=points[max(j-1,0)],next=points[min(points.length-1,j+1)];
+    const dir=next.clone().sub(prev).normalize(),across=V().crossVectors(dir,side).normalize();
+    side=V().crossVectors(across,dir).normalize();
+    length+=a.distanceTo(prev);
+    for(let i=0;i<=n;i++){
+     const ang=2*PI*i/n,d=side.clone().multiplyScalar(cos(ang)).addScaledVector(across,sin(ang));
+     const k=wood.p.length/3,r=radii[j]*(1+.044*sin(ang*3+.5*j));
+     const tone=.66+.11*cos(ang)+.086*sin(ang*4)+.15*min(1,a.y*.8);
+     wood.p.push(a.x+r*d.x,a.y+r*d.y,a.z+r*d.z);wood.n.push(d.x,d.y,d.z);
+     wood.uv.push(i/n,length*.43);wood.c.push(tone,tone,tone);
+     if(j&&i<n)wood.i.push(k-n-1,k-n,k,k-n,k+1,k);
+    }
+   }
+  }
+  // The two crown resolutions share all tips and silhouette-defining sprays.
+  function spray(center,angle,w,h,tilt,tone){
+   const k=leaves.p.length/3;
+   for(const [dx,dy]of[[-1,-1],[1,-1],[1,1],[-1,1]]){
+    const a=dx*w,b=dy*h*sin(tilt),x=center.x+a*cos(angle)-b*sin(angle),z=center.z+a*sin(angle)+b*cos(angle);
+    const y=center.y+dy*h*cos(tilt),light=tone*(1+dy*.17);
+    leaves.p.push(x,y,z);leaves.c.push(light*(.94+dy*.065),light,light*(1.12-dy*.09));
+    leaves.uv.push((dx+1)*.5,(dy+1)*.5);
+    const normal=V(.31*x+(x-center.x)*.51,.91+.35*dy,.31*z+(z-center.z)*.51).normalize();
+    leaves.n.push(normal.x,normal.y,normal.z);
+   }
+   leaves.i.push(k,k+1,k+2,k,k+2,k+3);
+  }
+  const spine=[V(0,-.70,0),V(.02,.095,.012),V(-.048,1.52,.015),V(0,2.8,0),V(.19,3.75,-.03),V(-.1,5,.13),V(-.28,6.48,.21),V(.11,7.68,.09),V(.19,8.82,0)];
+  if(lower){
+   stem([...spine.slice(0,4),V(.074,3.16,-.012)],[.395,.34,.266,.225,.08],near?9:5);
+   if(near)for(let i=0;i<6;i++){
+   const a=i*2.4;
+   stem([V(.13*cos(a),.41,.13*sin(a)),V(.25*cos(a),.085,.25*sin(a)),V(.59*cos(a+.17),-.11,.59*sin(a+.17)),V(.91*cos(a+.28),-.43,.91*sin(a+.28))],[.132,.147,.092,.018],5);
+  }
+   return pack(wood);
+  }
+  stem([V(0,2.55,0),...spine.slice(3)],[.068,.19,.21,.17,.12,.081,.02],near?10:5);
+  const count=variant?12:15;
+  for(let i=0;i<count;i++){
+   const t=i/(count-1),ang=i*2.4+variant*.63+.43*rnd(),j=3+Math.floor(t*4.9);
+   const base=spine[j].clone().lerp(spine[j+1],t*4.9%1);
+   const radius=(1.36+rnd()*.45)*Math.sqrt(1-t*t),lift=4.24+4.6*t+.55*rnd();
+   const tip=V(cos(ang)*radius,lift,sin(ang)*radius);
+   const mid=base.clone().lerp(tip,.48);mid.y-=.20;
+   mid.x+=cos(ang+1.35)*.21;mid.z+=sin(ang+1.35)*.21;
+   const fork=tip.clone().add(V(cos(ang+1.7)*.73,.38,sin(ang+1.7)*.73));
+   const join=mid.clone().lerp(fork,.58);join.y+=.21;
+   const size=(.95+.28*rnd())*(1-.15*t),core=tip.clone().lerp(base,.13);
+   const hue=.44+.37*t+.13*rnd();
+   stem(near?[base,mid,tip]:[base,tip],near?[.115-.047*t,.067,.012]:[.12-.05*t,.014],near?5:3);
+   if(near)stem([mid,join,fork],[.065,.032,.009],4);
+   for(let q=0;q<3;q++){
+    const a=ang+q*1.13;
+    spray(core,a,1.16*size,(variant?.90:1.07)*size,q===2?1.35:(q%2?-.64:.5),hue);
+   }
+   spray(fork,ang+.5,.78*size,.67*size,.74,hue*1.16);
+   if(near){
+    for(let q=0;q<7;q++){
+     const theta=2.4*q+ang,dy=sin(q*1.77+ang);
+     const offset=V(cos(theta)*.67*size,.52*dy*size,sin(theta)*.67*size);
+     spray(core.clone().add(offset),theta+1.1,.59*size,.54*size,1.05+dy*.32,hue*(1.03+.21*dy));
+    }
+    spray(fork,ang+1.95,.67*size,.77*size,-.51,hue*1.15);
+   }
+  }
+  return {wood:pack(wood),leaves:pack(leaves)};
+ }
+ function create(T,world,parent,N,options={}){
+  const root=new T.Group();root.name='Coastal woodland';parent.add(root);
+  const clock={value:0},branches=new T.MeshStandardMaterial({map:atlas(T,true),roughness:1,vertexColors:true});
+  const leafMap=atlas(T,false),depths=new Map();
+  function wind(m,lit){
+   m.customProgramCacheKey=()=> 'coastal-canopy-3-'+lit;
+   m.onBeforeCompile=s=>{
+    s.uniforms.qtTreeTime=clock;
+    s.vertexShader='uniform float qtTreeTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     vec2 origin=instanceMatrix[3].xz;
+     float wind=qtTreeTime*.95+dot(origin,vec2(.123,.252));
+     float swing=sin(wind)+.44*sin(wind*1.7+position.z);
+     float breeze=sin(wind*3.4+position.x*2.5+position.y);
+     transformed.x+=position.y*.006*swing;
+     transformed.y+=.022*uv.y*breeze;`);
+    if(lit)s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',`#include <normal_fragment_begin>
+     normal*=faceDirection;`).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+     #if NUM_HEMI_LIGHTS > 0
+      totalEmissiveRadiance+=diffuseColor.rgb*.13*hemisphereLights[0].skyColor.g;
+     #endif`);
+   };
+  }
+  function foliage(alphaTest){
+   const o={map:leafMap,alphaTest,side:T.DoubleSide};
+   const m=new T.MeshStandardMaterial({...o,roughness:.94,vertexColors:true});
+   const d=new T.MeshDepthMaterial({...o,depthPacking:T.RGBADepthPacking});wind(d,false);depths.set(m,d);
+   wind(m,true);options.coatSnow?.(m);return m;
+  }
+  options.coatSnow?.(branches);
+  const nearMat=foliage(.36),farMat=foliage(.24);
+  const trees=options.trees||N.islandTrees,meshes=[],records=[],pose=new T.Object3D(),tint=new T.Color();
+  function batch(g,m,label,near){
+   const obj=new T.InstancedMesh(g,m,max(1,trees.length));
+   obj.name=label;obj.layers.set(1);obj.receiveShadow=true;obj.castShadow=near;obj.count=0;
+   if(depths.has(m))obj.customDepthMaterial=depths.get(m);
+   obj.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   meshes.push(obj);root.add(obj);return obj;
+  }
+  const bases=[false,true].map(near=>batch(form(T,0,near,true),branches,near?'Root flare and trunk bases':'Distant trunk bases',near));
+  const templates=[0,1].map(i=>[false,true].map(near=>{
+   const tree=form(T,i,near),suffix=(near?' near ':' distant ')+i;
+   return {wood:batch(tree.wood,branches,'Forked evergreen trunks'+suffix,near),leaves:batch(tree.leaves,near?nearMat:farMat,'Wind-swept evergreen canopy'+suffix,near)};
+  }));
+  world.cameraObstacles||=[];
+  for(const [i,t] of trees.entries()){
+   const y=N.islandHeight(t.x,t.z),seed=t.seed||0;
+   if(!Number.isFinite(y))continue;
+   // Separate the lower trunk from the crown. A tall specimen with a
+   // slender collider should keep its crown, not inherit a thick base.
+   const join=max(2.46,.28*t.height),sy=(t.height-join)/7.2;
+   const spread=(t.canopyRadius||min(3.58,t.height*.46))/3.27,base=t.radius/.37;
+   pose.position.set(t.x,y-.02,t.z);pose.rotation.y=seed*PI*2;
+   pose.scale.set(base,join/2.8,base);pose.updateMatrix();
+   const lower=pose.matrix.clone();
+   pose.position.y+=join-2.8*sy;
+   pose.scale.set(spread,sy,spread);pose.updateMatrix();
+   const matrix=pose.matrix.clone();
+   tint.setRGB(.82+seed*.35,.92+sin(seed*5)*.08,.84+cos(seed*5)*.32);
+   records.push({x:t.x,z:t.z,y,near:false,variant:i%2,matrix,lower,tint:tint.clone(),tree:t});
+   world.cameraObstacles.push({x:t.x,z:t.z,y:y+t.height*.33,hx:t.radius,hz:t.radius,hy:t.height*.33,label:'Evergreen trunk'});
+  }
+  let quality=options.quality||'normal',last=null,force=true,select=null;
+  const state={style:'coastal-evergreen-3',trees:records.length,nearTrees:0,farTrees:0,triangles:0,drawCalls:meshes.length,quality};
+  function updateView(camera){
+   if(!camera)return;
+   if(!force&&last&&hypot(last.x-camera.x,last.z-camera.z)<2.4)return;
+   last={x:camera.x,z:camera.z};force=false;
+   const reach=quality==='eco'?33:quality==='hd'?78:54;
+   for(const m of meshes)m.count=0;
+   state.nearTrees=state.farTrees=0;
+   for(const r of records){
+    if(select&&!select(r.tree))continue;
+    r.near=hypot(camera.x-r.x,camera.z-r.z)<reach+(r.near?5:0);
+    const {wood,leaves}=templates[r.variant][Number(r.near)];
+    const trunks=bases[Number(r.near)];trunks.setMatrixAt(trunks.count++,r.lower);
+    wood.setMatrixAt(wood.count++,r.matrix);leaves.setMatrixAt(leaves.count,r.matrix);leaves.setColorAt(leaves.count++,r.tint);
+    if(r.near)state.nearTrees++;else state.farTrees++;
+   }
+   state.triangles=0;state.activeDrawCalls=0;
+   for(const m of meshes){
+    m.visible=m.count>0;if(!m.visible)continue;
+    m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.computeBoundingSphere();
+    state.triangles+=m.count*m.geometry.index.count/3;state.activeDrawCalls++;
+   }
+  }
+  function setQuality(mode){quality=state.quality=mode;force=true;updateView(last);}
+  function filter(fn){select=fn;force=true;updateView(last);}
+  function dispose(){
+   root.removeFromParent();
+   for(const m of meshes){m.geometry.dispose();m.dispose();}
+   for(const m of [...depths.values(),branches,nearMat,farMat])m.dispose();
+   leafMap.dispose();branches.map.dispose();
+  }
+  updateView({x:0,z:38});
+  return {root,meshes,state,updateView,setQuality,filter,dispose,update(time){clock.value=time;}};
+ }
+ window.TempleGrove={create};
+})();
+;
+/* Meadow for both editions. The same cutouts and near blade shapes are used
+   at all resolutions. A rolling grid updates in small batches as we walk. */
+(function(){
+ 'use strict';
+ const {min,max,sin,cos,hypot,imul,PI}=Math,TAU=2*PI,clamp=x=>min(1,max(0,x));
+ const ramp=(a,b,x)=>{const k=clamp((x-a)/(b-a));return k*k*(3-2*k);};
+ function hash(x,z,k){
+  let a=imul(x,0x1f1f1f1f)^imul(z,0x77665543)^imul(k,0x344b2301);
+  a=imul(a^(a>>>16),0x7feb352d);a=imul(a^(a>>>15),0x846ca68b);
+  return ((a^(a>>>16))>>>0)/4294967296;
+ }
+ // Strands are drawn from the root upward. The lighter edge of each curl
+ // catches light. Colour in transparent texels keeps the mips from going black.
+ function fan(T){
+  const w=256,h=128,pixels=new Uint8Array(w*h*4);
+  for(let i=0;i<pixels.length;i+=4)pixels[i]=pixels[i+1]=pixels[i+2]=210;
+  for(let i=0;i<53;i++){
+   const r=k=>hash(71,i,k);
+   const root=.04+.92*r(1),drift=(r(2)-.5)*.32,twist=(r(3)-.5)*.42;
+   const rich=i%7===0,length=.26+r(4)*.64+.07*sin(root*PI),width=1.0+r(5)*(rich?2.1:1.25);
+   const hue=.79+.21*r(6);
+   for(let y=0;y<h*length;y++){
+    const t=y/(h*length),x=w*(root+drift*t+twist*t*t),size=width*(1-t*t)*(.74+.26*sin(PI*t));
+    for(let j=Math.max(0,Math.floor(x-size));j<=Math.min(w-1,Math.ceil(x+size));j++){
+     const k=(j+y*w)*4,a=clamp(size+.52-Math.abs(x-j))*ramp(0,.036,min(j/w,1-j/w));
+     if(a===0)continue;
+     const value=(230+16*t+(j>x?-13:7))*hue;
+     pixels[k]=min(255,value*(rich?1.14:1));pixels[k+1]=value;pixels[k+2]=value*(rich?.87:1);pixels[k+3]=max(pixels[k+3],a*255);
+    }
+   }
+  }
+  const tex=new T.DataTexture(pixels,w,h);tex.name='Wind combed rye';
+  tex.generateMipmaps=true;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.needsUpdate=true;
+  return tex;
+ }
+ function patchGeometry(T,kind){
+  const p=[],n=[],col=[],uv=[],idx=[],C=h=>new T.Color(h);
+  function vertex(x,y,z,color,u=0,v=0,dx=0,dz=0){
+   const inv=1/hypot(dx,1,dz);n.push(dx*inv,inv,dz*inv);
+   p.push(x,y,z);col.push(color.r,color.g,color.b);uv.push(u,v);return p.length/3-1;
+  }
+  function stem(x,z,y,h,theta,lean,w,root,mid,tip,card=false){
+   const dx=cos(theta),dz=sin(theta);
+   const pair=(t,b,c)=>{
+    const a=x+lean*dx*t*t,d=z+lean*dz*t*t;
+    for(const side of [-1,1])vertex(a-side*b*dz,y+h*t,d+side*b*dx,c,(side+1)/2,t,dx*.31,dz*.31);
+   };
+   const b=p.length/3;
+   if(card){
+    for(const t of [0,1])for(let i=0;i<=3;i++){
+     const offset=(i/3-.5)*2,side=offset*w;
+     const bend=(.36-offset*offset)*.135+lean*t*(1.1+offset*.4);
+     vertex(x+dx*bend-dz*side,y+t*h*(1-.32*offset*offset),z+dz*bend+dx*side,t?tip:root,i/3,t,dx*.23,dz*.23);
+     if(i>0&&t===1)idx.push(b+i-1,b+i,b+i+3,b+i,b+i+4,b+i+3);
+    }
+    return;
+   }
+   pair(0,w,root);pair(.53,w*.75,mid);
+   idx.push(b,b+1,b+2,b+1,b+3,b+2);
+   {vertex(x+dx*lean,y+h,z+dz*lean,tip,0,1,dx*.35,dz*.35);idx.push(b+2,b+3,b+4);}
+  }
+  if(kind===0){
+   // Offset the two fans so even at an oblique angle the roots don't line up.
+   stem(-.17,.015,0,.315,.38,.271,.415,C(0x6d8249),null,C(0xb0c964),true);
+   stem(.081,-.080,0,.285,1.88,.259,.395,C(0x627942),null,C(0xabbe6a),true);
+  }else if(kind===1){
+   for(let i=0;i<10;i++){
+    const a=i*2.399,d=.08+.24*hash(i,1,1);
+    stem(d*cos(a),d*sin(a),0,.165+.205*hash(i,1,2),a+.81,.062+.088*hash(i,1,3),
+     .008+.007*hash(i,1,4),C(0x4f633b),C(i%3?0x688842:0x567646),C(i===3?0xccba78:i%2?0xabbc69:0x96ad5f));
+   }
+  }else{
+   function petal(x,y,z,t,length,width,fall,base,end){
+    const u=cos(t)*length,v=sin(t)*length,dx=sin(t)*width,dz=-cos(t)*width;
+    const b=vertex(x,y,z,base);vertex(x+u*.65+dx,y+fall*.5,z+v*.65+dz,end);
+    vertex(x+u,y+fall,z+v,end);vertex(x+u*.65-dx,y+fall*.5,z+v*.65-dz,end);
+    idx.push(b,b+1,b+2,b,b+2,b+3);
+   }
+   for(let k=0;k<3;k++){
+    const x=.12*sin(2.1*k),z=.12*cos(2.1*k),y=.115+k*.023;
+    stem(x,z,0,y,0,.021,.006,C(0x37492b),C(0x485c30),C(0x789855));
+    for(let i=0;i<3;i++)petal(x+.021,y,z,i*TAU/3+k,.066,.029,.022,C(0x456836),C(0x85a856));
+   }
+   if(kind===3)for(let k=0;k<2;k++){
+    const x=k?.115:-.12,z=k?.13:.09,y=k?.32:.265;
+    stem(x,z,0,y,0,.052,.007,C(0x384827),C(0x637e39),C(0x859343));
+    const gold=C(0xe9ac40),white=C(k?0xfff6ce:0xffeaa2);
+    for(let i=0;i<7;i++)petal(x+.052,y,z,i*TAU/7,.041,.012,-.005+.009*sin(i*6),gold,white);
+    const b=vertex(x+.052,y+.011,z,gold);
+    for(let i=0;i<5;i++){vertex(x+.052+.014*cos(i*TAU/5),y,z+.014*sin(i*TAU/5),gold);idx.push(b,b+1+i,b+1+(i+1)%5);}
+   }
+  }
+  const g=new T.BufferGeometry();
+  for(const [key,data] of Object.entries({position:p,normal:n,color:col,uv}))g.setAttribute(key,new T.Float32BufferAttribute(data,key==='uv'?2:3));
+  g.setIndex(idx);return g;
+ }
+ const profiles={eco:[17,24,6,9],normal:[23,32,8,12],hd:[30,41,11,16]};
+ function create(T,N,root,{sunflowers,meadowPatch,shade,quality='normal'}={}){
+  const pitch=.56,half=80,side=half*2+1,grassCapacity=side*side;
+  const grassWork={lastMs:0,maxMs:0,builds:0};
+  const wind={value:0},view={value:new T.Vector3()},fade={value:new T.Vector4()};
+  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function batch(kind,capacity,name){
+   const g=patchGeometry(T,kind);
+   const m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+   if(kind===0){m.map=fan(T);m.alphaTest=.29;}
+   m.customProgramCacheKey=()=> 'island-wind-grass-3-'+kind;
+   m.onBeforeCompile=s=>{
+    s.uniforms.grassTime=wind;s.uniforms.grassCamera=view;s.uniforms.falloffRange=fade;
+    s.vertexShader='uniform float grassTime;uniform vec3 grassCamera;uniform vec4 falloffRange;\n'+s.vertexShader;
+    s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+     vec2 origin=instanceMatrix[3].xz;
+     float r=distance(grassCamera.xz,origin);
+     vec2 ring=falloffRange.${kind===0?'xy':'zw'};
+     float profile=1.-smoothstep(ring.x,ring.y,r);
+     float sway=sin(grassTime*1.12+origin.x*.42+origin.y*.31+.45*sin(origin.y*.9));
+     vec2 along=normalize(vec2(instanceMatrix[0].x,instanceMatrix[2].x));
+     transformed.y*=profile;
+     transformed.xz*=smoothstep(.0,.16,profile);
+     transformed.xz+=along*(position.y*transformed.y)*(.21+.32*sway); `);
+    // Illuminate both faces through the same upward-facing leaf normal.
+    s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\n normal*=faceDirection;');
+   };
+   const mesh=new T.InstancedMesh(g,m,capacity);mesh.name=name;mesh.layers.set(1);
+   mesh.receiveShadow=true;mesh.count=0;mesh.frustumCulled=false;root.add(mesh);
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   mesh.setColorAt(0,new T.Color());mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+   return {mesh,capacity,matrices:new Float32Array(capacity*16),colors:new Float32Array(capacity*3)};
+  }
+  const batches=[
+   batch(0,grassCapacity,'Wind brushed meadow grass'),
+   batch(1,4400,'Curved meadow blades'),batch(2,1200,'Clover rosettes'),batch(3,580,'Cream wildflowers')
+  ];
+  const grassAssetState={ready:true,error:null,source:'island-wind-grass-3',nearTriangles:batches[1].mesh.geometry.index.count/3,
+   farTriangles:batches[0].mesh.geometry.index.count/3,nearInstances:0,farInstances:0,understoryInstances:0};
+  const gxCache=new Int32Array(grassCapacity),gzCache=new Int32Array(grassCapacity),kindCache=new Uint8Array(grassCapacity);
+  const matrices=new Float32Array(grassCapacity*16),tints=new Float32Array(grassCapacity*3);
+  const patches=meadowPatch||((x,z)=>.5+.30*sin(x*.084+sin(z*.11))+.20*cos(z*.137-x*.065));
+  function plant(gx,gz,id){
+   const h=k=>hash(gx,gz,k),x=(gx+.9*(h(1)-.5))*pitch,z=(gz+.9*(h(2)-.5))*pitch;
+   const region=patches(x,z),salt=.5+.28*sin(.71*x+.42*sin(z))+.22*cos(z*.81+x*.21);
+   if(Math.abs(x)<65&&z<37&&z>-32||N.islandRadius(x,z)>.791+(region-.5)*.034)return 1;
+   if(N.islandPathBlend?N.islandPathBlend(x,z)>.05:Math.abs(x)<2.1&&z>64&&z<255)return 1;
+   if(sunflowers&&window.TempleSunflowers?.pathContains(x,z))return 1;
+   if(N.templeGardenLayout.pads.some(p=>Math.abs(x-p.x)<3.3&&Math.abs(z-p.z)<3.3))return 1;
+   const y=N.islandHeight(x,z);if(!Number.isFinite(y))return 1;
+   // Fit the base to the actual terrain slope. Each blade grows vertically.
+   const dx=(N.islandHeight(x+.34,z)-N.islandHeight(x-.34,z))/.68;
+   const dz=(N.islandHeight(x,z+.34)-N.islandHeight(x,z-.34))/.68;
+   const grade=hypot(dx,dz);if(!(grade<.79))return 1;
+   const width=.85+.4*h(3),theta=TAU*h(4),u=width*cos(theta),v=width*sin(theta);
+   const growth=(.64+.59*h(5))*(.72+.61*salt)*(1.08-.27*region)*(1-.76*ramp(.35,.81,grade));
+   const k=id*16;
+   matrices[k]=u;matrices[k+1]=dx*u-dz*v;matrices[k+2]=-v;
+   matrices[k+5]=growth;
+   matrices[k+8]=v;matrices[k+9]=dx*v+dz*u;matrices[k+10]=u;
+   matrices[k+12]=x;matrices[k+13]=y-.016;matrices[k+14]=z;matrices[k+15]=1;
+   const gain=(.76+.28*h(6)+.14*region)*(shade?shade(x,z):1),amber=.53*region+.47*h(7);
+   tints[3*id]=gain*(.70+.58*amber);tints[3*id+1]=gain;tints[3*id+2]=gain*(1.22-.42*amber);
+   const meadow=salt-.2*sin(x*.94+z*.73),sprout=h(8);
+   return meadow>.66&&sprout<.26?4:sprout<.23?3:2;
+  }
+  let centerX=NaN,centerZ=NaN,job=null,radius,span,near;
+  function setQuality(mode){
+   const key=Object.hasOwn(profiles,mode)?mode:'normal';
+   if(grassAssetState.quality===key)return;
+   grassAssetState.quality=key;
+   fade.value.fromArray(profiles[key]);radius=fade.value.y+3.1;near=fade.value.w+3.1;
+   span=Math.ceil(radius/pitch);
+   centerX=centerZ=NaN;job=null;
+  }
+  setQuality(quality);
+  function place(i,id){
+   const b=batches[i],k=b.count;if(k>=b.capacity)return;
+   for(let j=0;j<16;j++)b.matrices[k*16+j]=matrices[id*16+j];
+   for(let j=0;j<3;j++)b.colors[k*3+j]=tints[id*3+j];
+   b.count++;
+  }
+  function commit(){
+   for(const {mesh,count,matrices,colors} of batches){
+    mesh.count=count;
+    for(const [attribute,src,size] of [[mesh.instanceMatrix,matrices,16],[mesh.instanceColor,colors,3]]){
+     attribute.array.set(src.subarray(0,size*count));attribute.clearUpdateRanges();
+     if(count){attribute.addUpdateRange(0,size*count);attribute.needsUpdate=true;}
+    }
+   }
+   grassAssetState.farInstances=batches[0].count;grassAssetState.nearInstances=batches[1].count;
+   grassAssetState.understoryInstances=batches[2].count+batches[3].count;
+   centerX=job.x;centerZ=job.z;job=null;grassWork.builds++;
+  }
+  function updateView(camera){
+   view.value.copy(camera);
+   if(!batches[0].mesh.visible)return;
+   const x=Math.round(camera.x/(pitch*4))*4,z=Math.round(camera.z/(pitch*4))*4;
+   if(job&&(Math.abs(x-job.x)>span||Math.abs(z-job.z)>span))job=null;
+   if(!job){
+    if(x===centerX&&z===centerZ)return;
+    job={x,z,index:0};
+    for(const b of batches)b.count=0;
+   }
+   const start=performance.now(),s=span*2+1,cx=job.x*pitch,cz=job.z*pitch;
+   while(job.index<s*s){
+    const i=job.index++,a=Math.floor(i/s)-span,b=i%s-span;
+    if((a*a+b*b)*pitch*pitch<(radius+.5)**2){
+     const gx=job.x+a,gz=job.z+b,id=((gx%side+side)%side)*side+(gz%side+side)%side;
+     if(!kindCache[id]||gxCache[id]!==gx||gzCache[id]!==gz){
+      gxCache[id]=gx;gzCache[id]=gz;kindCache[id]=plant(gx,gz,id);
+     }
+     if(kindCache[id]>1){
+      const dist=(matrices[id*16+12]-cx)**2+(matrices[id*16+14]-cz)**2;
+      place(0,id);
+      if(dist<near*near){place(1,id);if(kindCache[id]>2)place(kindCache[id]-1,id);}
+     }
+    }
+    if(job.index%32===0&&performance.now()-start>=1.65)break;
+   }
+   if(job.index===s*s)commit();
+   grassWork.lastMs=performance.now()-start;grassWork.maxMs=max(grassWork.maxMs,grassWork.lastMs);
+  }
+  return {grassCapacity,grassAssetState,grassWork,updateView,setQuality,
+   setWeather(mode){for(const b of batches)b.mesh.visible=mode!=='snow';},
+   update(time){wind.value=reduced?0:time;}};
+ }
+ window.TempleGrass={create};
+})();
+;
 /* MIT three-mesh-bvh accelerates the existing camera rays, with the same clipping predicate. */
 (function(){
  'use strict';
@@ -492,30 +944,36 @@
   const device=window.navigator||{};
   const compact=!!window.TempleGate?.eco || (!window.TempleGate?.hd && (device.connection?.saveData ||
     (device.deviceMemory>0&&device.deviceMemory<=4)||(device.hardwareConcurrency>0&&device.hardwareConcurrency<=4)));
-  function source(T,finish){
+  function source(T,finish,small){
     if(!['timber','stone','brocade','meadow'].includes(finish))
       return window.TempleAssets.texture(T,sources[finish]);
     const path='assets/surface-'+finish;
-    return window.TempleAssets.texture(T,path+(compact?'-small':'')+'.webp').catch(error=>{
+    return window.TempleAssets.texture(T,path+(small?'-small':'')+'.webp').catch(error=>{
       if(sources[finish])return window.TempleAssets.texture(T,sources[finish]);
-      if(!compact)return window.TempleAssets.texture(T,path+'-small.webp');
+      // Keep a transient fallback out of the full-resolution cache.
+      if(!small&&finish==='meadow') {
+        requests.delete('meadow:full');
+        return load(T,finish,true);
+      }
+      if(!small)return window.TempleAssets.texture(T,path+'-small.webp');
       throw error;
     });
   }
 
-  function load(T, finish) {
-    if (!requests.has(finish)) {
-      requests.set(finish, source(T,finish).then(texture => {
+  function load(T, finish, small=compact) {
+    const key=finish+(small?':small':':full');
+    if (!requests.has(key)) {
+      requests.set(key, source(T,finish,small).then(texture => {
         texture.colorSpace = finish === 'relief' ? T.NoColorSpace : T.SRGBColorSpace;
-        texture.anisotropy = compact ? 2 : 8;
+        texture.anisotropy = small ? 2 : finish==='meadow' ? 4 : 8;
         if(finish==='meadow')texture.wrapS=texture.wrapT=T.MirroredRepeatWrapping;
         return texture;
       }).catch(error => {
-        requests.delete(finish);
+        requests.delete(key);
         throw error;
       }));
     }
-    return requests.get(finish);
+    return requests.get(key);
   }
 
   function apply(T, material, finish, {repeat=1, tint=0xffffff, bump=.018, roughness=material.roughness}={}) {
@@ -3368,108 +3826,15 @@
  // One instanced canopy batch uses small CC0 leaf cutouts, with opaque rounded
  // leaves retained while the optional texture is loading or unavailable.
  // The lower trunk stays inside the existing navigation radius; forks start overhead.
- function naturalCoastalTrees(T,N,world,root,compact,coatSnow,loadTexture){
-  const wood={p:[],c:[],i:[],uv:[]},tips=[],up=new T.Vector3(0,1,0),tint=new T.Color();
-  function tube(points,radii,sides){
-   const start=wood.p.length/3,ring=sides+1,circumference=Math.PI*2*radii[0];let distance=0;
-   for(let j=0;j<points.length;j++){
-    const here=new T.Vector3(...points[j]),before=new T.Vector3(...points[Math.max(0,j-1)]),after=new T.Vector3(...points[Math.min(points.length-1,j+1)]);
-    if(j)distance+=here.distanceTo(before);
-    const tangent=after.sub(before).normalize(),right=new T.Vector3().crossVectors(Math.abs(tangent.y)>.96?new T.Vector3(0,0,1):up,tangent).normalize(),across=new T.Vector3().crossVectors(tangent,right);
-    for(let k=0;k<=sides;k++){
-     const angle=k*Math.PI*2/sides,groove=1+.045*Math.sin((k%sides)*2.7+j*.6),r=radii[j]*groove;
-     const v=here.clone().addScaledVector(right,Math.cos(angle)*r).addScaledVector(across,Math.sin(angle)*r);
-     wood.p.push(v.x,v.y,v.z);
-     const tone=.82+.09*(.5+.5*Math.cos(angle+.7))+.05*j/points.length;tint.setRGB(tone,tone,tone);
-     wood.c.push(tint.r,tint.g,tint.b);
-     wood.uv.push(k/sides*circumference,distance);
-     if(j<points.length-1&&k<sides){const a=start+j*ring+k,b=a+1,c=b+ring,d=a+ring;wood.i.push(a,b,d,b,c,d);}
-    }
-   }
-  }
-  tube([[0,-.50,0],[.025,1.25,.015],[-.055,2.60,.025],[.035,3.75,.06],[.18,4.80,.04],[.30,5.70,.10]],[.46,.36,.27,.20,.115,.023],10);
-  for(let k=0;k<8;k++){
-   const a=k*2.399+.35,h=3.05+(k%4)*.30,r=1.40+(k%3)*.17;
-   const start=[.01,h,.04],middle=[Math.cos(a)*r*.49,h+.53,Math.sin(a)*r*.49],tip=[Math.cos(a)*r,h+1.14+(k%2)*.22,Math.sin(a)*r];
-   tube([start,middle,tip],[.145-(k%4)*.015,.082,.014],6);
-   const fork=[tip[0]+Math.cos(a+.70)*.45,tip[1]+.48,tip[2]+Math.sin(a+.70)*.45];
-   tube([middle,fork],[.061,.010],5);tips.push({point:tip,angle:a},{point:fork,angle:a+.70});
-  }
-  tube([[.18,4.80,.04],[-.42,5.24,-.30]],[.061,.012],6);
-  tips.push({point:[.30,5.70,.10],angle:1.2},{point:[-.42,5.24,-.30],angle:3.7});
-  const woodGeometry=new T.BufferGeometry();woodGeometry.setAttribute('position',new T.Float32BufferAttribute(wood.p,3));woodGeometry.setAttribute('color',new T.Float32BufferAttribute(wood.c,3));woodGeometry.setAttribute('uv',new T.Float32BufferAttribute(wood.uv,2));woodGeometry.setIndex(wood.i);woodGeometry.computeVertexNormals();
-  const lp=[],lc=[],li=[],green=new T.Color(0x657d52),shade=new T.Color(0x4b613e),newGrowth=new T.Color(0x82916a),twigColour=new T.Color(0x626d47),leafTint=new T.Color();
-  const leafVertex=(p,colour,gain=1)=>{const i=lp.length/3;lp.push(...p);lc.push(colour.r*gain,colour.g*gain,colour.b*gain);return i;};
-  // Shared vertices soften the light across each cupped, oval leaf. The eight
-  // outline segments keep rounded shoulders without adding transparent cards.
-  const outline=[[0,0],[.20,.65],[.48,1],[.79,.73],[1,0],[.79,-.73],[.48,-1],[.20,-.65]],leafCount=compact?10:14;
-  for(let k=0;k<leafCount;k++){
-   const a=k*2.399+.17*Math.sin(k*1.7),ring=k===leafCount-1?0:.22+(k%3)*.075,dx=Math.cos(a),dz=Math.sin(a),x=dx*ring,z=dz*ring,y=k===leafCount-1?.16:(k%3)*.075;
-   const length=.61+(k%4)*.066,width=.235+(k%3)*.030,droop=.055+(k%3)*.012;
-   const surface=(t,side)=>[x+dx*length*t-dz*width*side,y+.085*Math.sin(Math.PI*t)-droop*t*t-.035*Math.abs(side),z+dz*length*t+dx*width*side];
-   leafTint.copy(green).lerp(newGrowth,.10+(k%4)*.085).lerp(shade,(k%3)*.045);
-   const ridge=surface(.48,0);ridge[1]+=.035;
-   const centre=leafVertex(ridge,leafTint,1.045),edge=outline.map(([t,side])=>leafVertex(surface(t,side),leafTint,.94+.035*t));
-   for(let j=0;j<edge.length;j++)li.push(centre,edge[j],edge[(j+1)%edge.length]);
-   // Every petiole still starts at the actual supporting branch endpoint.
-   const stemA=leafVertex([-dz*.010,0,dx*.010],twigColour),stemB=leafVertex([dz*.010,0,-dx*.010],twigColour),stemC=leafVertex([x+dz*.005,y,z-dx*.005],twigColour),stemD=leafVertex([x-dz*.005,y,z+dx*.005],twigColour);
-   li.push(stemA,stemB,stemD,stemB,stemC,stemD);
-  }
-  const leafGeometry=new T.BufferGeometry();leafGeometry.setAttribute('position',new T.Float32BufferAttribute(lp,3));leafGeometry.setAttribute('color',new T.Float32BufferAttribute(lc,3));leafGeometry.setIndex(li);leafGeometry.computeVertexNormals();
-  // Curved 3x3 patches retain the same eight leaf triangles as the fallback.
-  // The photographed leaf's own opacity determines its finely serrated outline.
-  const photo={p:[],c:[],uv:[],i:[]};
-  const vertex=(p,u,v,colour)=>{const i=photo.p.length/3;photo.p.push(...p);photo.uv.push(u,v);photo.c.push(...colour);return i;};
-  for(let k=0;k<leafCount;k++){
-   const a=k*2.399+.17*Math.sin(k*1.7),ring=k===leafCount-1?0:.22+(k%3)*.075,dx=Math.cos(a),dz=Math.sin(a),x=dx*ring,z=dz*ring,y=k===leafCount-1?.16:(k%3)*.075;
-   const length=.43+(k%4)*.038,width=.185+(k%3)*.018,droop=.055+(k%3)*.012,start=photo.p.length/3;
-   for(let row=0;row<3;row++)for(let side=-1;side<=1;side++){
-    const t=row/2,fold=.11*Math.sin(Math.PI*t)-droop*t*t-.035*Math.abs(side),tone=.86+(k%4)*.035;
-    vertex([x+dx*length*t-dz*width*side,y+fold,z+dz*length*t+dx*width*side],(side+1)/2,t,[tone*.76,tone,tone*1.05]);
-   }
-   for(let row=0;row<2;row++)for(let side=0;side<2;side++){const a=start+row*3+side;photo.i.push(a,a+1,a+3,a+1,a+4,a+3);}
-   const stem=[.56,.48,.31],a0=vertex([-dz*.010,0,dx*.010],.5,.5,stem),b0=vertex([dz*.010,0,-dx*.010],.5,.5,stem),c0=vertex([x+dz*.005,y,z-dx*.005],.5,.5,stem),d0=vertex([x-dz*.005,y,z+dx*.005],.5,.5,stem);photo.i.push(a0,b0,d0,b0,c0,d0);
-  }
-  const photoGeometry=new T.BufferGeometry();photoGeometry.setAttribute('position',new T.Float32BufferAttribute(photo.p,3));photoGeometry.setAttribute('color',new T.Float32BufferAttribute(photo.c,3));photoGeometry.setAttribute('uv',new T.Float32BufferAttribute(photo.uv,2));photoGeometry.setIndex(photo.i);photoGeometry.computeVertexNormals();
-  const woodMaterial=new T.MeshStandardMaterial({color:0x786953,vertexColors:true,roughness:.96}),leafMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.88});
-  const clock={value:0};leafMaterial.customProgramCacheKey=()=> 'natural-coastal-leaves-ph-1';
-  leafMaterial.onBeforeCompile=shader=>{
-   shader.uniforms.canopyTime=clock;shader.vertexShader='uniform float canopyTime;\n'+shader.vertexShader;
-   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-    vec3 origin=instanceMatrix[3].xyz;
-    float flutter=sin(canopyTime*.72+origin.x*.37+origin.z*.23);
-    transformed.y+=flutter*.025*length(position.xz);`);
-   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n#if NUM_HEMI_LIGHTS > 0\n totalEmissiveRadiance+=diffuseColor.rgb*.12*hemisphereLights[0].skyColor.g;\n#endif');
-  };
-  coatSnow(leafMaterial);coatSnow(woodMaterial);
-  const sprays=compact?14:18,branches=new T.InstancedMesh(woodGeometry,woodMaterial,N.islandTrees.length),foliage=new T.InstancedMesh(leafGeometry,leafMaterial,N.islandTrees.length*sprays),pose=new T.Object3D();
-  branches.name='Coastal trees with tapered natural forks';foliage.name='Open coastal canopies with folded leaves';
-  for(const mesh of[branches,foliage]){mesh.layers.set(1);mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);}
-  for(let i=0;i<N.islandTrees.length;i++){
-   const tree=N.islandTrees[i],ground=N.islandHeight(tree.x,tree.z),yaw=tree.seed*Math.PI*2,sy=tree.height/6,cs=Math.cos(yaw),sn=Math.sin(yaw);
-   pose.position.set(tree.x,ground,tree.z);pose.rotation.set(0,yaw,0);pose.scale.set(1,sy,1);pose.updateMatrix();branches.setMatrixAt(i,pose.matrix);
-   for(let j=0;j<sprays;j++){
-    const tip=tips[compact&&j>=12?j+4:j],v=tip.point,variation=.5+.5*Math.sin(i*7.31+j*4.13),width=.94+variation*.32;
-    pose.position.set(tree.x+cs*v[0]+sn*v[2],ground+v[1]*sy,tree.z-sn*v[0]+cs*v[2]);
-    pose.rotation.set(-.28+variation*.56,yaw+tip.angle+tree.seed*.7,(variation-.5)*.55);pose.scale.set(width,.95+variation*.3,width);pose.updateMatrix();foliage.setMatrixAt(i*sprays+j,pose.matrix);
-    tint.setRGB(.85+variation*.15,.88+variation*.12,.79+variation*.15);foliage.setColorAt(i*sprays+j,tint);
-   }
-   world.cameraObstacles.push({x:tree.x,y:ground+tree.height*.32,z:tree.z,hx:tree.radius,hy:tree.height*.32,hz:tree.radius,label:'Coastal tree trunk'});
-  }
-  branches.computeBoundingSphere();foliage.computeBoundingSphere();
-  const state={style:'natural-coastal-ph-1',trees:N.islandTrees.length,spraysPerTree:sprays,triangles:N.islandTrees.length*(wood.i.length/3+li.length/3*sprays),drawCalls:2,texturedLeaves:false};
-  woodMaterial.userData.assetMap='assets/nature/bark-brown-color-1k.webp';woodMaterial.userData.assetNormal='assets/nature/bark-brown-normal-512.webp';
-  leafMaterial.userData.assetMap='assets/nature/shrub-03-leaf-256.webp';
-  loadTexture(woodMaterial.userData.assetMap,true,true,map=>{woodMaterial.map=map;woodMaterial.color.set(0xffffff);woodMaterial.needsUpdate=true;});
-  loadTexture(woodMaterial.userData.assetNormal,false,true,map=>{woodMaterial.normalMap=map;woodMaterial.normalScale.set(.38,.38);woodMaterial.needsUpdate=true;});
-  loadTexture(leafMaterial.userData.assetMap,true,false,map=>{leafMaterial.map=map;leafMaterial.alphaTest=.42;leafMaterial.needsUpdate=true;foliage.geometry=photoGeometry;foliage.computeBoundingSphere();leafGeometry.dispose();state.texturedLeaves=true;});
-  return {update:time=>{clock.value=time;},branches,foliage,photoGeometry,leafMaterial,state};
+ function naturalCoastalTrees(T,N,world,root,compact,coatSnow){
+  return window.TempleGrove.create(T,world,root,N,{coatSnow,compact});
  }
 
  function authoredRainforestTrees(T,N,root,compact,coatSnow,fallback){
   const path='assets/nature/tree-small-02-game.glb',clock={value:0},batches=[],lods=new Uint8Array(N.islandTrees.length),pose=new T.Object3D();
   const state={ready:false,source:'Poly Haven Tree Small 02 / CC0',trees:N.islandTrees.length,nearTrees:0,farTrees:0,nearTriangles:0,farTriangles:0,error:null};
-  let lastView=null,referenceHeight=1,baseY=0,trunkRadius=.2;
+  let lastView=null,referenceHeight=1,baseY=0,trunkRadius=.2,spread=0,quality='normal';
+  const usePhoto=t=>t.id.startsWith('rainforest-tree-')&&t.seed<.31;
   const wind=material=>{material.customProgramCacheKey=()=> 'rainforest-photo-leaf-wind-1';material.onBeforeCompile=shader=>{
    shader.uniforms.forestTime=clock;shader.vertexShader='uniform float forestTime;\n'+shader.vertexShader;
    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -3480,17 +3845,18 @@
    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n#if NUM_HEMI_LIGHTS > 0\n totalEmissiveRadiance+=diffuseColor.rgb*.10*hemisphereLights[0].skyColor.g;\n#endif');
   };};
   function updateView(view){
-   if(!state.ready)return;
+   fallback.updateView(view);
+   if(!state.ready){lastView={x:view.x,z:view.z};return;}
    if(lastView&&Math.hypot(view.x-lastView.x,view.z-lastView.z)<1)return;
-   lastView={x:view.x,z:view.z};const nearDistance=compact?24:40,maxDistance=compact?180:240;
+   lastView={x:view.x,z:view.z};const nearDistance=quality==='eco'?25:quality==='hd'?60:42;
    for(const batch of batches)batch.mesh.count=0;
    state.nearTrees=state.farTrees=0;
    for(let i=0;i<N.islandTrees.length;i++){
     const tree=N.islandTrees[i],distance=Math.hypot(tree.x-view.x,tree.z-view.z);
-    if(distance>maxDistance)continue;
+    if(!usePhoto(tree))continue;
     const level=distance<(lods[i]===1?nearDistance+4:nearDistance)?1:2;lods[i]=level;
     if(level===1)state.nearTrees++;else state.farTrees++;
-    const sy=tree.height/referenceHeight,sxz=Math.min(sy,Math.max(.65,.47/trunkRadius));
+    const sy=tree.height/referenceHeight,sxz=Math.min(sy,.47/trunkRadius,Math.min(3.6,tree.height*.36)/spread);
     pose.position.set(tree.x,N.islandHeight(tree.x,tree.z)-.28-baseY*sy,tree.z);pose.rotation.set(0,tree.seed*Math.PI*2,0);pose.scale.set(sxz,sy,sxz);pose.updateMatrix();
     for(const batch of batches)if(batch.level===level)batch.mesh.setMatrixAt(batch.mesh.count++,pose.matrix);
    }
@@ -3509,38 +3875,36 @@
     for(const material of materials)if(!prepared.has(material)){
      prepared.add(material);material.roughness=Math.max(.84,material.roughness||0);material.metalness=0;
      if(leafy){material.side=T.DoubleSide;material.transparent=false;material.alphaTest=Math.max(.35,material.alphaTest||0);wind(material);}
-     for(const map of[material.map,material.normalMap,material.roughnessMap])if(map)map.anisotropy=compact?2:4;
+     for(const map of[material.map,material.normalMap,material.roughnessMap])if(map)map.anisotropy=4;
      coatSnow(material);material.needsUpdate=true;
     }
-    const mesh=new T.InstancedMesh(geometry,object.material,N.islandTrees.length);mesh.name='Rainforest '+(level===1?'near ':'far ')+object.name;mesh.layers.set(1);mesh.count=0;mesh.castShadow=level===1||!compact;mesh.receiveShadow=true;
+    const mesh=new T.InstancedMesh(geometry,object.material,N.islandTrees.length);mesh.name='Rainforest '+(level===1?'near ':'far ')+object.name;mesh.layers.set(1);mesh.count=0;mesh.castShadow=level===1;mesh.receiveShadow=true;
     if(leafy&&materials.length===1){const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map:materials[0].map,alphaMap:materials[0].alphaMap,alphaTest:materials[0].alphaTest,side:T.DoubleSide});wind(depth);mesh.customDepthMaterial=depth;}
     root.add(mesh);batches.push({mesh,level});const triangles=(geometry.index?.count||geometry.attributes.position.count)/3;
     if(level===1)state.nearTriangles+=triangles;else state.farTriangles+=triangles;
+    const points=geometry.attributes.position;
+    for(let i=0;i<points.count;i++)spread=Math.max(spread,Math.hypot(points.getX(i),points.getZ(i)));
     if(level===1&&!leafy){const p=geometry.attributes.position;for(let i=0;i<p.count;i++){const y=p.getY(i)-baseY;if(y>=0&&y<.8)trunkRadius=Math.max(trunkRadius,Math.hypot(p.getX(i),p.getZ(i)));}}
    });
    if(!batches.length)throw Error('Rainforest tree geometry empty');
-   fallback.branches.visible=fallback.foliage.visible=false;state.ready=true;state.height=referenceHeight;state.trunkRadius=trunkRadius;updateView(lastView||{x:0,z:120});
-  }).catch(error=>{state.error=String(error?.message||error);for(const batch of batches){root.remove(batch.mesh);batch.mesh.geometry.dispose();}batches.length=0;fallback.branches.visible=fallback.foliage.visible=true;}):Promise.resolve();
-  return {state,ready,updateView,update:time=>{clock.value=time;}};
+   if(!(spread>0&&Number.isFinite(spread)))throw Error('Invalid crown radius');
+   fallback.filter(t=>!usePhoto(t));
+   state.ready=true;state.trees=N.islandTrees.filter(usePhoto).length;state.height=referenceHeight;state.trunkRadius=trunkRadius;
+   const camera=lastView||{x:0,z:120};lastView=null;updateView(camera);
+  }).catch(error=>{state.error=String(error?.message||error);for(const batch of batches){root.remove(batch.mesh);batch.mesh.geometry.dispose();}batches.length=0;fallback.filter(null);}):Promise.resolve();
+  function setQuality(mode){
+   quality=mode;fallback.setQuality(mode);
+   const view=lastView;lastView=null;if(view)updateView(view);
+  }
+  return {state,ready,updateView,setQuality,update:time=>{clock.value=time;}};
  }
 
  window.TempleIslandLandscape={create(T,world,parent){
   const N=window.TempleNavigation,G=N.islandLandscape,root=new T.Group();root.position.y=-N.templeSceneLayout.assetOffsetY;root.name='Continuous coastal meadow';parent.add(root);
   const snowCover={value:0};
   const coastSnowY=(G.seaY+.28).toFixed(2),fullSnowY=(G.seaY+1.04).toFixed(2);
-  const compactMeadow=!!window.matchMedia?.('(pointer: coarse)').matches || (window.navigator?.deviceMemory||8)<=4;
-  const textureState={requested:[],loaded:[],failed:[]};
-  function loadTexture(path,colour,repeat,apply){
-   textureState.requested.push(path);
-   const promise=window.TempleAssets?.texture?window.TempleAssets.texture(T,path):typeof Image!=='undefined'?new T.TextureLoader().loadAsync(path):null;
-   if(!promise)return Promise.resolve(null);
-   return Promise.resolve(promise).then(texture=>{
-    texture.colorSpace=colour?T.SRGBColorSpace:T.NoColorSpace;
-    if(repeat)texture.wrapS=texture.wrapT=T.RepeatWrapping;
-    texture.anisotropy=compactMeadow?2:4;texture.userData.sourcePath=path;texture.needsUpdate=true;
-    apply(texture);textureState.loaded.push(path);return texture;
-   }).catch(()=>{textureState.failed.push(path);return null;});
-  }
+  let quality=window.TempleGate?.eco?'eco':window.TempleGate?.hd?'hd':'normal';
+  const compactMeadow=quality==='eco';
   const tracks=snowTracks(T,N,root,compactMeadow);
   const sheltered=N.templeSceneLayout.zones.map(({bounds:[a,b,c,d]})=>
    `(p.x>=${a.toFixed(2)}&&p.x<=${b.toFixed(2)}&&p.z>=${c.toFixed(2)}&&p.z<=${d.toFixed(2)})`).join('||');
@@ -3569,153 +3933,147 @@
    };
   }
   const openStone=`(p.y<4.5&&(${sheltered})?0.:.98)`;
-  const p=[],col=[],indices=[],uv=[],coverage=[],sand=new T.Color(0xd8c7a7),grass=new T.Color(0x788461),sage=new T.Color(0x505f42),hay=new T.Color(0x918b65),soil=new T.Color(0x75654c),rock=new T.Color(0x90958a),wetSand=new T.Color(0x8c8f80),c=new T.Color();
+  // A single-channel, mipmapped light mask keeps the trees connected to
+  // the ground when hardware shadows are unavailable. Sample the same mask
+  // at grass roots so the blades follow dappled shade into the grove.
+  const size=1024,shadePixels=new Uint8Array(size*size);
+  const sx=size/(G.step*(G.columns-1)),sz=size/(G.step*(G.rows-1));
+  function paintShade(x,z,r,amount){
+   const u=(x-G.x0)*sx-.5,v=(z-G.z0)*sz-.5,rx=r*sx,rz=r*sz;
+   for(let j=Math.max(0,Math.floor(v-rz));j<=Math.min(size-1,v+rz);j++){
+    const dz=1-((v-j)/rz)**2;
+    for(let i=Math.max(0,Math.floor(u-rx));i<=Math.min(size-1,u+rx);i++){
+     const k=i+j*size,f=dz-((u-i)/rx)**2;
+     if(f>0)shadePixels[k]+=Math.round((255-shadePixels[k])*amount*f*f);
+    }
+   }
+  }
+  for(const tree of N.islandTrees){
+   const {x,z,height,seed}=tree,r=tree.canopyRadius||height*.26;
+   paintShade(x,z,1.1+tree.radius,.53);
+   paintShade(x,z,r*1.31,.30);
+   for(let i=0;i<5;i++){
+    const a=seed*6.28+i*2.4,d=r*(.28+i*.10);
+    paintShade(x+.128*height+Math.cos(a)*d,z-.14*height+Math.sin(a)*d,r*(.73+i*.052),.23);
+   }
+  }
+  for(const item of [...(N.templeGardenLayout?.treeObstacles||[]),...(N.islandForest?.rocks||[])])
+   paintShade(item.x,item.z,.64+item.radius*1.25,.46);
+  const shade=(x,z)=>1-.00213*(shadePixels[Math.floor((z-G.z0)*sz)*size+Math.floor((x-G.x0)*sx)]||0);
+  const canopy=new T.DataTexture(shadePixels,size,size,T.RedFormat);
+  canopy.name='Canopy shelter';canopy.generateMipmaps=true;canopy.magFilter=T.LinearFilter;
+  canopy.minFilter=T.LinearMipmapLinearFilter;canopy.needsUpdate=true;
+  const groundCover=[];
+  const p=[],col=[],indices=[],sand=new T.Color(0xd8c7a7),grass=new T.Color(0x698148),sage=new T.Color(0x345635),
+   hay=new T.Color(0x9b9b58),rock=new T.Color(0x90958a),wetSand=new T.Color(0x8c8f80),trailSoil=new T.Color(0x998662),c=new T.Color();
   const smooth=(a,b,x)=>{const t=T.MathUtils.clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
-  // Broad patches persist into the distance as the camera-local blades fade.
-  const meadowPatch=(x,z)=>.5+.30*Math.sin(x*.084+Math.sin(z*.11))+.20*Math.cos(z*.137-x*.065);
-  const meadowCluster=(x,z)=>.5+.25*Math.sin(x*.31+Math.sin(z*.19))+.18*Math.cos(z*.37-x*.13);
+  const meadowPatch=(x,z)=>.5+.25*Math.sin(x*.084+Math.sin(z*.11))+.17*Math.cos(z*.137-x*.065)+.08*Math.sin(z*.38+Math.sin(x*.42));
   for(let j=0;j<G.rows;j++)for(let i=0;i<G.columns;i++){
    const x=G.x0+i*G.step,z=G.z0+j*G.step,y=N.islandVertexHeight(x,z),r=N.islandRadius(x,z),slope=Math.hypot(N.islandVertexHeight(x+1,z)-N.islandVertexHeight(x-1,z),N.islandVertexHeight(x,z+1)-N.islandVertexHeight(x,z-1))/2;
    const patch=meadowPatch(x,z);
    p.push(x,y,z);
-   uv.push(x/2.8,z/2.8);coverage.push((1-smooth(.76,.845,r))*(1-smooth(.50,.95,slope)));
-   c.copy(sage).lerp(grass,smooth(.04,.71,patch)).lerp(hay,smooth(.57,1.,patch)*.65);
-   c.lerp(soil,(1-smooth(.20,.38,meadowCluster(x,z)))*.34);
-   const trail=smooth(60,72,z)*(1-smooth(248,260,z))*(1-smooth(1.5,3.1,Math.abs(x)));c.lerp(soil,trail*.9);coverage[coverage.length-1]*=1-trail;
+   c.copy(sage).lerp(grass,smooth(.045,.65,patch)).lerp(hay,smooth(.56,1.,patch)*.53);
    c.lerp(sand,smooth(.769,.852,r+(patch-.5)*.025));
    if(r<.79)c.lerp(rock,smooth(.35,.8,slope)*.45);
    if(r>.85)c.lerp(wetSand,1-smooth(G.seaY+.05,G.seaY+1.45,y));
-   c.multiplyScalar(.97+.025*Math.sin(x*.17+Math.sin(z*.13))+.02*Math.cos(z*.23));
+   const pathMix=N.islandPathBlend?.(x,z)??(smooth(60,72,z)*(1-smooth(248,260,z))*(1-smooth(1.5,3.1,Math.abs(x))));
+   if(pathMix)c.lerp(trailSoil,pathMix*.94);
+   groundCover.push((1-smooth(.755,.835,r))*(1-smooth(.46,.94,slope))*(1-pathMix));
+   c.multiplyScalar(.974+.035*Math.sin(x*.17+Math.sin(z*.13))+.03*Math.cos(z*.23));
    col.push(c.r,c.g,c.b);
    if(i<G.columns-1&&j<G.rows-1){const a=j*G.columns+i,b=a+1,d=a+G.columns,cc=d+1;indices.push(a,d,cc,a,cc,b);}
   }
-  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));geometry.setAttribute('color',new T.Float32BufferAttribute(col,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setAttribute('natureCoverage',new T.Float32BufferAttribute(coverage,1));geometry.setIndex(indices);geometry.computeVertexNormals();
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));geometry.setAttribute('color',new T.Float32BufferAttribute(col,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();geometry.setAttribute('qtCover',new T.Float32BufferAttribute(groundCover,1));
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:1});
-  material.userData.assetMap='assets/nature/sparse-grass-color-1k.webp';material.userData.assetNormal='assets/nature/sparse-grass-normal-512.webp';material.userData.terrainTextureBlend=.46;
-  material.customProgramCacheKey=()=> 'coastal-meadow-ph-1';
+  const meadow={value:null},finishes=window.TempleFinishes;
+  const textureState={ready:false,small:false};
+  let requestId=0;
+  function requestMeadow(){
+   if(!finishes?.load)return;
+   const id=++requestId;
+   const small=quality==='eco'||(quality!=='hd'&&!!window.navigator?.connection?.saveData);
+   finishes.load(T,'meadow',small).then(map=>{
+    if(id!==requestId)return;
+    const prev=meadow.value;meadow.value=map;
+    textureState.ready=true;textureState.small=(map.image?.width??(small?512:1024))<=512;
+    if(!prev)material.needsUpdate=true;
+   }).catch(()=>{ /* Weather, soil grain and modeled blades also work offline. */ });
+  }
+  requestMeadow();
+  material.customProgramCacheKey=()=> 'coastal-grassland-4-'+Number(!!meadow.value);
   material.onBeforeCompile=s=>{
-   s.uniforms.snowCover=snowCover;
-   s.vertexShader='attribute float natureCoverage;varying float landCoverage;varying vec3 landPoint;\n'+s.vertexShader;
-   s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nlandPoint=(modelMatrix*vec4(transformed,1.)).xyz;landCoverage=natureCoverage;');
-   s.fragmentShader='varying float landCoverage;varying vec3 landPoint;uniform float snowCover;\n'+s.fragmentShader;
-   s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','#ifdef USE_MAP\n vec4 natureSample=texture2D(map,vMapUv);\n#endif');
+   s.uniforms.snowCover=snowCover;s.uniforms.qtShelter={value:canopy};
+   if(meadow.value)s.uniforms.qtMeadow=meadow;
+   s.vertexShader='attribute float qtCover;varying float landCoverage;varying vec3 landPoint;\n'+s.vertexShader;
+   s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nlandPoint=(modelMatrix*vec4(transformed,1.)).xyz;landCoverage=qtCover;');
+   s.fragmentShader=`varying float landCoverage;varying vec3 landPoint;uniform float snowCover;
+    uniform sampler2D qtShelter;
+    ${meadow.value?'uniform sampler2D qtMeadow;':''}
+    float turfHash(vec2 p){
+     vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+     q+=dot(q,q.yzx+33.33);
+     return fract((q.x+q.y)*q.z);
+    }
+    float turfGrain(vec2 q){
+     vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);
+     return mix(mix(turfHash(i),turfHash(i+vec2(1.,0.)),f.x),mix(turfHash(i+vec2(0.,1.)),turfHash(i+vec2(1.)),f.x),f.y);
+    }
+   `+s.fragmentShader;
    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-    #ifdef USE_MAP
-     diffuseColor.rgb=mix(diffuseColor.rgb,natureSample.rgb,clamp(landCoverage,0.,1.)*.46);
-    #endif
+    vec2 fieldPoint=landPoint.xz;
+    vec2 shadeUV=(fieldPoint-vec2(${G.x0.toFixed(1)},${G.z0.toFixed(1)}))*vec2(${(sx/size).toFixed(9)},${(sz/size).toFixed(9)});
+    float shelter=texture2D(qtShelter,shadeUV).r;
+    float viewRange=length(vViewPosition);
+    float fieldTone=turfGrain(fieldPoint*.57)-.5;
+    float wild=turfGrain(fieldPoint*2.38)-.5;
+    float gravel=(turfGrain(fieldPoint*21.)-.5)*(1.-smoothstep(5.,23.,viewRange));
+    float fieldMix=clamp(landCoverage+.28*wild*landCoverage*(1.-landCoverage),0.,1.);
+    diffuseColor.rgb*=1.+.29*fieldTone+.20*wild+.21*gravel;
+    diffuseColor.rgb*=vec3(1.)+vec3(.19,.04,-.17)*fieldTone*fieldMix;
+    ${meadow.value?`
+    vec2 warp=vec2(fieldTone,wild)*vec2(.11,.018);
+    vec3 fineGrass=texture2D(qtMeadow,fieldPoint*.312+warp).rgb;
+    vec3 openGrass=texture2D(qtMeadow,mat2(.104,.075,-.075,.104)*fieldPoint+warp.yx).rgb;
+    float closeMix=1.-smoothstep(18.,65.,viewRange);
+    vec3 detailGrass=mix(openGrass,fineGrass,closeMix*.74);
+    float relief=clamp(dot(detailGrass,vec3(.24,.64,.12))*5.5+.49,.51,1.64);
+    float visibleTurf=fieldMix*(1.-smoothstep(43.,130.,viewRange));
+    diffuseColor.rgb*=mix(1.,relief,visibleTurf*.86);
+    diffuseColor.rgb=mix(diffuseColor.rgb,detailGrass*vec3(1.11,1.53,1.36),visibleTurf*(.15+.09*closeMix));
+    `:''}
     if(snowCover>0.){
      float drift=.5+.5*sin(landPoint.x*.37+sin(landPoint.z*.21))*cos(landPoint.z*.43);
      float settled=smoothstep(${coastSnowY},${fullSnowY},landPoint.y+drift*.24);
      vec3 blanket=mix(vec3(.70,.80,.90),vec3(.91,.96,1.),drift);
      diffuseColor.rgb=mix(diffuseColor.rgb,blanket,settled*snowCover);
     }
-    vec2 grainUV=landPoint.xz*vec2(17.,23.);
-    float detail=1.-smoothstep(.2,1.6,max(fwidth(grainUV.x),fwidth(grainUV.y)));
-    float grain=sin(grainUV.x+sin(landPoint.z*13.))*sin(grainUV.y);
-    diffuseColor.rgb*=1.+grain*.035*detail;`);
-   s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_maps>','vec3 natureBaseNormal=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(natureBaseNormal,normal,clamp(landCoverage,0.,1.)*(1.-snowCover)));');
+    diffuseColor.rgb*=1.-vec3(.64,.55,.39)*shelter*(1.+wild*.31);
+   `);
   };
-  loadTexture(material.userData.assetMap,true,true,map=>{material.map=map;material.needsUpdate=true;});
-  loadTexture(material.userData.assetNormal,false,true,map=>{material.normalMap=map;material.normalScale.set(.16,.16);material.needsUpdate=true;});
-  // Filtered clover and grass detail on gentle, unsheltered meadow only.
-  const prepareLand=material.onBeforeCompile;
-  const landKey=material.customProgramCacheKey();
-  const finishes=window.TempleFinishes;
-  if(finishes?.load)finishes.load(T,'meadow').then(map=>{
-   material.customProgramCacheKey=()=>landKey+'-meadow-2';
-   material.onBeforeCompile=function(shader,renderer){
-    prepareLand.call(this,shader,renderer);
-    shader.uniforms.qtMeadow={value:map};
-    shader.fragmentShader='uniform sampler2D qtMeadow;\n'+shader.fragmentShader.replace('#include <color_fragment>',
-     `#include <color_fragment>
-      vec2 groundCoord=landPoint.xz;
-      vec3 bladeDetail=texture2D(qtMeadow,groundCoord*.37).rgb;
-      vec3 meadowFine=texture2D(qtMeadow,vec2(dot(groundCoord,vec2(.112,.083)),dot(groundCoord,vec2(-.083,.112)))).rgb;
-      float nearMeadow=1.-smoothstep(11.,43.,length(vViewPosition));
-      float meadowLuma=dot(mix(meadowFine,bladeDetail,.68),vec3(.25,.65,.10));
-      diffuseColor.rgb*=mix(1.,clamp(.61+meadowLuma*3.7,.57,1.56),nearMeadow*landCoverage);
-      diffuseColor.rgb=mix(diffuseColor.rgb,bladeDetail*vec3(1.0,1.12,1.0),landCoverage*.18*nearMeadow);`);
-   };
-   material.needsUpdate=true;
-  }).catch(()=>{});
   const terrain=new T.Mesh(geometry,material);terrain.name='Continuous coastal island terrain';terrain.layers.set(1);terrain.receiveShadow=true;root.add(terrain);
   const sunflowers=window.TempleSunflowers?.create(T,N,root)||null;
   const wishingFlowers=window.TempleWishingFlowers?.create(T,N,root)||null;
   const flowerFields=[sunflowers,wishingFlowers].filter(Boolean);
   for(const field of flowerFields)indexFlowerGeometry(field);
-  const dummy=new T.Object3D(),naturalTrees=naturalCoastalTrees(T,N,world,root,compactMeadow,coatSnow,loadTexture),rainforestTrees=authoredRainforestTrees(T,N,root,compactMeadow,coatSnow,naturalTrees);
+  const dummy=new T.Object3D(),naturalTrees=naturalCoastalTrees(T,N,world,root,compactMeadow,coatSnow),rainforestTrees=authoredRainforestTrees(T,N,root,compactMeadow,coatSnow,naturalTrees);
   let seed=74113;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  // Dense local grass has one draw call; stable world seeds prevent crawling.
-  // The distant meadow remains the same continuous terrain underneath it.
-  // Keep the same near-field blades. Limit the far-field radius on small devices.
-  const gridHalf=compactMeadow?46:64, gridSide=gridHalf*2+1, grassCapacity=gridSide*gridSide,grassSpacing=.55;
-  const grassRadius=compactMeadow?25:35, fadeFrom=compactMeadow?15:22, fadeTo=compactMeadow?24:33,grassLodDistance=compactMeadow?8:12;
-  const blade=new T.BufferGeometry(),bp=[],bc=[];
-  const rootGreen=new T.Color(0x465536),tipGreen=new T.Color(0x8b956b),dryTip=new T.Color(0x99906c),bladeTint=new T.Color();
-  for(let i=0;i<5;i++){
-   const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a),radius=.035+(i%3)*.062;
-   const ox=dx*radius,oz=dz*radius,h=.19+(i%4)*.061,w=.014+(i%3)*.006,bend=.065+i*.025;
-   const left=[ox+dz*w,0,oz-dx*w],right=[ox-dz*w,0,oz+dx*w];
-   const midLeft=[ox+dx*bend*.35+dz*w*.57,h*.56,oz+dz*bend*.35-dx*w*.57],midRight=[ox+dx*bend*.35-dz*w*.57,h*.56,oz+dz*bend*.35+dx*w*.57];
-   const tip=[ox+dx*bend,h,oz+dz*bend],points=[left,right,midLeft,right,midRight,midLeft,midLeft,midRight,tip];
-   for(const v of points){
-    const t=v[1]/h;bladeTint.copy(rootGreen).lerp(i===3?dryTip:tipGreen,t*.88);
-    bp.push(...v);bc.push(bladeTint.r,bladeTint.g,bladeTint.b);
+  const grassLayer=window.TempleGrass.create(T,N,root,{sunflowers,meadowPatch,shade,quality});
+  const {grassCapacity,grassWork,grassAssetState}=grassLayer;
+  rainforestTrees.setQuality(quality);
+  function setQuality(next){
+   if(quality===next){
+    if(next==='hd'&&(!textureState.ready||textureState.small))requestMeadow();
+    return;
    }
+   quality=next;
+   grassLayer.setQuality(quality);
+   rainforestTrees.setQuality(quality);
+   requestMeadow();
   }
-  blade.setAttribute('position',new T.Float32BufferAttribute(bp,3));blade.setAttribute('color',new T.Float32BufferAttribute(bc,3));blade.computeVertexNormals();
-  const wind={value:0},grassView={value:new T.Vector3()},grassMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:1}),nearGrassMat=grassMat.clone();
-  let grassPhotoReady=false;const grassAssetState={ready:false,nearTriangles:15,farTriangles:15,nearInstances:0,farInstances:0,error:null};
-  function grassShader(material,lod){material.customProgramCacheKey=()=> 'coastal-grass-photo-1-'+lod+'-'+grassPhotoReady;
-  material.onBeforeCompile=s=>{
-   s.uniforms.meadowTime=wind;s.uniforms.meadowView=grassView;
-   s.vertexShader='uniform float meadowTime;uniform vec3 meadowView;\n'+s.vertexShader;
-   // Sunlight through a thin leaf lifts its colour on the side facing away.
-   s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',
-    '#include <emissivemap_fragment>\n\n#if NUM_HEMI_LIGHTS > 0\n totalEmissiveRadiance+=diffuseColor.rgb*.22*hemisphereLights[0].skyColor.g;\n#endif');
-   s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-    vec3 base=instanceMatrix[3].xyz;
-    float fade=1.-smoothstep(${fadeFrom.toFixed(1)},${fadeTo.toFixed(1)},distance(base.xz,meadowView.xz));
-    ${grassPhotoReady?`fade*=${lod==='near'?'1.-':''}smoothstep(${(grassLodDistance-2).toFixed(1)},${(grassLodDistance+2).toFixed(1)},distance(base.xz,meadowView.xz));`:''}
-    float bend=position.y*position.y*fade;
-    float breeze=sin(meadowTime*.83+base.x*.17+base.z*.13);
-    transformed.y*=fade;
-    transformed.xz*=smoothstep(0.,.12,fade);
-    // Rotate prevailing world wind back into this randomly oriented clump.
-    vec2 dir=normalize(vec2(instanceMatrix[0].x,instanceMatrix[2].x));
-    transformed.xz+=dir*bend*(.12+.23*breeze);`);
-  };}grassShader(grassMat,'far');grassShader(nearGrassMat,'near');
-  const blades=new T.InstancedMesh(blade,grassMat,grassCapacity);blades.name='Wind brushed meadow grass';blades.layers.set(1);blades.receiveShadow=true;blades.frustumCulled=false;blades.count=0;root.add(blades);
-  const closeBlades=new T.InstancedMesh(blade,nearGrassMat,grassCapacity);closeBlades.name='Close meadow grass with scanned blades';closeBlades.layers.set(1);closeBlades.receiveShadow=true;closeBlades.castShadow=!compactMeadow;closeBlades.frustumCulled=false;closeBlades.count=0;root.add(closeBlades);
-  const undergrowth=new T.InstancedMesh(naturalTrees.photoGeometry,naturalTrees.leafMaterial,compactMeadow?1024:2048);undergrowth.name='Rainforest broadleaf understory';undergrowth.layers.set(1);undergrowth.receiveShadow=true;undergrowth.frustumCulled=false;undergrowth.count=0;undergrowth.visible=false;root.add(undergrowth);
-  let grassCenterX=NaN,grassCenterZ=NaN,grassBuild=null;
-  const grassStaging=new Float32Array(grassCapacity*16),closeGrassStaging=new Float32Array(grassCapacity*16),underStaging=new Float32Array(undergrowth.instanceMatrix.array.length),grassWork={lastMs:0,maxMs:0,builds:0};
-  function scannedGrassGeometry(data){
-   if(!data?.positions||!data.uvs||!data.indices)throw Error('Incomplete grass geometry');
-   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(data.positions,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(data.uvs,2));geometry.setIndex(data.indices);
-   if(data.normals)geometry.setAttribute('normal',new T.Float32BufferAttribute(data.normals,3));else geometry.computeVertexNormals();
-   const colors=[];for(let i=1;i<data.positions.length;i+=3){const gain=.66+.32*smooth(0,.32,data.positions[i]);colors.push(gain*.92,gain,gain*.9);}
-   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));geometry.computeBoundingSphere();return geometry;
-  }
-  const grassSource='assets/nature/grass-medium-lods.json',grassAtlas='assets/nature/grass-medium-1k.webp';
-  const grassModel=window.TempleAssets?.fetch?window.TempleAssets.fetch(grassSource).then(r=>{if(!r.ok)throw Error('Grass asset unavailable');return r.json();}):Promise.resolve(null);
-  Promise.all([grassModel,loadTexture(grassAtlas,true,false,()=>{})]).then(([data,map])=>{
-   if(!data||!map)return;
-   const near=scannedGrassGeometry(data.near),far=scannedGrassGeometry(data.far);
-   closeBlades.geometry=near;blades.geometry=far;
-   for(const material of[grassMat,nearGrassMat]){material.map=map;material.alphaTest=.38;material.roughness=.92;material.userData.assetMap=grassAtlas;material.needsUpdate=true;}
-   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,map,alphaTest:.38,side:T.DoubleSide});grassShader(depth,'near');closeBlades.customDepthMaterial=depth;
-   grassPhotoReady=true;grassAssetState.ready=true;grassAssetState.nearTriangles=data.near.indices.length/3;grassAssetState.farTriangles=data.far.indices.length/3;
-   grassCenterX=grassCenterZ=NaN;grassBuild=null;blade.dispose();
-  }).catch(error=>{grassAssetState.error=String(error?.message||error);});
-  // One rolling cache slot per grid cell. Coordinates distinguish newly exposed
-  // cells after movement or a camera cut, including at negative world positions.
-  const cachedGX=new Int32Array(grassCapacity),cachedGZ=new Int32Array(grassCapacity);
-  const cachedKind=new Uint8Array(grassCapacity),cachedMatrices=new Float32Array(grassCapacity*16);
-  const cachedX=new Float64Array(grassCapacity),cachedZ=new Float64Array(grassCapacity);
-  const hash=(x,z,k)=>{const v=Math.sin(x*127.1+z*311.7+k*73.9)*43758.5453;return v-Math.floor(v);};
   function updateView(camera){
-   grassView.value.copy(camera);rainforestTrees.updateView(camera);undergrowth.visible=naturalTrees.state.texturedLeaves&&!snowCover.value;
+   rainforestTrees.updateView(camera);
    if(snowCover.value)return;
    // Use each batch's full authored bounds. Close flowers always regain their
    // original geometry. The gap prevents toggling at the edge of a field.
@@ -3729,43 +4087,7 @@
     }
     field.state.selectedTriangles=triangles;
    }
-   const cx=Math.round(camera.x/(grassSpacing*4))*4,cz=Math.round(camera.z/(grassSpacing*4))*4;
-   if(grassBuild && (Math.abs(grassBuild.cx-cx)>gridHalf || Math.abs(grassBuild.cz-cz)>gridHalf))grassBuild=null;
-   if(!grassBuild){if(cx===grassCenterX&&cz===grassCenterZ)return;grassBuild={cx,cz,index:0,count:0,nearCount:0,underCount:0};}
-   const job=grassBuild,start=performance.now();
-   // Keep the previous grass visible while rebuilding the next region in small
-   // chunks. Camera movement never rebuilds all 16,641 candidates in one frame.
-   while(job.index<grassCapacity){
-    const i=Math.floor(job.index/gridSide)-gridHalf,j=job.index%gridSide-gridHalf;job.index++;
-    const gx=job.cx+i,gz=job.cz+j;
-    const slot=((gx%gridSide+gridSide)%gridSide)*gridSide+(gz%gridSide+gridSide)%gridSide;
-    const offset=slot*16;
-    if(!cachedKind[slot]||cachedGX[slot]!==gx||cachedGZ[slot]!==gz){
-     const x=gx*grassSpacing+(hash(gx,gz,1)-.5)*grassSpacing*.9,z=gz*grassSpacing+(hash(gx,gz,2)-.5)*grassSpacing*.9;
-     cachedGX[slot]=gx;cachedGZ[slot]=gz;cachedX[slot]=x;cachedZ[slot]=z;cachedKind[slot]=1;
-     const cluster=meadowCluster(x,z),density=.42+.46*smooth(.18,.78,cluster);
-     if(hash(gx,gz,6)<density&&!((sunflowers&&window.TempleSunflowers.pathContains(x,z))||N.islandRadius(x,z)>.795+(meadowPatch(x,z)-.5)*.035||Math.abs(x)<65&&z<37&&z>-32||Math.abs(x)<1.8&&z>64&&z<255||N.templeGardenLayout.pads.some(p=>Math.abs(x-p.x)<3&&Math.abs(z-p.z)<3))){
-      const y=N.islandHeight(x,z);if(Number.isFinite(y)){
-       dummy.position.set(x,y-.027,z);dummy.rotation.set(0,hash(x,z,3)*6.28,0);const size=.78+hash(x,z,4)*.57,patch=meadowPatch(x,z);dummy.scale.set(size,size*(.80+.40*cluster-.22*patch),size);dummy.updateMatrix();
-       cachedMatrices.set(dummy.matrix.elements,offset);cachedKind[slot]=2;
-      }
-     }
-    }
-    const distance=Math.hypot(cachedX[slot]-job.cx*grassSpacing,cachedZ[slot]-job.cz*grassSpacing);
-    if(cachedKind[slot]===2&&distance<=grassRadius){
-     // Both levels overlap around the view-dependent fade. The conservative
-     // CPU margin covers motion within one cache cell while avoiding distant
-     // high-detail vertices on the GPU.
-     if(!grassPhotoReady||distance>grassLodDistance-4){const dest=job.count++*16;for(let k=0;k<16;k++)grassStaging[dest+k]=cachedMatrices[offset+k];}
-     if(grassPhotoReady&&distance<grassLodDistance+4){const dest=job.nearCount++*16;for(let k=0;k<16;k++)closeGrassStaging[dest+k]=cachedMatrices[offset+k];}
-     if(distance<(compactMeadow?22:31)&&hash(gx,gz,13)>.93&&job.underCount<undergrowth.instanceMatrix.count){
-      const size=.9+hash(gx,gz,14)*.65;dummy.position.set(cachedX[slot],cachedMatrices[offset+13]-.025,cachedZ[slot]);dummy.rotation.set((hash(gx,gz,16)-.5)*.24,hash(gx,gz,15)*6.283,0);dummy.scale.set(size,1.4+hash(gx,gz,17)*1.1,size);dummy.updateMatrix();const slotIndex=job.underCount++;underStaging.set(dummy.matrix.elements,slotIndex*16);undergrowth.setColorAt(slotIndex,new T.Color().setRGB(.55,.78,.75));
-     }
-    }
-    if(job.index%8===0&&performance.now()-start>=2)break;
-   }
-   if(job.index===grassCapacity){blades.instanceMatrix.array.set(grassStaging.subarray(0,job.count*16));blades.count=job.count;blades.instanceMatrix.needsUpdate=true;closeBlades.instanceMatrix.array.set(closeGrassStaging.subarray(0,job.nearCount*16));closeBlades.count=job.nearCount;closeBlades.instanceMatrix.needsUpdate=true;undergrowth.instanceMatrix.array.set(underStaging.subarray(0,job.underCount*16));undergrowth.count=job.underCount;undergrowth.instanceMatrix.needsUpdate=true;if(undergrowth.instanceColor)undergrowth.instanceColor.needsUpdate=true;grassAssetState.understoryInstances=job.underCount;grassAssetState.nearInstances=job.nearCount;grassAssetState.farInstances=job.count;grassCenterX=job.cx;grassCenterZ=job.cz;grassBuild=null;grassWork.builds++;}
-   grassWork.lastMs=performance.now()-start;grassWork.maxMs=Math.max(grassWork.maxMs,grassWork.lastMs);
+   grassLayer.updateView(camera);
   }
   const pebbleMat=new T.MeshStandardMaterial({color:0x8f9585,roughness:1}),stones=[];
   coatSnow(pebbleMat,'smoothstep('+coastSnowY+','+fullSnowY+',p.y)');
@@ -3773,12 +4095,12 @@
   const pebbles=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),pebbleMat,stones.length);pebbles.name='Scattered beach stones';pebbles.layers.set(1);pebbles.castShadow=pebbles.receiveShadow=true;stones.forEach((m,i)=>pebbles.setMatrixAt(i,m));root.add(pebbles);
   function setWeather(mode){
    const snowing=mode==='snow';snowCover.value=Number(snowing);tracks.setActive(snowing);
-   blades.visible=closeBlades.visible=!snowing;undergrowth.visible=!snowing&&naturalTrees.state.texturedLeaves;
+   grassLayer.setWeather(mode);
    for(const field of flowerFields)field.root.visible=!snowing;
   }
-  return {terrain,root,treesReady:rainforestTrees.ready,state:{ready:true,version:G.version,triangles:indices.length/3,trees:N.islandTrees.length,vegetation:naturalTrees.state,rainforest:rainforestTrees.state,textures:textureState,grassAssets:grassAssetState,grassCapacity,compactMeadow,grassMode:'camera-local-ph-two-level',get grassTrianglesPerClump(){return grassAssetState.farTriangles;},grassWork,oldIslandRetired:true,oldWalkwayRetired:true,sunflowers:sunflowers?.state??null,wishingFlowers:wishingFlowers?.state??null,snow:tracks.state},
-   coatSnow,coatRoofSnow:(material,minimumY)=>coatSnow(material,`smoothstep(${minimumY.toFixed(2)},${(minimumY+.55).toFixed(2)},p.y)`,true),coatOpenStone:material=>coatSnow(material,openStone),setWeather,trackWalk:tracks.walk,trackAnimal:tracks.animal,updateView,
-   update:(dt,time)=>{wind.value=time;naturalTrees.update(time);rainforestTrees.update(time);tracks.update(time);sunflowers?.update(time);wishingFlowers?.update(time);}};
+  return {terrain,root,treesReady:rainforestTrees.ready,state:{ready:true,version:G.version,triangles:indices.length/3,trees:N.islandTrees.length,vegetation:naturalTrees.state,rainforest:rainforestTrees.state,textures:textureState,grassAssets:grassAssetState,grassCapacity,get compactMeadow(){return quality==='eco';},grassMode:'meadow-blades-and-clover',get grassTrianglesPerClump(){return grassAssetState.farTriangles;},grassWork,oldIslandRetired:true,oldWalkwayRetired:true,sunflowers:sunflowers?.state??null,wishingFlowers:wishingFlowers?.state??null,snow:tracks.state},
+   coatSnow,coatRoofSnow:(material,minimumY)=>coatSnow(material,`smoothstep(${minimumY.toFixed(2)},${(minimumY+.55).toFixed(2)},p.y)`,true),coatOpenStone:material=>coatSnow(material,openStone),setWeather,setQuality,trackWalk:tracks.walk,trackAnimal:tracks.animal,updateView,
+   update:(dt,time)=>{grassLayer.update(time);naturalTrees.update(time);rainforestTrees.update(time);tracks.update(time);sunflowers?.update(time);wishingFlowers?.update(time);}};
  }};
 })();
 ;

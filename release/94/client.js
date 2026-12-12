@@ -919,8 +919,8 @@ window.createTempleWellArt=function(T,well){
    #game #pet-panel #elephant-view{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;color:#ffedc4;background:linear-gradient(110deg,#ad91552b,#91733c09),#20463c;cursor:pointer;margin:6px 0 9px;min-height:40px;border:1px solid #d4b37796;border-radius:9px;font-size:14px;font-family:inherit;font-weight:600;letter-spacing:.04em}
    #elephant-view svg{width:24px;height:21px}
    #game #elephant-exit{display:none;position:absolute;z-index:35;left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));cursor:pointer;pointer-events:auto;background:#0e302bd9;border:1px solid #ffe6a883;border-radius:24px;padding:0 16px;color:#ffefd2;font:500 14px/1.4 system-ui;height:42px}
-   #game.hud-ready[data-view=elephants] #elephant-exit{display:block}
-   #game.hud-ready[data-view=elephants] :is(.ritual-actions,#motion-controls,.interaction,#touch-controls,#chat-toggle,#first-visit,#room-actions,.stone-chess-near,#player-label,#speech-layer,#run-control,.topbar,.merit-panel,.bottom-bar){display:none!important}
+   #game.hud-ready:is([data-view=elephants],[data-view=meadow]) #elephant-exit{display:block}
+   #game.hud-ready:is([data-view=elephants],[data-view=meadow]) :is(.ritual-actions,#motion-controls,.interaction,#touch-controls,#chat-toggle,#first-visit,#room-actions,.stone-chess-near,#player-label,#speech-layer,#run-control,.topbar,.merit-panel,.bottom-bar){display:none!important}
   `;
   button.innerHTML='<svg aria-hidden="true" viewBox="0 0 28 23" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.45"><path d="M2 14V9C2 4 9 3 13 5C18-1 24 4 24 9v6q0 3 2 1q2 6-4 5q-2 0-2-6l-2-1v6h-4v-5H9v5H5V10M17 4c-7 0-7 6-3 9q4 3 4-5M21 8h.3"/></svg>';
   const text=document.createElement('span');button.append(text);
@@ -3045,12 +3045,18 @@ window.TempleAirspace = (() => {
   Object.freeze({name:'low',shadows:false,effects:.45,scale:.65})
  ]);
  function createBudget({coarse=false,memory=0,cores=0}={}){
-  let level=(memory>0&&memory<=4)||(cores>0&&cores<=4)?2:coarse?1:0;
-  let slow=0,nextChange=0;
+  // Input type does not tell us how fast the GPU is.
+  let level=(memory>0&&memory<=4)||(cores>0&&cores<=4)?2:0;
+  let slow=0,steady=0,nextChange=0;
   return {get level(){return level;},get settings(){return levels[level];},
    sample(fps,now,active=true){
-    if(!active||!Number.isFinite(fps)||fps<=0){slow=0;return false;}
+    if(!active||!Number.isFinite(fps)||fps<=0){slow=steady=0;return false;}
     slow=fps<40?slow+1:0;
+    // A short shader compilation spike should not blur an entire visit.
+    steady=fps>=56&&now>=nextChange?steady+1:0;
+    if(steady>=12&&level>0){
+     level--;slow=steady=0;nextChange=now+8000;return true;
+    }
     if(slow<2||level===2||now<nextChange)return false;
     level++;slow=0;nextChange=now+5000;return true;
    }
@@ -3085,11 +3091,12 @@ window.TempleAirspace = (() => {
     const renderer = new T.WebGLRenderer({ ...(gate?.canvas?{canvas:gate.canvas}:{}), antialias: gpuBudget.level!==2, powerPreference: 'high-performance' });
     let detailScale=gpuBudget.settings.scale;
     function resizeScene(){
-      const coarse=matchMedia('(pointer: coarse)').matches;
-      const ratio=gate?.hd?Math.min(coarse?1.65:2,Math.max(devicePixelRatio,1.2)):Math.min(devicePixelRatio,coarse?1.15:1.5);
-      const pixelBudget=gate?.hd&&!coarse?3840*2160:2560*1440;
-      const cappedRatio=Math.min(ratio,Math.sqrt(pixelBudget/Math.max(1,innerWidth*innerHeight)));
-      const target=cappedRatio*(gate?.hd?1:gate?.eco?Math.min(.72,detailScale):detailScale);
+      // Match device resolution by pixel cost, regardless of touch input.
+      const limit=gate?.hd?2:gate?.eco?1.15:1.5;
+      const ratio=Math.min(limit,Math.max(devicePixelRatio,gate?.hd?1.2:1));
+      const pixelBudget=gate?.hd?3840*2160:gate?.eco?1280*800:2560*1440;
+      const scale=gate?.hd?1:gate?.eco?Math.min(.72,detailScale):detailScale;
+      const target=Math.min(ratio*scale,Math.sqrt(pixelBudget/Math.max(1,innerWidth*innerHeight)));
       if(renderer.getPixelRatio()!==target)renderer.setPixelRatio(target);
       renderer.setSize(innerWidth,innerHeight);
     }
@@ -3110,7 +3117,10 @@ window.TempleAirspace = (() => {
         shadow.needsUpdate=true;
       }
     }
-    addEventListener('temple:power',()=>{setRenderBudget();refineShadows();ambience?.setQuality(effectsLevel());});
+    addEventListener('temple:power',()=>{
+      setRenderBudget();refineShadows();ambience?.setQuality(effectsLevel());
+      world.landscape?.setQuality?.(gate?.eco?'eco':gate?.hd?'hd':'normal');
+    });
     setRenderBudget();
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.outputColorSpace = T.SRGBColorSpace;
@@ -3199,7 +3209,7 @@ window.TempleAirspace = (() => {
     const indoorViews=new Map([['ceiling',caisson],['wealth-ceiling',pavilionCeilings.tea],['scripture-ceiling',pavilionCeilings.scripture]]);
     const initialCeiling=indoorViews.get(initialView);
     let viewedCeiling=initialCeiling??caisson;
-    let overview=initialCeiling?4:initialView==='elephants'?5:ambience?.coastalLookout&&initialView==='coast'?3:0,suppressSceneClick=false;
+    let overview=initialCeiling?4:initialView==='elephants'?5:initialView==='meadow'?6:ambience?.coastalLookout&&initialView==='coast'?3:0,suppressSceneClick=false;
     let reviewCamera=null;
     if(location.hostname==='127.0.0.1'&&location.port==='8782'){
       window.templeReviewCamera=(position,target)=>{reviewCamera=position?{position,target}:null;};
@@ -3234,10 +3244,10 @@ window.TempleAirspace = (() => {
         ceilingButton.setAttribute('aria-pressed',String(overview===4));
         ceilingExit.textContent=t('ceiling.return');
       }
-      $('game').dataset.view=['player','temple','island','coast','ceiling','elephants'][overview];
+      $('game').dataset.view=['player','temple','island','coast','ceiling','elephants','meadow'][overview];
     }
     let snapAfterVisit=false;
-    function setOverview(value){if(overview===5&&value!==5)snapAfterVisit=true;overview=value;refreshViewButton();}
+    function setOverview(value){if(overview>=5&&value<5)snapAfterVisit=true;overview=value;refreshViewButton();}
     window.TempleHerd.viewer($('game'),show=>{
       if(!started||paused||flight.active||chess?.isBusy||care.active)return;
       releaseLook();keys.clear();setOverview(show?5:0);
@@ -3817,7 +3827,7 @@ window.TempleAirspace = (() => {
         event.preventDefault();keys.add(event.code);return;
       }
       if (event.code === 'Escape') {
-        if(overview===5&&started&&!paused){event.preventDefault();setOverview(0);return;}
+        if(overview>=5&&started&&!paused){event.preventDefault();setOverview(0);return;}
         const guest=$('guestbook-panel');
         if(guest&&!guest.hidden){event.preventDefault();$('guestbook-toggle')?.click();$('guestbook-toggle')?.focus();return;}
         event.preventDefault();
@@ -3827,7 +3837,7 @@ window.TempleAirspace = (() => {
       }
       if (typing) return;
       if (!started || paused) return;
-      if(overview===5&&!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))return;
+      if(overview>=5&&!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code))return;
       if(event.code==='KeyF'&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
         event.preventDefault();if(!event.repeat)callCrane();return;
       }
@@ -3959,6 +3969,13 @@ window.TempleAirspace = (() => {
       if(flight.active){flight.cameraView(camera,dt);return;}
       if(reviewCamera){camera.position.fromArray(reviewCamera.position);camera.lookAt(new T.Vector3().fromArray(reviewCamera.target));camera.updateMatrixWorld();return;}
       if(overview===5){herd.view(camera,dt);return;}
+      // A fixed point beside the eastern trail allows direct comparisons
+      // across screens without moving the player or changing the room.
+      if(overview===6){
+        const h=navigation.islandHeight(19,112);
+        camera.position.set(19,h+1.23,112);
+        camera.lookAt(31,h+2.16,132);camera.updateMatrixWorld();return;
+      }
       if(overview===3){
         const lookout=ambience.coastalLookout;
         camera.position.copy(lookout.position);camera.lookAt(lookout.target);camera.updateMatrixWorld();return;
@@ -4295,7 +4312,7 @@ window.TempleAirspace = (() => {
       npcCount: npcs.length, worshippers:npcs.map(n=>({mat:n.mat.id,x:n.mat.x,z:n.mat.z})), npcPoses: npcs.map(n => +n.body.rotation.x.toFixed(3)),
       speech: speech ? speech.text : null,
       ambience:ambience?.state,interior:navigation?.templeIndoorArea(player.root.position.x,player.root.position.z),sideRooms:world.sideRooms?.map(r=>r.id),
-      camera: { view:['player','temple','island','coast','ceiling','elephants'][Number(overview)],mouseLook:dragging?.pointerType==='mouse',lockedPointer:document.pointerLockElement===renderer.domElement,yaw, pitch, distance,obstructed:cameraObstructed,avoidAngle:cameraAvoidAngle,position:camera.position.toArray() },
+      camera: { view:['player','temple','island','coast','ceiling','elephants','meadow'][Number(overview)],mouseLook:dragging?.pointerType==='mouse',lockedPointer:document.pointerLockElement===renderer.domElement,yaw, pitch, distance,obstructed:cameraObstructed,avoidAngle:cameraAvoidAngle,position:camera.position.toArray() },
       audio: audio ? audio.status : null,
       render: { speedMode:'run-only',fps: measuredFPS, frameWindow:lastFrameWindow, pixelRatio:renderer.getPixelRatio(), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, revision: T.REVISION }
     });

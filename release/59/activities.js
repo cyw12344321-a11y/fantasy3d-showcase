@@ -2953,8 +2953,7 @@
   const moss=new T.Color(0x5a793a),granite=new T.Color(0x655e4d);
   const mint=new T.Color(0x92b54a),green=new T.Color(0x234b2d);
   const put=(x,y,z,color)=>{points.push(x,y,z);colors.push(color.r,color.g,color.b);};
-  const low=window.TempleGate?.eco||(!window.TempleGate?.hd&&window.navigator?.deviceMemory<=4);
-  for(let i=0;i<(low?16:25);i++){
+  for(let i=0;i<25;i++){
    const angle=i*2.4+rand()*.3,reach=(i%3===0?2:3.65)+rand()*.43;
    const cx=soil.centreX+Math.cos(angle)*reach,cz=soil.centreZ+Math.sin(angle)*reach;
    for(let j=0;j<4;j++){
@@ -2971,7 +2970,7 @@
      else if(n>0&&n<6)indices.push(start+14,c,b);
     }
    }
-   for(let j=0;j<(low?3:6);j++){
+   for(let j=0;j<6;j++){
     const a=j*2.4+rand(),d=.32+rand()*.45,x=cx+Math.cos(a)*d,z=cz+Math.sin(a)*d;
     const y=soil.heightAt(x,z)-.047,length=.24+rand()*.38;
     for(let k=0;k<8;k++){
@@ -3232,13 +3231,11 @@
   leafGeometry.setAttribute('uv',new T.Float32BufferAttribute(bladeUV,2));
   leafGeometry.setAttribute('color',new T.Float32BufferAttribute(hues,3));
   leafGeometry.setIndex(leafIndices);leafGeometry.computeVertexNormals();
-  const compact=window.TempleGate?.eco||(!window.TempleGate?.hd&&(window.navigator?.deviceMemory<=4||window.navigator?.hardwareConcurrency<=4));
   const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
   const greens=[0x245d3d,0x357448,0x528943,0x61954a,0x86ad53,0xa5bd58,0xd3c96b].map(c=>new T.Color(c));
   const bladesMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.74});
   bladesMaterial.onBeforeCompile=shader=>{
    shader.uniforms.treeTime=time;
-   if(!compact){
     shader.vertexShader='varying vec2 qtBlade;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n qtBlade=uv;');
     shader.fragmentShader='varying vec2 qtBlade;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
      float sideBlade=abs(qtBlade.x), veins=fwidth(qtBlade.x);
@@ -3247,7 +3244,6 @@
      float fine=1.-smoothstep(.02,.05+veins,ribs);
      diffuseColor.rgb+=vec3(.15,.18,.056)*(vein+.20*fine)*(1.-smoothstep(.08,.55,veins));
     `);
-   }
    shader.vertexShader='uniform float treeTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     #ifdef USE_INSTANCING
      vec3 leafBase=instanceMatrix[3].xyz;
@@ -3258,8 +3254,8 @@
     #endif
    `);
   };
-  bladesMaterial.customProgramCacheKey=()=> 'qt-foliage-breeze-2-'+Number(compact);
-  const perTwig=compact?13:19,perCrown=compact?4:7;
+  bladesMaterial.customProgramCacheKey=()=> 'qt-foliage-breeze-3';
+  const perTwig=19,perCrown=7;
   const foliage=add(new T.InstancedMesh(leafGeometry,bladesMaterial,sprays.length*perTwig+crownVertices.length*perCrown));
   foliage.name='Wishing tree layered foliage';
   let leaf=0;
@@ -3286,7 +3282,7 @@
   }
   foliage.count=leaf;
   foliage.computeBoundingSphere();foliage.boundingSphere.radius+=.24;
-  foliage.receiveShadow=!compact;
+  foliage.receiveShadow=true;
 
   const clothGeometry=new T.BufferGeometry(),cloth=[],triangles=[],silkUV=[];
   for(const side of [-1,1]){
@@ -3485,11 +3481,151 @@
   function teaTable(x,z,w,d,padId){const y=padY(padId);box(w,.06,d,wood,x,y+.67,z);for(const dx of[-w/2+.06,w/2-.06])for(const dz of[-d/2+.06,d/2-.06])box(.08,.64,.08,redwood,x+dx,y+.32,z+dz);
   }
   teaTable(99,135,1.4,.8,'east');teaTable(0,264.8,2.2,.9,'sea');
-  // Sparse local planting leaves the walk and seated camera envelope clear.
-  const leafMat=new T.MeshStandardMaterial({color:0x6e8161,roughness:1}),bloomMat=new T.MeshStandardMaterial({color:0xd6b4bd,roughness:.9}),treeGeo=new T.IcosahedronGeometry(1,1);
+  // Six small ornamental trees. The shared trunk stays inside its original
+  // collision cylinder. All extending limbs fork above the walkable height.
+  const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),C=hex=>new T.Color(hex);
+  const polar=(r,a,h)=>V(r*Math.sin(a),h,r*Math.cos(a));
+  const palette={
+   west:[0x205246,0x5d9950,0xb1c468,0xe5bc53],
+   east:[0x476143,0x8b9b4c,0xd97591,0xffe1dc],
+   sea:[0x315447,0x6d8c60,0xe29397,0xfff1dd]
+  };
+  const bark=new T.MeshStandardMaterial({roughness:.98,vertexColors:true});
+  const leaf=new T.MeshStandardMaterial({roughness:.83,vertexColors:true,side:T.DoubleSide});
+  const clock={value:0},still=!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  leaf.onBeforeCompile=shader=>{
+   shader.uniforms.gardenTime=clock;
+   shader.vertexShader='uniform float gardenTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    #ifdef USE_INSTANCING
+     float phase=dot(instanceMatrix[3].xyz,vec3(6.3,1.2,4.9));
+     float flex=position.y*position.y;
+     transformed.x+=flex*(.15*sin(gardenTime*1.43+phase)+.06*sin(gardenTime*2.8-phase));
+     transformed.z+=flex*.115*cos(gardenTime*1.65+.27*phase);
+    #endif`);
+  };
+  leaf.customProgramCacheKey=()=>'garden-sprays-1';
+  world.landscape?.coatSnow?.(leaf);
+  const arrays=()=>({p:[],col:[],ix:[]});
+  function vertex(buf,p,c){
+   const index=buf.p.length/3;
+   buf.p.push(p.x,p.y,p.z);buf.col.push(c.r,c.g,c.b);
+   return index;
+  }
+  function finish(geo,b){
+   geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3));
+   geo.setAttribute('color',new T.Float32BufferAttribute(b.col,3));
+   geo.setIndex(b.ix);geo.deleteAttribute('uv');geo.deleteAttribute('normal');
+   geo.clearGroups();geo.computeVertexNormals();geo.computeBoundingSphere();
+   return geo;
+  }
+  // Continuous fluted tapers for tiny twigs as well as the larger limbs.
+  function branch(b,path,radii,tint,sides){
+   let axis=V(1,0,0);
+   for(let i=0;i<path.length;i++){
+    const tangent=path[Math.min(i+1,path.length-1)].clone().sub(path[Math.max(0,i-1)]).normalize();
+    const binormal=V().crossVectors(tangent,axis).normalize();
+    axis=V().crossVectors(binormal,tangent).normalize();
+    const base=b.p.length/3;
+    for(let j=0;j<sides;j++){
+     const a=j*2*Math.PI/sides;
+     const p=path[i].clone().addScaledVector(axis,radii[i]*Math.cos(a)).addScaledVector(binormal,radii[i]*Math.sin(a));
+     vertex(b,p,tint.clone().multiplyScalar(.74+.14*(j%3)+.22*i/path.length));
+     if(i){
+      const x=base+j,y=base+(j+1)%sides;
+      b.ix.push(x-sides,y-sides,y,x-sides,y,x);
+     }
+    }
+   }
+  }
+  function spray(kind){
+   const b=arrays(),[shade,sun,rose,pearl]=palette[kind].map(C);
+   const bloom=kind!=='west';
+   branch(b,[V(),V(0,.115,.005),V(.015,.202,0)],[.0048,.003,.0007],C(0x7a6437),3);
+   for(let j=0;j<(bloom?9:13);j++){
+    const a=j*2.4,t=j/13;
+    const o=V(.01*t,.038+.155*t,.004);
+    const width=bloom?.032:.027,reach=.126-.05*t;
+    const tip=polar(reach,a,.043+.041*t+.036*Math.sin(j*4)).add(o);
+    const mid=o.clone().lerp(tip,.47),flank=polar(width,a+Math.PI*.5,0);
+    const hue=shade.clone().lerp(sun,t*.76+.09*(j%3));
+    const n=vertex(b,o,hue.clone().multiplyScalar(.49));
+    vertex(b,mid.clone().add(flank),hue);vertex(b,mid.clone().sub(flank),hue);
+    vertex(b,mid.add(V(0,.023,0)),hue.clone().multiplyScalar(1.27));
+    vertex(b,tip,hue.clone().lerp(bloom?sun:rose,.19));
+    b.ix.push(n,n+1,n+3,n+1,n+4,n+3,n+4,n+2,n+3,n+2,n,n+3);
+   }
+   // Cupped, five-petal flowers emerge along the outer growth.
+   for(let j=0;j<(bloom?3:1);j++){
+    const a=j*2.4,center=polar(j?.068:.014,a,.204-j*.025);
+    const radial=polar(1,a,0),side=polar(1,a+Math.PI*.5,0);
+    const axis=radial.clone().multiplyScalar(j?.62:1);axis.y=j?-.782:0;
+    const up=V().crossVectors(axis,side).normalize();
+    const size=(bloom?.054:.026)*(1-.064*j);
+    for(let k=0;k<5;k++){
+     const q=k*1.2566+.8*j,tip=axis.clone().multiplyScalar(Math.cos(q)).addScaledVector(side,Math.sin(q));
+     const edge=axis.clone().multiplyScalar(-Math.sin(q)).addScaledVector(side,Math.cos(q));
+     const shoulder=center.clone().addScaledVector(tip,size*.68).addScaledVector(up,.30*size);
+     const n=vertex(b,center,rose.clone().multiplyScalar(.68));
+     vertex(b,shoulder.clone().addScaledVector(edge,.43*size),pearl);
+     vertex(b,shoulder.clone().addScaledVector(edge,-.43*size),pearl);
+     vertex(b,center.clone().addScaledVector(tip,size).addScaledVector(up,size*.54),rose.clone().lerp(pearl,.68));
+     b.ix.push(n,n+2,n+1,n+1,n+2,n+3);
+    }
+    const gold=C(0xffb435);
+    const m=vertex(b,center.clone().addScaledVector(up,size*.42),gold);
+    for(let k=0;k<3;k++)vertex(b,center.clone().addScaledVector(side,.25*size*Math.sin(2.094*k)).addScaledVector(axis,.25*size*Math.cos(2.094*k)),gold);
+    b.ix.push(m,m+1,m+2,m,m+2,m+3,m,m+3,m+1);
+   }
+   return finish(new T.BufferGeometry(),b);
+  }
+  const templates=new Map(),pose=new T.Object3D();
+  let treeIndex=0;
   for(const trunk of data.treeObstacles){const{x,z}=trunk,y=soilY(x,z);if(!Number.isFinite(y))continue;
-   const stem=mesh(new T.CylinderGeometry(trunk.radius*2/3,trunk.radius,1,7),wood,x,y+trunk.height/2,z);stem.name=trunk.id;stem.scale.y=trunk.height;
-   const canopy=mesh(treeGeo,trunk.padId==='west'?leafMat:bloomMat,x,y+2.0,z);canopy.scale.set(.85,.95,.8);
+   const kind=trunk.padId;
+   if(!templates.has(kind))templates.set(kind,spray(kind));
+   let seed=87137+treeIndex++*77291;
+   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+   const heading=treeIndex*2.346,woodTone=C(0x624735),b=arrays(),h=trunk.height;
+   const bend=t=>polar(.051*t*Math.sin(t*8),heading+.64*t,t*h);
+   const geo=new T.CylinderGeometry(.037,trunk.radius,1,12,9,true);
+   const v=geo.attributes.position;
+   for(let i=0;i<v.count;i++){
+    const t=v.getY(i)+.5,pt=bend(t);
+    pt.x+=v.getX(i);pt.z+=v.getZ(i);
+    if(t===0)pt.y-=.063;
+    vertex(b,pt,woodTone.clone().multiplyScalar((.64+.36*t)*(.67+.19*((i%13)%4)+random()*.15)));
+   }
+   b.ix.push(...geo.index.array);
+   const spine=[bend(1),polar(.04,heading,1.59),polar(.039,heading-1,1.78),
+    polar(.094,heading-1.8,1.99),polar(.028,heading,2.19),polar(.085,heading+.3,2.33)];
+   branch(b,spine,[.037,.034,.031,.024,.017,.008],woodTone,8);
+   const fans=new T.InstancedMesh(templates.get(kind),leaf,96);
+   fans.name=trunk.id+' flowering branches';fans.layers.set(1);fans.castShadow=fans.receiveShadow=true;
+   fans.position.set(x,y,z);fans.count=0;group.add(fans);
+   for(let j=0;j<12;j++){
+    const tier=j<5?0:j<9?1:2;
+    const a=heading+j*2.4+random()*.25;
+    const r=(.504-tier*.105)*(.82+random()*.18);
+    const base=spine[2+tier],tip=polar(r,a,1.94+tier*.183+random()*.109);
+    const elbow=base.clone().lerp(tip,.44).add(polar(.092,a+1.56,.053));
+    const fork=base.clone().lerp(tip,.78).add(polar(.043,a-1.54,-.015));
+    branch(b,[base,elbow,fork,tip],[.021,.016,.011,.004],woodTone,5);
+    for(let k=0;k<8;k++){
+     const yaw=a+k*2.413;
+     const origin=k<2?elbow:k<5?fork:tip;
+     const end=origin.clone().add(polar(.032+random()*.071,yaw,.016+random()*.079));
+     branch(b,[origin,end],[.0068,.0027],woodTone,3);
+     pose.position.copy(end);pose.rotation.set(.21+random()*1.18,yaw,random()-.5,'YXZ');
+     pose.scale.setScalar(.7+.29*random());pose.updateMatrix();
+     const brightness=.65+random()*.27+.097*tier;
+     fans.setMatrixAt(fans.count,pose.matrix);
+     fans.setColorAt(fans.count++,C(0xffffff).multiplyScalar(brightness));
+    }
+   }
+   fans.computeBoundingSphere();fans.boundingSphere.radius+=.024;
+   // Keep the original stem scale and collision dimensions.
+   for(let i=1;i<b.p.length;i+=3)b.p[i]=b.p[i]/h-.5;
+   const stem=mesh(finish(geo,b),bark,x,y+h/2,z);stem.name=trunk.id;stem.scale.y=h;
    world.cameraObstacles.push({x,y:y+1.3,z,hx:.9,hy:1.4,hz:.85,label:'静修点花木'});
   }
   for(const pad of data.pads){
@@ -3497,7 +3633,7 @@
    const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;const sign=mesh(new T.PlaneGeometry(1.45,.36),new T.MeshBasicMaterial({map:tx,side:T.DoubleSide}),x,y+.93,z);sign.name=pad.title+' sign';box(.07,.75,.07,wood,x,y+.375,z);
   }
   state.ready=true;const ready=Promise.resolve();
-  return{state,ready,group,update(){},cameraObstacles:world.cameraObstacles};
+  return{state,ready,group,update(dt,time){if(!still&&Number.isFinite(time))clock.value=time;},cameraObstacles:world.cameraObstacles};
  }};
 })();
 ;
