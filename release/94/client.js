@@ -3971,6 +3971,1258 @@ window.TempleAirspace = (() => {
  window.TemplePerformance={createSurface,createBudget,direction,poseInterval,playerLabel,levels};
 })();
 ;
+/* The model keeps its original size, skin and clothing. Only the game
+   controller may translate or turn the outer group. */
+(function(){
+ 'use strict';
+ function create(T,gltf,sex){
+  const scene=gltf.scene,root=new T.Group(),female=sex==='woman';
+  const V=T.Vector3,Q=T.Quaternion;
+  const bone=name=>scene.getObjectByName(name);
+  const clip=name=>gltf.animations.find(a=>a.name===name);
+  if(!clip('walk')||!clip('run')||!bone('Hips')||!bone('Spine'))throw new Error('Incomplete adult rig');
+  root.name='井畔 · '+(female?'女身':'男身');
+  root.add(scene);root.updateMatrixWorld(true);
+  scene.traverse(o=>{
+   if(!o.isMesh)return;
+   o.castShadow=o.receiveShadow=true;
+   // These are single-surface opaque scans, including the clothing.
+   for(const m of Array.isArray(o.material)?o.material:[o.material]){
+    if(!female)m.side=T.FrontSide;
+    m.transparent=false;m.opacity=1;m.depthWrite=true;
+   }
+   if(o.isSkinnedMesh){
+    // Include a running stride in culling bounds even when loaded at rest.
+    // Vertices are in metres, but the armature's object frame is in cm.
+    // Transform the loader's envelope instead of CPU-skinning every vertex.
+    if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+    o.boundingSphere=o.geometry.boundingSphere.clone().applyMatrix4(o.bindMatrix).applyMatrix4(o.bindMatrixInverse);
+    o.boundingSphere.radius*=1.35;
+   }
+  });
+  // Mark the palms and crown in metre-scale frames for officiants.
+  function marker(id,name,offset,scale){
+   const b=bone(id),unit=1/b.getWorldScale(new V()).x;
+   const o=new T.Group();o.name=name;o.scale.setScalar(unit*scale);o.position.y=offset*unit;
+   b.add(o);return o;
+  }
+  const head=marker('Head','Adult head',0,female?.69:.76);
+  const leftPalm=marker('LeftHand','Left palm',.078,1),rightPalm=marker('RightHand','Right palm',.078,1);
+  const wrist=bone('LeftHand'),unit=1/wrist.getWorldScale(new V()).x;
+  const beads=new T.InstancedMesh(new T.SphereGeometry(1,10,7),new T.MeshStandardMaterial({color:0x793d1b,roughness:.52}),18);
+  const bead=new T.Object3D();
+  for(let i=0;i<18;i++){
+   const angle=i*Math.PI/9;
+   bead.scale.setScalar(unit*.0105);bead.position.set(unit*.035*Math.sin(angle),-unit*.016,unit*.035*Math.cos(angle));
+   bead.updateMatrix();beads.setMatrixAt(i,bead.matrix);beads.setColorAt(i,new T.Color(i%6?0xffefe0:0xffe376));
+  }
+  wrist.add(beads);
+  const rotation=b=>b.getWorldQuaternion(new Q());
+  const position=b=>b.getWorldPosition(new V());
+  const along=(b,v)=>new Q().setFromUnitVectors(
+   new V(0,1,0).applyQuaternion(rotation(b)),v.normalize()).multiply(rotation(b));
+  const relative=(parent,world)=>parent.clone().invert().multiply(world);
+  const pitch=(q,a)=>new Q().setFromAxisAngle(new V(1,0,0),a).multiply(q);
+  // Build two quiet breathing cycles in the rig's own local bone space.
+  // Leave the pelvis and feet at bind height so both soles stay planted.
+  function rest(prayer){
+   const keys=new Map(),length=prayer?4.65:4.15,times=[];
+   function key(b,q){
+    if(!keys.has(b.name))keys.set(b.name,[]);
+    keys.get(b.name).push(q.x,q.y,q.z,q.w);
+   }
+   for(let i=0;i<=12;i++){
+    const a=2*Math.PI*i/12,b=Math.sin(a),sway=Math.sin(a+.36);
+    times.push(length*i/12);
+    const spine=bone('Spine01'),head=bone('Head');
+    key(spine,pitch(spine.quaternion,(prayer?.072:0)-.014*b));
+    const look=new Q().setFromAxisAngle(new V(0,1,0),prayer?0:.027*sway);
+    key(head,look.multiply(pitch(head.quaternion,(prayer?.24:.012)+.011*b)));
+    for(const side of [-1,1]){
+     const prefix=side>0?'Left':'Right';
+     const shoulder=bone(prefix+'Shoulder'),arm=bone(prefix+'Arm');
+     const fore=bone(prefix+'ForeArm'),hand=bone(prefix+'Hand');
+     const home=position(arm),l=home.distanceTo(position(fore)),r=position(fore).distanceTo(position(hand));
+     const shrug=new Q().setFromAxisAngle(new V(0,0,1),side*(prayer?-.038:.014*b-.038));
+     key(shoulder,shrug.multiply(shoulder.quaternion));
+     let upper=new V(side*(female?.238:.208),-1,-.068+.015*b),lower=new V(side*.088,-1,.46+.018*sway);
+     if(prayer){
+      // Triangle from shoulder to wrist. The outward/downward pole keeps
+      // the elbow away from the torso even on the more slender skeleton.
+      const reach=new V(side*(female?.032:.055),home.y-.109,female?.23:.244).sub(home);
+      const d=reach.length(),axis=reach.clone().normalize(),u=(l*l-r*r+d*d)/(2*d);
+      const pole=new V(side*.44,-1,0);
+      pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+      upper=axis.multiplyScalar(u).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-u*u)));
+      lower=reach.sub(upper);
+     }
+     const upperQ=along(arm,upper),lowerQ=along(fore,lower);
+     key(arm,relative(rotation(shoulder),upperQ));
+     key(fore,relative(upperQ,lowerQ));
+     const fingers=along(hand,new V(side*.04,-1,prayer?-.055:.09));
+     key(hand,relative(lowerQ,prayer?pitch(fingers,-Math.PI):fingers));
+    }
+   }
+   return new T.AnimationClip(prayer?'Offering':'Breathe',length,
+    Array.from(keys,([id,values])=>new T.QuaternionKeyframeTrack(id+'.quaternion',times,values)));
+  }
+  // The source cycles end up to ten degrees off their initial pose.
+  // Share the seam error across adjacent samples, retaining foot timing.
+  function cycle(name){
+   const loop=clip(name).clone();
+   for(const track of loop.tracks){
+    const t=track.times,data=track.values,n=t.length-1;
+    if(n<2)continue;
+    const quat=track.name.endsWith('.quaternion');
+    const delta=quat?new Q().fromArray(data,4*n).invert().multiply(new Q().fromArray(data))
+     :new V().fromArray(data).sub(new V().fromArray(data,3*n));
+    for(let i=0;i<=n;i++){
+     const dist=Math.min(t[i],loop.duration-t[i]);
+     if(dist>=.13)continue;
+     const w=(t[i]>.5*loop.duration?.25:-.25)*(1+Math.cos(Math.PI*dist/.13));
+     if(quat)new Q().fromArray(data,4*i).multiply(new Q().slerp(delta,w)).normalize().toArray(data,4*i);
+     else new V().fromArray(data,3*i).addScaledVector(delta,w).toArray(data,3*i);
+    }
+   }
+   return loop;
+  }
+  const mixer=new T.AnimationMixer(scene);
+  const actions={idle:mixer.clipAction(rest(false)),pray:mixer.clipAction(rest(true)),
+   walk:mixer.clipAction(cycle('walk')),run:mixer.clipAction(cycle('run'))};
+  const names=Object.keys(actions);
+  for(const name of names)actions[name].setEffectiveWeight(name==='idle'?1:0).play();
+  // Ground-contact velocity sampled from the metatarsal joints, m/s.
+  const pace={walk:female?1.44:1.51,run:female?4.94:5.19};
+  // All offsets below are model-local. The collision capsule and the
+  // animated seat socket remain owned by the game's movement system.
+  const saturate=x=>Math.min(1,Math.max(0,x));
+  const ease=x=>{x=saturate(x);return x*x*(3-2*x);};
+  const pelvis=bone('Hips'),low=bone('Spine02'),mid=bone('Spine01'),neck=bone('neck');
+  const legs=[],arms=[],controlled=[];
+  function track(b){controlled.push({b,raw:b.quaternion.clone()});return b;}
+  [low,mid,neck].forEach(track);
+  const hipHeight=female?.855:.889;
+  for(const s of [-1,1]){
+   const prefix=s>0?'Left':'Right';
+   const upper=track(bone(prefix+'UpLeg')),lower=track(bone(prefix+'Leg')),foot=track(bone(prefix+'Foot'));
+   const a=track(bone(prefix+'Arm')),f=track(bone(prefix+'ForeArm')),hand=track(bone(prefix+'Hand'));
+   function legPose(thigh,shin,pitchAngle){
+    const u=along(upper,thigh),l=along(lower,shin);
+    return [relative(rotation(pelvis),u),relative(u,l),relative(l,pitch(rotation(foot),pitchAngle))];
+   }
+   function armPose(upper,fore,grip){
+    const u=along(a,upper),l=along(f,fore),h=along(hand,grip);
+    return [relative(rotation(a.parent),u),relative(u,l),relative(l,h)];
+   }
+   legs.push({bones:[upper,lower,foot],flat:rotation(foot),
+    kneel:legPose(new V(s*.035,-.59,.81),new V(s*.025,.026,-1),2.29),
+    saddle:legPose(new V(s*.69,-.39,.62),new V(s*.19,-.84,-.51),.18),
+    chair:legPose(new V(s*.095,-.08,1),new V(s*.016,-1,.10),0),
+    high:legPose(new V(s*.08,-.16,.986),new V(s*.02,-1,-.19),.035),
+    floor:legPose(new V(s*.32,.56,.77),new V(-s*.41,-.89,.16),-.04),
+    thigh:position(lower).distanceTo(position(upper)),calf:position(foot).distanceTo(position(lower))});
+   arms.push({bones:[a,f,hand],side:s,
+    read:armPose(new V(s*.18,-.89,.43),new V(-s*.41,.34,.84),new V(-s*.46,.63,.54)),
+    drink:armPose(new V(s*.31,-.34,.83),new V(-s*.77,.65,-.13),new V(-s*.27,.95,-.13)),
+    strike:armPose(new V(s*.125,-.86,.50),new V(-s*.20,.40,.91),new V(-s*.27,.16,.91)),
+    lift:armPose(new V(s*.165,-.76,.63),new V(-s*.235,.90,.38),new V(-s*.28,.81,.56)),
+    offer:armPose(new V(-s*.27,-.63,.65),new V(-s*.34,.40,.84),new V(-s*.06,.84,.57)),
+    animal:armPose(new V(-s*.11,-.59,.78),new V(-s*.23,-.33,.90),new V(-s*.12,-.14,.90)),
+    saddle:armPose(new V(s*.22,-.92,.34),new V(-s*.38,.15,.91),new V(-s*.27,.055,.89)),
+    chair:armPose(new V(s*.2,-.99,.12),new V(-s*.32,.04,.94),new V(-s*.19,-.31,.91))});
+  }
+  // Measured ankle-to-sole support at 0..2.29 radians, from each scan.
+  // During descent point the toes only after the knees have started to
+  // bend. This keeps the toes on the floor instead of sweeping through it.
+  const sole=female?[.115,.142,.169,.188,.200,.202,.194,.177,.151,.118,.078]
+   :[.123,.162,.196,.221,.235,.237,.228,.208,.177,.138,.092];
+  const q1=new Q(),q2=new Q(),q3=new Q(),v1=new V(),v2=new V(),sideAxis=new V(1,0,0);
+  const bend=(joint,a)=>joint.quaternion.multiply(q1.setFromAxisAngle(sideAxis,a));
+  function mixPose(segment,pose,k){
+   for(let j=0;j<3;j++)segment.bones[j].quaternion.slerp(pose[j],k);
+  }
+  function posture(type,b,seat,bow,flight,bank){
+   const down=type==='kneel',ride=type==='ride';
+   const high=saturate((seat-.42)/.19);
+   const lift=ride?(female?.144:.166):seat<.29?(female?.108:.111):.126+.018*high;
+   let y=seat+lift;
+   for(const leg of legs){
+    if(down||ride||seat<.29)mixPose(leg,down?leg.kneel:ride?leg.saddle:leg.floor,b);
+    else for(let j=0;j<3;j++)leg.bones[j].quaternion.slerp(q1.copy(leg.chair[j]).slerp(leg.high[j],high),b);
+   }
+   if(down){
+    // Solve the vertical pelvis position from each bent knee and ankle.
+    // The heels move behind the body as it descends onto the prayer mat.
+    y=0;
+    for(const leg of legs){
+     q1.copy(pelvis.quaternion).multiply(leg.bones[0].quaternion);
+     q2.copy(q1).multiply(leg.bones[1].quaternion);
+     const knee=v1.set(0,leg.thigh,0).applyQuaternion(q1).y;
+     const ankle=knee+v2.set(0,leg.calf,0).applyQuaternion(q2).y;
+     const t=b*b,i=Math.min(9,Math.floor(t*10));
+     q3.setFromAxisAngle(sideAxis,2.29*t).multiply(leg.flat);
+     leg.bones[2].quaternion.copy(q2.invert().multiply(q3));
+     const h=sole[i]+(sole[i+1]-sole[i])*(t*10-i);
+     y=Math.max(y,.08-knee,h-ankle);
+    }
+    scene.position.y+=y-hipHeight;
+    bend(low,.058*b+.57*bow);
+    bend(mid,.245*bow);
+    bend(neck,.11*bow);
+   }else{
+    scene.position.y+=(y-hipHeight)*(ride?b:Math.pow(b,1.58));
+    for(const arm of arms)mixPose(arm,ride?arm.saddle:arm.chair,b);
+    bend(low,b*(ride?.19+.034*flight:.075));
+    bend(neck,b*(ride?-.12:.034));
+    if(ride)low.rotateZ(-.10*b*bank);
+   }
+  }
+  function activity(kind,options,p,b){
+   const left=arms[1],right=arms[0];
+   if(kind==='read'){
+    for(const arm of arms)mixPose(arm,arm.read,b);
+    bend(neck,.31*b);
+   }else if(kind==='tea'){
+    const lift=saturate(options.lift??ease((p-.18)/.18)*(1-ease((p-.7)/.18)));
+    mixPose(left,left.drink,lift*b);bend(neck,.09*b-.17*lift*b);
+   }else if(kind==='incense'){
+    const offer=ease((p-.29)/.25)*(1-ease((p-.60)/.12));
+    const bow=ease((p-.68)/.12)*(1-ease((p-.88)/.12));
+    for(const arm of arms)mixPose(arm,arm.offer,offer);
+    bend(low,.12*offer+.27*bow);
+   }else if(kind==='woodfish'){
+    const t=Number.isFinite(options.time)?options.time:p*7.2;
+    const hit=Math.sin(t*Math.PI/.8)**2;
+    posture('kneel',1,0,0,0,0);
+    mixPose(left,left.lift,1);mixPose(left,left.strike,hit);
+    mixPose(right,right.chair,1);bend(low,.054+.033*hit);bend(neck,.21);
+   }else if(kind==='pet'){
+    const crane=options.species==='crane',fold=ease(p/.22)*ease((1-p)/.22);
+    const reach=ease((p-.06)/.21)*ease((.95-p)/.19);
+    if(!crane)posture('kneel',fold,0,0,0,0);
+    const y=options.target?.y??(crane?1:.64);
+    const lean=T.MathUtils.clamp((crane?1.54:1.04)-y,.15,.66);
+    bend(low,reach*lean);bend(neck,.13*reach);
+    mixPose(left,left.animal,reach);
+    mixPose(right,right.chair,fold*.6);
+    bend(left.bones[1],reach*(.10*Math.sin(8*Math.PI*p)+.31*(y-(crane?1:.64))));
+   }
+  }
+  let disposed=false,last='idle';
+  function update(dt,action='idle',speed,options={}){
+   if(disposed)return;
+   for(const {b,raw} of controlled)b.quaternion.copy(raw);
+   const kind=action;
+   const p=Number.isFinite(options.progress)?saturate(options.progress):null;
+   const blend=saturate(options.blend??1);
+   const kneel=action==='kneel' || (action==='pray'&&p!==null);
+   const sit=['sit','tea','read'].includes(action);
+   const ride=action==='ride',lie=action==='lie';
+   const fold=action==='kneel'?blend:kneel?ease((p-.18)/.18)*(1-ease((p-.70)/.18)):0;
+   const bow=action==='kneel'?saturate(options.bow??0):kneel?ease((p-.30)/.18)*(1-ease((p-.65)/.20)):0;
+   const join=kneel&&action==='pray'?ease(p/.16)*(1-ease((p-.87)/.13)):1;
+   if(kneel||['greet','incense'].includes(action))action='pray';
+   if(!names.includes(action))action='idle';
+   const seconds=Number.isFinite(dt)?Math.min(.2,Math.max(0,dt)):0;
+   const move=action==='run'||action==='walk';
+   if(move&&last!==action){
+    const from=actions[last],to=actions[action];
+    // Match gait phase on a speed change instead of resetting both feet.
+    to.time=last==='run'||last==='walk'
+     ?from.time/from.getClip().duration*to.getClip().duration:0;
+   }
+   const k=1-Math.exp(-seconds*(action==='pray'||actions.pray.weight>.08?7:15));
+   for(const name of names){
+    const a=actions[name],target=action==='pray'?(name==='pray'?join:name==='idle'?1-join:0):Number(action===name);
+    const weight=a.weight+(target-a.weight)*k;
+    a.setEffectiveWeight(Math.abs(target-weight)<.00001?target:weight);
+    if(move&&name===action){
+     const rate=Number.isFinite(speed)&&speed>0?speed/pace[name]:1;
+     a.setEffectiveTimeScale(Math.min(1.95,Math.max(.32,rate)));
+    }
+   }
+   last=action;mixer.update(seconds);
+   for(const {b,raw} of controlled)raw.copy(b.quaternion);
+   // Correct the small clearance in the source clips without flattening
+   // the airborne phase of the run or touching the controller's position.
+   scene.position.y=-(female?.024:.019)*actions.walk.weight-(female?.014:.009)*actions.run.weight;
+   scene.rotation.x=0;
+   if(kneel&&fold>0)posture('kneel',fold,0,bow,0,0);
+   if(ride||sit)posture(ride?'ride':'sit',blend,options.seatHeight??(ride?0:.42),0,
+    options.flight??0,options.bank??0);
+   activity(kind,options,p??0,blend);
+   if(lie&&!options.parentLying){
+    scene.rotation.x=-Math.PI*.5*blend;scene.position.y+=(female?.184:.197)*blend;
+   }
+  }
+  function dispose(){
+   if(disposed)return;
+   disposed=true;
+   mixer.stopAllAction();mixer.uncacheRoot(scene);root.removeFromParent();
+   const resources=new Set();
+   scene.traverse(o=>{
+    if(!o.isMesh)return;
+    resources.add(o.geometry);
+    if(o.skeleton)resources.add(o.skeleton);
+    for(const m of Array.isArray(o.material)?o.material:[o.material]){
+     resources.add(m);
+     for(const v of Object.values(m))if(v?.isTexture)resources.add(v);
+    }
+   });
+   for(const item of resources)item.dispose?.();
+   beads.dispose();root.clear();
+  }
+  update(0);
+  return {root,head,leftPalm,rightPalm,update,dispose};
+ }
+ window.TempleRebirthAvatar={create};
+})();
+;
+/* A travelling reliquary. Times are absolute seconds from play(), so the
+   reveal is deterministic even when a frame is missed or the preview seeks. */
+(function(){
+ 'use strict';
+ function create(T,scene){
+  const PI=Math.PI,TAU=2*PI,{sin,cos}=Math;
+  const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const small=reduced||(window.navigator?.hardwareConcurrency||8)<=4||(window.navigator?.deviceMemory||8)<=3;
+  const smooth=x=>{x=Math.max(0,Math.min(x,1));return x*x*(3-2*x);};
+  const ramp=(t,a,b)=>smooth((t-a)/(b-a));
+  function group(parent,name){
+   const g=new T.Group();g.name=name;parent.add(g);return g;
+  }
+  const root=group(scene,'古井 · 莲生'),arc=group(root,'莲台 · 起棺'),lid=group(arc,'流云莲盖');
+  const halo=group(root,'莲华圆光'),seal=group(root,'金线地印');
+  root.visible=false;
+  // Interior x +/- .50, z +/- .36. The sill stays below the actor's soles.
+  lid.position.set(0,.028,.433);halo.position.set(0,1.34,-.55);
+  // Allow for the sloping turf beside the well without changing the terrain.
+  seal.position.y=.078;seal.rotation.x=-PI/2;
+  const forms=new Set(),finishes=new Set();
+  function show(parent,name,geo,mat){
+   const m=new T.Mesh(geo,mat);m.name=name;parent.add(m);
+   forms.add(geo);finishes.add(mat);return m;
+  }
+  // Bake reliefs into solid, vertex-coloured batches. Share primitive buffers
+  // only during construction and retain no per-petal draw calls at runtime.
+  const cube=new T.BoxGeometry(),pearl=new T.SphereGeometry(1,small?7:10,small?5:7);
+  const M=new T.Matrix4(),N=new T.Matrix3(),Q=new T.Quaternion(),E=new T.Euler();
+  const v=new T.Vector3(),sc=new T.Vector3(),c=new T.Color();
+  let points=[],normals=[],tints=[],indices=[];
+  function append(src,tint,x,y,z,w=1,h=1,d=1,rz=0,rx=0,ry=0){
+   const base=points.length/3,a=src.attributes;
+   c.setHex(tint);
+   Q.setFromEuler(E.set(rx,ry,rz,'YXZ'));
+   M.compose(v.set(x,y,z),Q,sc.set(w,h,d));N.getNormalMatrix(M);
+   for(let i=0;i<a.position.count;i++){
+    v.fromBufferAttribute(a.position,i).applyMatrix4(M);points.push(v.x,v.y,v.z);
+    v.fromBufferAttribute(a.normal,i).applyMatrix3(N).normalize();normals.push(v.x,v.y,v.z);
+    tints.push(c.r,c.g,c.b);
+   }
+   if(src.index)for(const i of src.index.array)indices.push(i+base);
+   else for(let i=0;i<a.position.count;i++)indices.push(base+i);
+   if(src!==cube&&src!==pearl)src.dispose();
+  }
+  function bake(parent,name,lit=true){
+   const geo=new T.BufferGeometry();
+   for(const [key,data] of [['position',points],['normal',normals],['color',tints]])
+    geo.setAttribute(key,new T.Float32BufferAttribute(data,3));
+   geo.setIndex(indices);geo.computeBoundingSphere();
+   points=[];normals=[];tints=[];indices=[];
+   const mat=lit?new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.16,emissive:0x160a03}):
+    new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false,side:T.DoubleSide});
+   mat.forceSinglePass=true;
+   return show(parent,name,geo,mat);
+  }
+  const wood=0x6d2e20,red=0x923f23,deep=0x341913,ink=0x26130f,edge=0xb46333;
+  const bronze=0x995320,gold=0xe4ac51,light=0xffda83,jade=0x216d61,sea=0x6ba987,green=0x0b413f;
+  const box=(...args)=>append(cube,...args),bead=(...args)=>append(pearl,...args);
+  function circle(tint,y,z,r,thick,x=0,ry=0){
+   append(new T.TorusGeometry(r,thick,small?4:6,small?40:64),tint,x,y,z,1,1,1,0,0,ry);
+  }
+  function cord(tint,path,r,steps){
+   const curve=new T.CatmullRomCurve3(path.map(q=>new T.Vector3(...q)));
+   append(new T.TubeGeometry(curve,small?Math.ceil(steps*.68):steps,r,small?4:6,false),tint,0,0,0);
+  }
+  // One pointed, convex leaf. Ridges and lip use different surface normals.
+  function petal(tint,x,y,z,w,h,angle,depth=.014){
+   const ps=[],is=[],n=small?5:8;
+   for(let i=0;i<=n;i++){
+    const u=i/n,b=Math.pow(Math.max(0,sin(u*PI)),.8);
+    for(let j=-2;j<=2;j++){
+     const a=j*.5;
+     ps.push(w*a*b,h*u,depth*(1-a*a)*b);
+     if(i&&j>-2){const k=ps.length/3-1;is.push(k-6,k-5,k,k-6,k,k-1);}
+    }
+   }
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(ps,3));g.setIndex(is);g.computeVertexNormals();
+   append(g,tint,x,y,z,1,1,1,angle);
+  }
+  // Fine, tapered saw-grain on the varnished boards. Fixed seed on all peers.
+  function grain(x,y,z,w,h,side=0){
+   const count=small?10:21;
+   for(let i=0;i<count;i++){
+    const a=sin(21*i+3),b=sin(43*i),u=((i+.5+.28*a)/count-.5)*w;
+    box(i%3?wood:edge,x+(side?0:u),y+b*.105*h,z+(side?u:0),.0014+.001*(1+b),(.51+.25*a)*h,.0018,.003*a,0,side*PI/2);
+   }
+  }
+  // Dark recessed lining with solid side stiles, raised gold bands and
+  // cast ring handles secured to jade escutcheons on either side.
+  box(ink,0,1.067,-.413,1.116,2.126,.09);
+  for(let i=-1;i<=1;i++)box(deep,i*.331,1.072,-.36,.327,2.022,.025);
+  for(const s of [-1,1]){
+   box(wood,s*.544,1.074,0,.088,2.114,.82);
+   for(let i=-1;i<=1;i++){
+    box(red,s*.591,1.078,i*.235,.034,1.904,.228);
+    grain(s*.608,1.078,i*.235,.228,1.9,s);
+   }
+   for(const a of [-1,1]){
+    box(deep,s*.567,1.07,a*.371,.119,2.067,.093);
+    box(gold,s*.627,1.07,a*.359,.009,1.954,.017);
+    box(edge,s*.617,1.07,a*.384,.025,1.942,.011);
+   }
+   box(bronze,s*.556,1.07,.42,.093,1.98,.023);
+   box(gold,s*.515,1.07,.433,.014,1.9,.009);
+   for(const y of [.39,1.66]){
+    box(bronze,s*.613,y,0,.043,.125,.675);
+    for(const a of [-1,1]){
+     box(gold,s*.637,y+.053*a,0,.014,.013,.686);
+     bead(light,s*.645,y,a*.262,.017,.024,.024);
+    }
+    box(gold,s*.642,y,0,.023,.174,.174,0,PI/4);
+    box(jade,s*.655,y,0,.024,.136,.136,0,PI/4);
+    bead(gold,s*.682,y,0,.042,.035,.038);
+    circle(gold,y-.085,0,.094,.014,s*.69,PI/2);
+   }
+  }
+  for(const [h,y,w,d,k] of [[.078,2.06,1.257,.922,deep],[.04,2.118,1.31,.96,edge],[.016,2.145,1.326,.975,gold],[.066,2.185,1.365,1.01,wood],[.035,2.233,1.288,.957,red],[.023,2.26,1.229,.897,bronze]]){
+   box(k,0,y,0,w,h,d);
+  }
+  for(const s of [-1,1]){
+   box(deep,s*.568,.077,0,.158,.15,.891);
+   box(gold,s*.568,.128,0,.159,.02,.899);
+   box(edge,s*.568,.048,0,.164,.035,.901);
+  }
+  box(deep,0,-.013,0,1.18,.026,.833);
+  const body=bake(arc,'漆木 · 鎏金提环');
+  // The cover pivots outward about its foot. All ornament is fixed in
+  // leaf-local coordinates; the reverse face has its own recessed panel.
+  box(deep,0,.997,0,1.043,1.994,.096);
+  box(wood,0,.997,-.051,.91,1.869,.015);
+  for(let i=-1;i<=1;i++){
+   box(red,i*.301,.997,.052,.297,1.857,.022);
+   grain(i*.301,.997,.064,.295,1.85);
+  }
+  function border(width,height,z,r,k){
+   for(const a of [-1,1]){
+    box(k,a*width/2,.997,z,r,height+r,r);
+    box(k,0,.997+a*height/2,z,width,r,r);
+   }
+  }
+  border(.991,1.94,.054,.047,wood);
+  border(.957,1.91,.083,.012,gold);
+  border(.906,1.86,.075,.031,edge);
+  border(.861,1.814,.078,.018,deep);
+  border(.814,1.764,.078,.011,gold);
+  for(const a of [-1,1])for(const b of [-1,1]){
+   const x=a*.443,y=.997+b*.883;
+   box(bronze,x,y,.095,.105,.118,.023);
+   box(gold,x-a*.074,y+b*.035,.1,.132,.034,.02);
+   box(gold,x+a*.036,y-b*.076,.1,.032,.144,.02);
+   bead(light,x,y,.109,.024,.024,.014);
+   for(const k of [0,1,2])box(gold,x-a*(.075+.044*k),y-b*.05,.098,.023,.023,.012,PI/4);
+   // Ruyi scroll, mirrored at the four corners.
+   const cloud=[[.038,.488],[.109,.521],[.18,.607],[.294,.628],[.345,.694],[.306,.77],[.234,.756],[.219,.705],[.267,.677],[.288,.704]];
+   cord(gold,cloud.map(([u,v])=>[a*u,.997+b*v,.087]),.011,31);
+   cord(edge,[[a*.07,.997+b*.545,.083],[a*.12,.997+b*.629,.083],[a*.116,.997+b*.71,.083],[a*.165,.997+b*.734,.083]],.009,11);
+  }
+  for(const a of [-1,1]){
+   for(let i=0;i<4;i++)bead(i%2?light:gold,0,.997+a*(.433+i*.06),.099,.015,.022,.015);
+   for(const [r,z,k] of [[.144,.1,bronze],[.116,.114,light],[.091,.122,jade]])
+    box(k,0,.997+a*.724,z,r,r,.021,PI/4);
+  }
+  bead(green,0,.997,.086,.351,.351,.035);
+  circle(bronze,.997,.098,.361,.024);
+  circle(light,.997,.116,.369,.008);
+  circle(gold,.997,.111,.331,.011);
+  for(let i=0;i<24;i++){
+   const a=TAU*i/24;
+   bead(i%2?gold:light,.305*cos(a),.997+.305*sin(a),.114,.011,.011,.009);
+  }
+  for(let i=-3;i<=3;i++)petal(gold,0,.85,.132,.07,.409-.059*Math.abs(i),i*.474,.018);
+  for(let i=-2;i<=2;i++)petal(i%2?jade:sea,0,.864,.154,.049,.317-.05*Math.abs(i),i*.584,.025);
+  for(let i=-1;i<=1;i++)petal(light,0,.874,.18,.04,.203-.036*Math.abs(i),i*.72,.017);
+  bead(gold,0,.854,.164,.145,.025,.023);
+  bead(light,0,.814,.164,.087,.013,.015);
+  const panel=bake(lid,'青玉 · 莲瓣如意纹');
+  cube.dispose();pearl.dispose();
+  for(const r of [.866,.934,1.115,1.134])circle(r<1?light:gold,0,0,r,r===.934?.009:.004);
+  for(let i=0;i<32;i++){
+   const a=i*TAU/32;
+   petal(i%2?light:gold,-.941*sin(a),.941*cos(a),0,.072,i%2?.115:.173,a,.005);
+  }
+  const nimbus=bake(halo,'金轮 · 流光',false);
+  for(const r of [.64,.722,.974,1.17,1.205])circle(gold,0,0,r,.007);
+  for(let i=0;i<8;i++){
+   const a=i*TAU/8;
+   circle(light,.65*cos(a),0,.328,.006,.65*sin(a));
+   petal(gold,-.997*sin(a),.997*cos(a),0,.061,.16,a);
+  }
+  const imprint=bake(seal,'八瓣莲印',false);
+  // Graduated aureoles soften the transition even without bloom.
+  // Alpha is stored on the radial vertices, so this needs no canvas or PNG.
+  const radial=new T.RingGeometry(.0001,1,small?24:48,12);
+  const pcs=[],p=radial.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const r=Math.hypot(p.getX(i),p.getY(i));
+   pcs.push(1,.67-.42*r,.30-.25*r,Math.pow(1-r,2));
+  }
+  radial.setAttribute('color',new T.Float32BufferAttribute(pcs,4));
+  const shine=new T.MeshBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,side:T.DoubleSide,depthWrite:false,toneMapped:false});
+  shine.forceSinglePass=true;
+  const glints=[];
+  for(const [y,z,w,h] of [[.14,.28,1.98,.68],[1.13,-.497,1.9,1.99],[.85,.57,1.7,2.1]]){
+   const m=show(root,'柔光',radial,shine.clone());m.scale.set(w,h,1);m.position.set(0,y,z);m.renderOrder=5;glints.push(m);
+  }
+  const burst=show(root,'金光 · 化身',new T.SphereGeometry(1,24,16),new T.MeshBasicMaterial({color:0xfff0af,toneMapped:false,transparent:true,depthWrite:false}));
+  burst.position.y=.91;burst.renderOrder=4;
+  const count=small?64:148;
+  const stars=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({
+   transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false
+  }),count);
+  stars.name='浮尘 · 飞金';stars.frustumCulled=false;stars.renderOrder=6;root.add(stars);
+  forms.add(stars.geometry);finishes.add(stars.material);shine.dispose();
+  const dummy=new T.Object3D();
+  for(let i=0;i<count;i++)stars.setColorAt(i,c.setHex([0xffc15b,0xffeed1,0xeca856,0xffdf82][i%4]));
+  let active=false,disposed=false;
+  function play(x,y,z,yaw=0){
+   if(disposed)return;
+   root.position.set(x,y,z);root.rotation.y=yaw;
+   active=root.visible=true;update(0);
+  }
+  function stop(){active=root.visible=false;}
+  function fade(m,a){
+   m.visible=a>.001;
+   if(!m.visible)return;
+   const mat=m.material;
+   mat.opacity=a;
+   if(mat.isMeshStandardMaterial){
+    const blend=a<.999;
+    if(mat.transparent!==blend){mat.transparent=blend;mat.depthWrite=!blend;mat.needsUpdate=true;}
+   }
+  }
+  function update(seconds){
+   if(!active||!Number.isFinite(seconds))return;
+   const t=Math.max(0,seconds);
+   if(t>=5.85){stop();return;}
+   const rise=ramp(t,1.15,2.8),end=1-ramp(t,4.52,5.78);
+   const opening=ramp(t,3.15,4.1),flash=ramp(t,.70,.965)*(1-ramp(t,1.045,1.43));
+   arc.position.y=-2.36*(1-rise);
+   arc.visible=t>=1.15&&end>.001;
+   fade(body,end);
+   lid.rotation.x=(PI/2-.022)*opening*opening;
+   fade(panel,1-ramp(t,3.78,4.14));
+   halo.rotation.z=reduced?0:t*.134;
+   seal.rotation.z=reduced?0:-t*.32;
+   const glow=ramp(t,.03,.77)*(1-ramp(t,4.51,5.82)),release=ramp(t,3,3.65)*(1-ramp(t,3.68,4.4));
+   halo.scale.setScalar(.68+.32*rise+.06*release);
+   seal.scale.setScalar(.32+.68*ramp(t,0,.98));
+   fade(imprint,glow*(.71+.28*flash));
+   fade(nimbus,glow*(.39+.32*rise+.25*release));
+   fade(glints[0],glow*(.58+.42*(1-rise)));
+   fade(glints[1],glow*(.77+.22*release));
+   fade(glints[2],Math.min(1,flash+.27*release));
+   burst.scale.set(.74*flash,1.16*flash,.70*flash);
+   fade(burst,ramp(flash,.14,.95));
+   fade(stars,ramp(t,.06,.65)*(1-ramp(t,4.85,5.84)));
+   for(let i=0;i<count;i++){
+    const dust=i%4===0,u=(i*.618034+t*(dust?.86:.33+.019*(i%9))*(reduced?.46:1))%1;
+    const a=i*2.39996+u*(reduced?.035:.45),life=sin(u*PI);
+    const r=(.57+.38*(.5+.5*cos(i*5.91))+(dust?.62*u:.08*sin(4*u+i)))*(.54+.46*ramp(t,.08,.91));
+    const s=(dust?.028:.006+.002*(i%5))*life*(1+.5*flash+.71*release);
+    dummy.position.set(r*cos(a),dust?.048+u*.36:u*(2.08+.96*rise),r*sin(a));
+    dummy.rotation.set(0,a,dust?i+t:.09*sin(i+t));
+    dummy.scale.set(s,s*(dust?.61:1.75+2.35*release),s);
+    dummy.updateMatrix();stars.setMatrixAt(i,dummy.matrix);
+   }
+   stars.instanceMatrix.needsUpdate=true;
+  }
+  function dispose(){
+   if(disposed)return;
+   disposed=true;stop();root.removeFromParent();stars.dispose();
+   for(const g of forms)g.dispose();
+   for(const m of finishes)m.dispose();
+   forms.clear();finishes.clear();
+  }
+  return {root,play,update,stop,dispose};
+ }
+ window.TempleRebirthRitual={create};
+})();
+;
+/* Local and detailed peer actors share this adapter. The game retains its
+   locomotion root, movement journal, saddle transform and original wardrobe. */
+(function(){
+ 'use strict';
+ function create(T,player){
+  const root=player.root,head=player.head,body=player.body,data=root.userData;
+  const originals={},monk=new T.Group(),tools=new T.Group();
+  monk.name='本相 · 僧衣';tools.name='随身器物';
+  const left=root.getObjectByName('Left palm'),right=root.getObjectByName('Right palm');
+  // The original props are owned by the actor. Reuse those same models so
+  // the existing page turn, cup hand-off and incense insertion remain live.
+  const groups=body?.children.filter(o=>o.isGroup)||[];
+  const incense=groups.find(o=>o.children.length===6&&o.children.every(k=>k.isMesh));
+  const mallet=groups.find(o=>o.children.length===2&&o.children[0]?.geometry?.type==='CylinderGeometry'&&o.children[1]?.geometry?.type==='SphereGeometry');
+  const book=body?.getObjectByName('Held open scripture');
+  const cup=body?.getObjectByName('Hand-held celadon tea cup');
+  const props=[incense,mallet,book,cup].filter(Boolean);
+  const a=new T.Vector3(),b=new T.Vector3(),mid=new T.Vector3(),copy=new T.Vector3(),aim=new T.Vector3();
+  let active=null,hidden=false,disposed=false,savedLift=data.supineLift,elapsed=0,adultLift=.19;
+  let mode='idle',rate=0,opts={};
+  // Isolate visibility at a parent above the skinned robes. A late texture
+  // or clothing load may enable a mesh but cannot reveal this hidden group.
+  for(const node of [...root.children])monk.add(node);
+  root.add(monk,tools);
+  function added(e){
+   const o=e.child;
+   if((o?.isSkinnedMesh||o?.isBone)&&o!==active?.root)monk.add(o);
+  }
+  root.addEventListener('childadded',added);
+  function visibility(){
+   monk.visible=!hidden&&!active;
+   tools.visible=!hidden&&!!active;
+   if(active)active.root.visible=!hidden;
+  }
+  function rememberLift(){
+   if(data.supineLift!==adultLift)savedLift=data.supineLift;
+   data.supineLift=adultLift;
+  }
+  function hands(){
+   if(!active?.leftPalm||!active.rightPalm)return;
+   // These two original palm pivots are cached by the gift animation.
+   // Keep even pre-transformation references at the live adult hand centres.
+   active.leftPalm.getWorldPosition(a);active.rightPalm.getWorldPosition(b);
+   if(left?.parent)left.position.copy(left.parent.worldToLocal(copy.copy(a)));
+   if(right?.parent)right.position.copy(right.parent.worldToLocal(copy.copy(b)));
+   root.worldToLocal(a);root.worldToLocal(b);mid.copy(a).lerp(b,.5);
+   if(book?.visible){
+    book.position.copy(mid);book.position.y+=.023;book.position.z+=.055;
+    book.rotation.x=-.24;
+   }
+   if(cup?.visible){cup.position.copy(a);cup.position.x-=.058;cup.position.z+=.01;}
+   if(mallet?.visible)mallet.position.copy(a);
+   if(incense?.visible){incense.position.copy(mid);incense.rotation.x=0;}
+  }
+  function update(dt=0){
+   if(disposed||!active||hidden)return;
+   rememberLift();
+   active.update(dt,mode,rate,opts);
+   hands();
+  }
+  function set(type,t,speed,options={}){
+   elapsed=t;mode=type;rate=speed;opts=options;opts.time=t;
+  }
+  // Delegate first: seat reservations, motion transitions and prop state
+  // are authoritative in the original game. Only the visible pose changes.
+  const poses={
+   pose(t,walk,p){
+    if(p!==null&&p!==undefined){
+     set('pray',t,0,{progress:p});
+     // The officiant samples the crown before the frame's final update.
+     if(active)update(0);
+    }else set(walk?'walk':'idle',t,walk?2.35:0);
+   },
+   freePose(t,kind,blend=1){
+    if(kind==='lie'&&active)rememberLift();
+    set(kind,t,kind==='run'?5:0,{blend,seatHeight:kind==='sit'?.18:undefined,parentLying:kind==='lie'});
+   },
+   ritualPose(t,kind,progress){set(kind,t,0,{progress});},
+   loungePose(t,kind,progress,o={}){
+    set(kind,t,0,{...o,progress,lift:data.lounge?.lift??0});
+   },
+   cranePose(t,o={}){set('ride',t,0,{...o,seatHeight:0});},
+   petPose(t,progress,target,species){
+    if(target)root.worldToLocal(aim.copy(target));
+    set('pet',t,0,{progress,species,target:aim});
+   }
+  };
+  for(const key of Object.keys(poses)){
+   if(typeof player[key]!=='function')continue;
+   const fn=originals[key]=player[key];
+   player[key]=function(...args){
+    const value=fn.apply(player,args);
+    poses[key](...args);
+    return value;
+   };
+  }
+  function use(next){
+   if(disposed||active===next)return;
+   if(active){
+    if(data.supineLift!==adultLift)savedLift=data.supineLift;
+    active.root.removeFromParent();active.root.visible=false;
+    data.supineLift=savedLift;
+    player.head=head;
+    for(const o of props)body.add(o);
+    active=null;
+   }
+   if(next){
+    active=next;savedLift=data.supineLift;
+    adultLift=next.supineLift??(next.root.name.includes("女身")?.184:.197);
+    root.add(next.root);
+    if(next.head)player.head=next.head;
+    for(const o of props)tools.add(o);
+    rememberLift();
+   }else{
+    player.hideProps?.();
+    originals.pose?.call(player,elapsed,false);
+    set('idle',elapsed,0);
+   }
+   visibility();update(0);
+  }
+  function setHidden(v){hidden=!!v;visibility();}
+  function dispose(){
+   if(disposed)return;
+   use(null);disposed=true;
+   root.removeEventListener('childadded',added);
+   Object.assign(player,originals);
+   for(const node of [...monk.children])root.add(node);
+   monk.removeFromParent();tools.removeFromParent();
+  }
+  visibility();
+  return {use,setHidden,update,dispose};
+ }
+ window.TempleBodyBridge={create};
+})();
+;
+/* One-pass tailored garments. The underlying GLBs are permanently clothed.
+   Shape the shell in bind space before skinning so every pose, including
+   the bent knee, retains the original rig weights without a second avatar. */
+(function(){
+ 'use strict';
+ const fabric=`
+ uniform vec4 qtDress;
+ varying vec3 qtCut;
+ // Lengths normalised to the male pattern. Both characters face local +Z.
+ vec3 qtFit(vec3 q){
+   return q*mix(vec3(1.),vec3(1.09,1.07143,1.07),qtDress.w);
+ }
+ // Upper arms travel diagonally across the pattern. Distance along each
+ // sleeve gives an angled cuff, leaving the wrist and beads uncovered.
+ float qtArm(vec3 p){
+   float side=abs(p.x)-mix(.208,.190,qtDress.w);
+   return side*.52+(1.40-p.y)*.85;
+ }
+ float qtSleeve(vec3 p){
+   return smoothstep(.188,.228,abs(p.x))*(1.-smoothstep(1.20,1.34,p.y));
+ }
+ float qtTopEdge(vec3 p){
+   float body=p.y-.915-.030*smoothstep(.105,.205,abs(p.x));
+   return mix(body,(qtDress.x<1.5?.437:.295)-qtArm(p),qtSleeve(p));
+ }
+ float qtCollar(vec3 p){
+   float back=(1.-smoothstep(-.046,.044,p.z));
+   float v=abs(p.x+.006)-.090+(1.506-p.y)*.46;
+   return mix(v,1.49-p.y,back);
+ }
+ float qtHem(){return qtDress.y<1.5?.146:.238;}
+ float qtAnkle(vec3 p){
+   return (qtDress.z<1.5?.107:.165)-p.y-.035*smoothstep(.012,.083,p.z);
+ }
+ `;
+ const shape=`
+ qtCut=qtFit(position);
+ {
+   vec3 p=qtCut;
+   float x=abs(p.x), y=p.y;
+   float jacket=step(.5,qtDress.x)*smoothstep(-.016,.005,qtTopEdge(p))
+     *smoothstep(-.012,.003,qtCollar(p))*(1.-smoothstep(1.489,1.529,y));
+   float pants=step(.5,qtDress.y)*smoothstep(qtHem()-.014,qtHem()+.068,y)
+     *(1.-smoothstep(.970,1.,y))*(1.-smoothstep(.21,.247,x));
+   float shoe=step(.5,qtDress.z)*smoothstep(-.015,.007,qtAnkle(p));
+   // Ease through the waist and elbows, gather the cuffs, reinforce
+   // collar and sash. No extra scale or translation of the actor root.
+   float sleeve=qtSleeve(p);
+   float ease=max(.0,1.-abs(y-1.11)*6.);
+   float sash=1.-smoothstep(.018,.056,abs(y-1.027));
+   float band=1.-smoothstep(.014,.048,abs(qtCollar(p)));
+   float folds=.002*sin(p.x*86.+p.z*62.+p.y*5.);
+   float topWidth=.009+mix(ease*.016,.007,sleeve)+sash*.003+band*.004+folds*.65;
+   float shin=1.-smoothstep(.52,.77,y);
+   float trouser=.008+shin*(.011+folds*.76)+.004*(1.-smoothstep(.0,.13,abs(y-.62)));
+   float inner=smoothstep(.002,.040,x);
+   transformed+=normal*max(jacket*topWidth,pants*trouser*inner);
+   if(shoe>0.){
+     float toe=smoothstep(.006,.085,p.z);
+     float sole=1.-smoothstep(.012,.032,y);
+     vec3 boot=normal*vec3(.009,.007,.011);
+     boot.y=max(boot.y,-position.y+.001);
+     boot.y+=toe*(1.-sole)*max(0.,.069-.12*abs(x-.163)-y)*.70;
+     transformed+=shoe*boot;
+   }
+ }
+ `;
+ const surface=`
+ {
+   vec3 q=qtFit(position);
+   if(qtDress.z>.5&&q.y<.095&&q.z>.022){
+     float blend=smoothstep(.022,.08,q.z)*(1.-smoothstep(.068,.095,q.y));
+     float center=mix(.162+.21*q.z,.149+.19*q.z,qtDress.w);
+     vec3 toeNormal=normalize(vec3(sign(q.x)*(abs(q.x)-center)*.86,(q.y-.025)*2.1,max(q.z-.111,0.)));
+     objectNormal=normalize(mix(objectNormal,toeNormal,.91*blend));
+   }
+   if(qtDress.x>.5&&q.y>.928&&q.y<1.46&&abs(q.x)<.20){
+     float vest=smoothstep(.928,1.05,q.y)*(1.-smoothstep(1.379,1.46,q.y));
+     vest*=1.-smoothstep(.15,.20,abs(q.x));
+     vest*=smoothstep(.009,.042,qtCollar(q));
+     objectNormal=normalize(mix(objectNormal,normalize(vec3(q.x,0.,q.z)),.52*vest));
+   }
+ }
+ `;
+ const weave=`
+ float qtStripe(float d,float width){
+   float blur=max(.00065,fwidth(d)*.62);
+   return 1.-smoothstep(width-blur,width+blur,abs(d));
+ }
+ vec3 qtMaterial(vec3 p,vec3 under,out float covered){
+   float x=abs(p.x),y=p.y,z=p.z;
+   bool green=qtDress.x<1.5;
+   vec3 gold=vec3(.71,.431,.135),ivory=vec3(.78,.667,.457),jade=vec3(.048,.22,.186);
+   vec3 cloth=green?vec3(.021,.162,.137):vec3(.643,.495,.267);
+   vec3 edge=green?vec3(.009,.047,.046):vec3(.235,.052,.016);
+   vec3 silk=green?gold:ivory;
+   vec3 c=under;
+   covered=0.;
+   if(qtDress.y>.5&&y>qtHem()&&y<.987&&x<.244){
+     // Trouser fronts, facing, narrow woven seam and ankle binding.
+     float hem=y-qtHem();
+     bool teal=qtDress.y<1.5;
+     vec3 mainPant=teal?vec3(.014,.060,.064):vec3(.183,.082,.032);
+     vec3 pantEdge=teal?vec3(.047,.160,.144):vec3(.42,.179,.042);
+     c=mainPant*(.94+.08*cos((x+.4*z)*108.+5.*y));
+     c=mix(c,pantEdge,max(1.-smoothstep(.046,.05,hem),qtStripe(y-.959,.028)));
+     c=mix(c,gold*.76,max(qtStripe(hem-.032,.0026),qtStripe(y-.973,.002)));
+     covered=1.;
+   }
+   if(qtDress.z>.5&&qtAnkle(p)>0.){
+     float rim=qtAnkle(p);
+     bool low=qtDress.z<1.5;
+     c=low?vec3(.007,.032,.033):vec3(.175,.061,.018);
+     c=mix(c,low?jade*.46:gold*.43,qtStripe(rim-.015,.012));
+     c=mix(c,gold*.84,qtStripe(rim-.013,.002));
+     float upper=smoothstep(.006,.049,z)*smoothstep(.023,.055,y);
+     c=mix(c,ivory*.75,upper*qtStripe(z-.059,.011));
+     c=mix(c,vec3(.43,.328,.200),1.-smoothstep(.017,.020,y));
+     c=mix(c,vec3(.012,.014,.013),1.-smoothstep(.005,.007,y));
+     covered=1.;
+   }
+   float cuff=qtTopEdge(p),neck=qtCollar(p);
+   if(qtDress.x>.5&&cuff>=0.&&neck>=0.&&y<1.514){
+     float hem=y-.915;
+     float facing=neck;
+     float front=smoothstep(.012,.044,z);
+     // Overlapping lapels with a diagonal return from heart to hip.
+     float line=p.x+.006-(1.311-y)*.46;
+     float lapel=mix(facing,abs(line),front*(1.-smoothstep(1.297,1.327,y)));
+     float border=min(min(lapel,cuff),1.514-y);
+     float width=mix(.03,.046,qtSleeve(p));
+     c=cloth*(.96+.041*sin(145.*p.x+50.*z+5.*y));
+     c=mix(c,edge,1.-smoothstep(width-.002,width+.001,border));
+     c=mix(c,silk,max(qtStripe(border-.006,.0025),qtStripe(border-width+.004,.0017)));
+     // Tiny lozenges repeat along the sleeve cuffs and collar.
+     float grain=(x+z*.74+y*.21)*28.;
+     float diamonds=abs(fract(grain)-.5)+abs((border-.018)*28.);
+     c=mix(c,silk*.75,qtStripe(diamonds-.29,.054)*step(border,.028));
+     if(x<.233&&abs(y-1.022)<.044){
+       float b=abs(y-1.022);
+       c=mix(edge,edge*1.6,qtStripe(y-1.022,.031));
+       c=mix(c,silk,max(qtStripe(b-.033,.0027),qtStripe(b-.039,.001)));
+       if(z>.05){
+         float gem=abs(p.x-.022)+abs(y-1.022);
+         c=mix(c,gold,qtStripe(gem,.034));
+         c=mix(c,jade,qtStripe(gem,.025));
+         c=mix(c,ivory,qtStripe(gem,.009));
+       }
+     }
+     covered=1.;
+   }
+   return c;
+ }
+ `;
+ function create(T,avatar,sex){
+   let body;
+   avatar.root.traverse(o=>{if(o.isSkinnedMesh&&!body)body=o;});
+   if(!body)throw new Error('Missing adult wardrobe rig');
+   const original=body.material,outer=original.clone();
+   const style=new T.Vector4(0,0,0,sex==='woman'?1:0);
+   outer.name='行装 · 交领衫、束脚裤、布履';
+   outer.customProgramCacheKey=()=> 'temple-dress-1';
+   outer.onBeforeCompile=shader=>{
+     shader.uniforms.qtDress={value:style};
+     shader.vertexShader=fabric+shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+surface).replace('#include <begin_vertex>','#include <begin_vertex>\n'+shape);
+     shader.fragmentShader=fabric+weave+shader.fragmentShader
+       .replace('#include <color_fragment>','#include <color_fragment>\nfloat worn; diffuseColor.rgb=qtMaterial(qtCut,diffuseColor.rgb,worn);')
+       .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,0.,worn);roughnessFactor=mix(roughnessFactor,.79,worn);')
+       .replace('#include <normal_fragment_maps>','vec3 linenNormal=normal;\n#include <normal_fragment_maps>\nnormal=normalize(mix(normal,linenNormal,worn*.91));');
+   };
+   let disposed=false;
+   const pick=x=>x===1||x===2?x:0;
+   function apply({top=0,bottom=0,shoes=0}={}){
+     if(disposed)return;
+     style.set(pick(top),pick(bottom),pick(shoes),style.w);
+     body.material=style.x||style.y||style.z?outer:original;
+   }
+   function dispose(){
+     if(disposed)return;
+     disposed=true;
+     body.material=original;outer.dispose();
+   }
+   return {apply,dispose};
+ }
+ window.TempleDress={create};
+})();
+;
+/* Face and hair tints are evaluated in the rest pose. Existing face detail,
+   normal maps and facial proportions stay intact, including in moving poses.
+   Apply after TempleDress, dispose before TempleDress. */
+(function(){
+ 'use strict';
+ const palette=`
+ uniform vec3 qtLook;
+ varying vec3 qtRestFace;
+ float qtOval(vec2 p,vec2 size){
+   vec2 d=p/size;
+   return 1.-smoothstep(.06,1.,dot(d,d));
+ }
+ vec3 qtFinish(vec3 src){
+   vec3 p=qtRestFace;
+   float x=abs(p.x),y=p.y,z=p.z;
+   if(y<-.133||x>.13)return src;
+   vec3 c=src;
+   if(qtLook.x>.5){
+     // The crown and nape are dark in the scans. Exclude the eyebrows
+     // and eyelashes, even where individual strands meet the temples.
+     float crown=smoothstep(.031,.057,y);
+     float sides=smoothstep(.052,.067,x)*smoothstep(-.037,.018,y);
+     float nape=(1.-smoothstep(-.015,.031,z))*smoothstep(-.128,-.050,y);
+     float hair=max(max(crown,sides),nape)*(1.-smoothstep(.067,.234,src.g));
+     // The ear canal can be as dark as hair in the source photograph.
+     // Use the local red/green contrast to leave its skin uncoloured.
+     float auricle=qtOval(vec2(z+.012,y+.024),vec2(.042,.056))*smoothstep(.053,.072,x);
+     hair*=1.-auricle*smoothstep(.011,.052,src.r-1.38*src.g);
+     float l=dot(src,vec3(.29,.60,.11));
+     vec3 cool=vec3(.45,.58,.75)*l+vec3(.001,.002,.003);
+     vec3 brown=vec3(3.12,1.27,.53)*l+vec3(.017,.005,.002);
+     c=mix(c,qtLook.x<1.5?cool:brown,hair);
+   }
+   if(qtLook.y>.5&&z>.032&&y>-.121&&y<.059){
+     float warm=step(1.5,qtLook.y);
+     float face=smoothstep(.032,.068,z);
+     float blush=qtOval(vec2(x-.043,y+.030-(x-.043)*.24),vec2(.029,.024))*face;
+     float lip=qtOval(vec2(x,y+.072-.004*smoothstep(.010,.027,x)),vec2(.030,.012));
+     lip*=smoothstep(.081,.096,z)*(1.-smoothstep(.265,.443,src.g));
+     float brow=qtOval(vec2(x-.031,y-.014),vec2(.028,.008))*face;
+     float lid=qtOval(vec2(x-.035,y-.006),vec2(.022,.005))*face;
+     float strength=mix(.82,1.,qtLook.z);
+     vec3 cheek=mix(vec3(1.025,.917,.938),vec3(1.065,.763,.700),warm);
+     c*=mix(vec3(1.),cheek,blush*strength);
+     c*=1.-brow*mix(.09,.18,warm)*strength;
+     c*=mix(vec3(1.),vec3(.87,.75,.73),lid*strength*mix(.34,.86,warm));
+     vec3 rose=mix(vec3(1.024,.81,.855),vec3(1.072,.45,.384),warm);
+     c*=mix(vec3(1.),rose,lip*strength);
+   }
+   return c;
+ }
+ `;
+ function create(T,avatar,sex){
+   let body;
+   avatar.root.traverse(o=>{if(o.isSkinnedMesh&&!body)body=o;});
+   if(!body)throw new Error('Missing adult styling rig');
+   const look=new T.Vector3(0,0,sex==='woman'?1:0);
+   // One unshared material clone per wardrobe layer. Textures stay shared
+   // and read-only; the glTF owner remains responsible for their lifetime.
+   const overlays=new Map(),sources=new Map();
+   let done=false;
+   function overlay(base){
+     if(overlays.has(base))return overlays.get(base);
+     const m=base.clone();
+     const parentKey=base.customProgramCacheKey();
+     m.customProgramCacheKey=()=>parentKey+':qt-look-1';
+     m.onBeforeCompile=(shader,renderer)=>{
+       base.onBeforeCompile(shader,renderer);
+       shader.uniforms.qtLook={value:look};
+       shader.vertexShader='uniform vec3 qtLook; varying vec3 qtRestFace;\n'+shader.vertexShader
+         .replace('#include <begin_vertex>','#include <begin_vertex>\nqtRestFace=position-mix(vec3(.0001,1.665,0.),vec3(.0033,1.537,.010),qtLook.z);');
+       shader.fragmentShader=palette+shader.fragmentShader
+         .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=qtFinish(diffuseColor.rgb);');
+     };
+     overlays.set(base,m);sources.set(m,base);
+     return m;
+   }
+   const choice=x=>x===1||x===2?x:0;
+   function apply({hair=0,makeup=0}={}){
+     if(done)return;
+     look.set(choice(hair),choice(makeup),look.z);
+     const source=sources.get(body.material)||body.material;
+     body.material=look.x||look.y?overlay(source):source;
+   }
+   function dispose(){
+     if(done)return;
+     done=true;
+     if(sources.has(body.material))body.material=sources.get(body.material);
+     for(const m of overlays.values())m.dispose();
+     overlays.clear();sources.clear();
+   }
+   return {apply,dispose};
+ }
+ window.TempleStyling={create};
+})();
+;
+/* 古井转生 — two independently rigged adult avatars.
+   Source models CC0, Grab3D characters/man-base-character and woman-base-character.
+   Permanently dressed scans are loaded only for a selected character or a nearby visitor. */
+(function(){
+'use strict';
+const known=s=>s==='man'||s==='woman';
+const styleNo=n=>Number.isSafeInteger(n)&&n>=0&&n<=242?n:0;
+const fields=['top','bottom','shoes','hair','makeup'];
+const unpack=n=>Object.fromEntries(fields.map((f,i)=>[f,Math.floor(styleNo(n)/3**i)%3]));
+const pack=v=>fields.reduce((n,f,i)=>n+v[f]*3**i,0);
+const names=[['上衣','背心','青碧交领','杏黄交领'],['下装','短裤','青黛长裤','赭色九分裤'],['鞋履','赤足','碧边布鞋','棕色短靴'],['发色','原色','墨黑','栗棕'],['面妆','素颜','清透','暖妆']];
+const catalog=new Map();
+async function prepare(T,sex){
+ if(!known(sex))return null;
+ if(!catalog.has(sex))catalog.set(sex,window.TempleGLB.load('assets/temple-'+sex+'-118.glb').catch(e=>{catalog.delete(sex);throw e}));
+ const g=await catalog.get(sex),scene=window.TempleGLTFLoader.cloneScene(g.scene);
+ const local=[];
+ scene.traverse(m=>{if(!m.isMesh)return;const clone=mat=>{const c=mat.clone();local.push(c);return c};m.material=Array.isArray(m.material)?m.material.map(clone):clone(m.material)});
+ const actor=window.TempleRebirthAvatar.create(T,{scene,animations:g.animations},sex);
+ const dress=window.TempleDress.create(T,actor,sex),style=window.TempleStyling.create(T,actor,sex);
+ let styled=-1;
+ return {actor,sex,wear(n){
+   n=styleNo(n);if(n===styled)return;const set=unpack(n);
+   dress.apply(set);style.apply(set);styled=n
+ },release(){
+   style.dispose();dress.dispose();actor.root.removeFromParent();
+   actor.root.traverse(m=>{if(m.skeleton)m.skeleton.dispose();if(m.isInstancedMesh){m.geometry.dispose();m.material.dispose();m.dispose?.()}});
+   for(const mat of local)mat.dispose();
+   actor.root.clear()
+ }};
+}
+function create({T,game,scene,player,camera,can,clear,net,score,height,blocked,toast,offline,ring,bell,roomNow}){
+ const peers=new WeakMap(),p=player.root.position;
+ let bridge=null,form=null,style=0,mode='',turn=0,ritual=null,playing=null,draft=0,dirty=false;
+ const isOffline=()=>!!offline?.();
+ const localKey='quiet-temple-well-body-v1';
+ const restore=()=>{try{return JSON.parse(localStorage.getItem(localKey)||'null')}catch{return null}};
+ function adopt(next,n){
+   if(next||bridge){bridge??=window.TempleBodyBridge.create(T,player);bridge.use(next?.actor||null);bridge.setHidden(false)}
+   if(form!==next)form?.release();form=next;style=styleNo(n);form?.wear(style)
+ }
+ let desired=null,failure=0,restoring=false;
+ function profile(q){
+  if(q&&['','man','woman'].includes(q.adult))desired={adult:q.adult,adultStyle:styleNo(q.adultStyle)};
+ }
+ function reinstate(){
+   if(!desired||mode||restoring||failure>performance.now())return;
+   const q=desired;desired=null;
+   if(q.adult===(form?.sex||'')){style=q.adultStyle;form?.wear(style);return}
+   if(!q.adult){adopt(null,0);return}
+   restoring=true;
+   prepare(T,q.adult).then(next=>{
+     if(mode||desired&&desired.adult!==q.adult)next.release();else adopt(next,q.adultStyle)
+   }).catch(()=>{failure=performance.now()+8000;desired??=q;toast('化身尚未载入，稍后自动重试')}).finally(()=>{restoring=false})
+ }
+ const near=()=>Math.hypot(p.x,p.z-118)<=3.3;
+ const css=document.createElement('style');css.textContent=`
+ #well-entry,#well-wardrobe{position:absolute;z-index:28;pointer-events:auto;font:600 15px/1.4 "Songti SC",serif;letter-spacing:.1em;cursor:pointer;background:linear-gradient(#28524a,#103a32);color:#fff0c8;border:1px solid #deb96d;border-radius:22px;padding:9px 16px;box-shadow:0 3px 14px #0003,inset 0 0 0 3px #153d36}
+ #well-entry{bottom:28%;left:50%;transform:translateX(-50%);white-space:nowrap}#well-wardrobe{right:max(12px,env(safe-area-inset-right));top:31%;font-size:14px;padding:8px 13px}
+ #well-dialog,#well-dialog *{box-sizing:border-box;font-family:"Songti SC","STSong",serif}
+ #well-dialog{color:#fff2cf;background:linear-gradient(150deg,#244940fa,#0a2b27fc);padding:16px 21px;border-radius:19px;border:1px solid #cfb67d;box-shadow:0 18px 76px #03130d6b;width:min(410px,94vw);max-width:96vw;max-height:92dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;line-height:1.55;pointer-events:auto}
+ #well-dialog::backdrop{background:#071d1877}
+ #well-dialog[data-fit=yes]{margin:auto max(2vw,env(safe-area-inset-right)) auto auto;width:min(341px,44vw);padding:10px 13px}
+ #well-dialog[data-fit=yes]::backdrop{background:#0000}
+ #well-dialog h2{margin:0 0 6px;text-align:center;letter-spacing:.18em;color:#ffe9ac;font-weight:600;font-size:21px}
+ #well-dialog p{font-size:14px;margin:6px auto 13px;color:#eddfbb;text-align:center}
+ #well-dialog button{appearance:none;display:block;cursor:pointer;pointer-events:auto;font-size:15px;letter-spacing:.04em;border:1px solid #bda56aab;border-radius:10px;padding:10px 5px;background:#d1be8212;color:#fff4d2;min-height:34px;width:100%;margin:7px 0}
+ #well-dialog button:disabled{opacity:.55}#well-dialog button:hover{border-color:#ffe6a5}
+ #well-dialog .accept,#well-dialog [aria-pressed=true]{color:#1d3d34;background:#efd299}
+ #well-dialog .pickline{display:flex;align-items:center;gap:4px;margin:6px 0}#well-dialog .pickline b{font-size:13px;font-weight:500;flex:0 0 2.4em}
+ #well-dialog .pickline button{flex:1;font-size:13px;letter-spacing:0;padding:5px 0;white-space:nowrap;margin:0}
+ #well-dialog .well-foot{display:flex;gap:9px}
+ #well-dialog [data-wait]{padding:14px 0;text-align:center}
+ #well-wardrobe[hidden],#well-entry[hidden],#well-dialog:not([open]){display:none!important}
+ @media(max-width:610px) and (orientation:portrait){
+ #well-dialog[data-fit=yes]{margin:auto auto max(8px,env(safe-area-inset-bottom)) auto;width:min(375px,96vw);max-height:50dvh;padding:8px 10px}
+ #well-dialog h2{font-size:17px}#well-dialog .pickline{margin:4px 0}#well-dialog button{min-height:31px}}
+ @media(max-height:460px){#well-dialog h2{font-size:16px}#well-dialog .pickline{margin:3px 0}#well-dialog button{font-size:13px;min-height:30px;padding:5px}#well-entry{bottom:22%}}
+ `;document.head.appendChild(css);
+ function button(label,fn,host=dialog){
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=e=>{e.preventDefault();e.stopPropagation();fn()};host.appendChild(b);return b
+ }
+ const dialog=document.createElement('dialog');dialog.id='well-dialog';dialog.setAttribute('aria-label','古井转生与衣装');game.appendChild(dialog);
+ const entry=button('秽土转生',openWell,game);entry.id='well-entry';entry.hidden=true;
+ const gear=button('衣装',openFit,game);gear.id='well-wardrobe';gear.hidden=true;
+ function renderSheet(title,sub){
+  dialog.dataset.fit=mode==='fit'?'yes':'no';dialog.replaceChildren();
+  const h=document.createElement('h2');h.textContent=title;dialog.appendChild(h);
+  if(sub){const label=document.createElement('p');label.textContent=sub;dialog.appendChild(label)}
+  if(!dialog.open)dialog.showModal()
+ }
+ function dismiss(){
+  if(mode==='waiting'||mode==='playing')return;
+  if(mode==='fit')form?.wear(style);
+  mode='';dirty=false;turn++;if(dialog.open)dialog.close();clear()
+ }
+ dialog.oncancel=e=>{e.preventDefault();dismiss()};
+ dialog.onclose=()=>{if(!dialog.open&&(mode==='choose'||mode==='fit'))dismiss()};
+ const available=()=>can()&&!mode&&!restoring&&!document.querySelector('dialog[open]');
+ function openWell(){
+  if(!available()||!near())return;
+  clear();mode='choose';
+  const m=score(),remaining=Math.max(0,600-m);
+  renderSheet('古井 · 秽土转生',remaining?'当前功德 '+m+'，还差 '+remaining+' 功德':'累计 '+m+' 功德 · 转生不扣除功德');
+  if(!remaining){
+   if(form?.sex!=='man')button('转为男身',()=>change('man',0));
+   if(form?.sex!=='woman')button('转为女身',()=>change('woman',0))
+  }
+  if(form)button('还原小和尚',()=>change('',0));
+  button('离开古井',dismiss)
+ }
+ function openFit(){
+  if(!form||!available())return;
+  clear();mode='fit';draft=style;drawOptions()
+ }
+ function drawOptions(){
+  renderSheet('更衣梳妆','');
+  const items=unpack(draft);
+  for(const [i,[title,...choices]] of names.entries()){
+   const row=document.createElement('div');row.className='pickline';
+   const label=document.createElement('b');label.textContent=title;row.appendChild(label);dialog.appendChild(row);
+   for(const [k,name] of choices.entries()){
+    const b=button(name,()=>{items[fields[i]]=k;draft=pack(items);dirty=true;form.wear(draft);
+     for(const e of row.querySelectorAll('button'))e.setAttribute('aria-pressed',String(e===b))
+    },row);
+    b.setAttribute('aria-pressed',String(items[fields[i]]===k))
+   }
+  }
+  const ends=document.createElement('div');ends.className='well-foot';dialog.appendChild(ends);
+  button('取消',dismiss,ends);button('恢复基础装',()=>{draft=0;dirty=true;form.wear(0);drawOptions()},ends);
+  button('穿好',()=>{if(!dirty||draft===style)dismiss();else change(form.sex,draft,true)},ends).className='accept'
+ }
+ function prompt(){
+   const ok=available();
+   entry.hidden=!(ok&&near());gear.hidden=!(ok&&form);
+ }
+ async function change(sex,n,clothes=false){
+  if(!['fit','choose'].includes(mode))return;
+  if(!clothes&&(!near()||sex&&score()<600)){dismiss();return}
+  const id=++turn;
+  mode='waiting';renderSheet(clothes?'整理衣装':'古井转生',clothes?'正在保存搭配…':'正在准备化身…');
+  let next=null;
+  try{
+   if(!clothes&&sex)next=await prepare(T,sex);
+   if(id!==turn){next?.release();return}
+   if(!clothes&&!near())throw Error('请回到古井旁再转生');
+   if(!isOffline()){
+     const server=net();
+     if(!server?.status?.rebirthProtocol)throw Error('房间暂未连接转生服务，请重新进入房间');
+     if(!await server.rebirth(sex,n))throw Error(clothes?'衣装未保存，请稍后重试':'请在井边站稳，距上次转生至少八秒再试')
+   }else{try{localStorage.setItem(localKey,JSON.stringify({adult:sex,adultStyle:n}))}catch{}}
+   if(id!==turn){next?.release();return}
+   desired=null;dialog.close();clear();
+   if(clothes){style=n;form.wear(style);mode='';toast('衣装已换好');return}
+   if(!sex){adopt(null,0);mode='';toast('已还原小和尚');return}
+   const yaw=Math.atan2(p.x,p.z-118);
+   ritual??=window.TempleRebirthRitual.create(T,scene);
+   bridge??=window.TempleBodyBridge.create(T,player);
+   playing={x:p.x,z:p.z,a:yaw,from:player.root.rotation.y,t:0,next,n,step:0};
+   mode='playing';ritual.play(p.x,height(p.x,p.z),p.z,yaw);if(ring)ring.visible=false;bell?.()
+  }catch(e){
+   next?.release();form?.wear(style);mode='';if(dialog.open)dialog.close();
+   toast(e.message?.startsWith('请')||e.message?.startsWith('房间')||e.message?.startsWith('衣装')?e.message:'化身载入失败，原形象和功德已保留')
+  }
+ }
+ const clamp=x=>Math.min(1,Math.max(0,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x));
+ function control(dt,time){
+  if(!mode)return false;
+  if(!playing){player.pose(time,false);return true}
+  const q=playing,t=q.t+=dt;
+  const delta=q.a-q.from;
+  player.root.rotation.y=q.from+Math.atan2(Math.sin(delta),Math.cos(delta))*smooth(t/.62);
+  ritual.update(t);
+  if(t>=1&&q.step===0){bridge.setHidden(true);q.step=1}
+  if(t>=2.85&&q.step===1){adopt(q.next,q.n);q.next=null;q.step=2}
+  const walk=t>=4.4&&t<5;
+  player.pose(time,walk,t<1?.16*smooth(t/.65):null);
+  if(t>=4.4&&t<=5.08){
+   const d=.72*clamp((t-4.4)/.6),x=q.x+d*Math.sin(q.a),z=q.z+d*Math.cos(q.a);
+   if(!blocked(x,z))p.set(x,height(x,z),z)
+  }
+  if(t>=5.85){ritual.stop();playing=null;mode='';if(ring)ring.visible=true;clear();toast('转生完成 · 可点「衣装」更换搭配')}
+  return true
+ }
+ function view(){
+   if(mode!=='fit'&&!playing)return false;
+   const fit=mode==='fit',vertical=innerWidth<=610&&innerHeight>innerWidth;
+   const a=fit?player.root.rotation.y+.18:playing.a+.26;
+   const d=(fit?1.27:1.64)/Math.tan(camera.fov*Math.PI/360)*Math.max(1,.51/camera.aspect);
+   const shift=fit&&!vertical?d*camera.aspect*Math.tan(camera.fov*Math.PI/360)*.38:0;
+   const x=p.x+shift*Math.cos(a),z=p.z-shift*Math.sin(a);
+   const aim=fit?(vertical?.23:.91):.87+.22*smooth(playing.t/2);
+   camera.position.set(x+Math.sin(a)*d,p.y+aim+.58,z+Math.cos(a)*d);
+   camera.lookAt(x,p.y+aim,z);camera.updateMatrixWorld();return true
+ }
+ function update(dt){
+   reinstate();if(bridge)bridge.update(dt);
+ }
+ function peerPose(peer,q){
+   if(!peer||!q||!['man','woman',''].includes(q.adult))return;
+   peer.rebirthStyle=styleNo(q.adultStyle);peer.rebirthKind=q.adult;
+   if(q.rebirth)peer.rebirthStart=q.rebirth
+ }
+ function drop(actor){
+   const state=peers.get(actor);if(!state)return;
+   state.gone=true;state.bridge.dispose();state.outfit?.release();state.waiting?.release();state.ritual?.dispose();peers.delete(actor)
+ }
+ function peerTick(peer,actor,dt){
+   if(!actor?.root)return;
+   const sex=peer.rebirthKind;
+   if(!sex){if(sex==='')drop(actor);return}
+   let state=peers.get(actor);
+   if(!state){
+    if(!actor.root.visible||camera.position.distanceToSquared(peer.anchor?.position||actor.root.position)>42*42)return;
+    state={bridge:window.TempleBodyBridge.create(T,actor),pending:false,next:0};peers.set(actor,state)
+   }
+   if(state.waiting&&state.waiting.sex!==sex){state.waiting.release();state.waiting=null}
+   if(state.outfit?.sex!==sex&&!state.pending&&!state.waiting&&performance.now()>=state.next){
+    state.pending=true;
+    prepare(T,sex).then(next=>{
+     if(state.gone||peer.rebirthKind!==sex){next.release();return}
+     const age=(roomNow()-(peer.rebirthStart||0))/1000;
+     if(state.ritual&&age>=0&&age<2.85){
+      state.waiting=next;next.actor.root.visible=false;actor.root.add(next.actor.root)
+     }else{state.bridge.use(next.actor);state.outfit?.release();state.outfit=next;next.wear(peer.rebirthStyle)}
+    }).catch(()=>{state.next=performance.now()+12000}).finally(()=>state.pending=false)
+   }
+   const pos=peer.anchor?.position||actor.root.position,t=(roomNow()-(peer.rebirthStart||0))/1000;
+   if(t>=0&&t<5.85&&Math.hypot(pos.x,pos.z-118)<4.4&&!peer.ride&&camera.position.distanceToSquared(pos)<18*18){
+    if(!state.ritual){state.ritual=window.TempleRebirthRitual.create(T,scene);state.ritual.play(pos.x,height(pos.x,pos.z),pos.z,Math.atan2(pos.x,pos.z-118))}
+    state.ritual.update(t);state.bridge.setHidden(t>=1&&t<2.85)
+   }else if(state.ritual){state.ritual.dispose();state.ritual=null;state.bridge.setHidden(false)}
+   if(state.waiting&&(!state.ritual||t>=2.85)){
+    state.bridge.use(state.waiting.actor);state.outfit?.release();state.outfit=state.waiting;state.waiting=null
+   }
+   state.outfit?.wear(peer.rebirthStyle);if(actor.root.visible)state.bridge.update(dt)
+ }
+ // While the lid is moving no other gesture can start a mount or open a second activity.
+ const hold=e=>{if(playing){e.preventDefault();e.stopImmediatePropagation()}};
+ for(const k of ['pointerdown','click','touchstart','keydown'])window.addEventListener?.(k,hold,{capture:true,passive:false});
+ if(isOffline())profile(restore());
+ return{profile,prompt,openWell,near,control,view,update,peerPose,peerTick,drop,get busy(){return !!mode},get active(){return !!form}}
+}
+window.TempleRebirth={create,unpack,pack};
+})();
+;
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -4386,7 +5638,7 @@ window.TempleAirspace = (() => {
         r.detail=TempleActors.create(T,{...r.appearance,gear:{...r.appearance.gear}});
         r.anchor.add(r.detail.root);
       }else{
-        r.detail.root.removeFromParent();r.detail.dispose?.();r.detail=null;
+        rebirth.drop(r.detail);r.detail.root.removeFromParent();r.detail.dispose?.();r.detail=null;
       }
     }
     function chooseRemoteDetail(now) {
@@ -4402,6 +5654,7 @@ window.TempleAirspace = (() => {
       for(const r of people)setRemoteDetail(r,selected.has(r));
     }
     function updateRemoteAppearance(r,p){
+      rebirth.peerPose(r,p);
       const a=r.appearance,colors=r.colors;
       const changed=['outfitId','robe','sash','skin','goldBeads'].some(k=>p[k]!==a[k])||
         ['feet','neck','waist'].some(k=>p.gear?.[k]!==a.gear?.[k]);
@@ -4419,7 +5672,7 @@ window.TempleAirspace = (() => {
       const colors={robe:new T.Color(p.robe||'#939e98'),sash:new T.Color(p.sash||'#d5b963'),skin:new T.Color(p.skin||'#d8a476')};
       const r={anchor,detail:null,appearance:{...p,gear:{...p.gear}},colors,headWorld:new T.Vector3(),phase:remotes.size*.71,
         label,from:new T.Vector3(x,y,z),fromYaw:p.yaw??Math.PI,motionStart:0,motionMs:0,missingSince:null,streamAt:0,target:new T.Vector3(x,y,z),yaw:p.yaw??Math.PI,action:p.action||'idle',progress:p.progress||0,speech:null,inserted:false};
-      remotes.set(p.id,r);nextDetailCheck=0;
+      remotes.set(p.id,r);rebirth.peerPose(r,p);nextDetailCheck=0;
     }
     function removeRemote(id){
       const r=remotes.get(id);if(!r)return;
@@ -4504,7 +5757,7 @@ window.TempleAirspace = (() => {
           // Keyup, blur and pause remain authoritative for physical input.
           study.clear();
           prayer=null;rituals.cancel();roomActivities?.reset({notifyStop:false});chess?.reset();motion?.reset({keepRun:msg.resumedPosition});$('prayer-status').hidden=true;document.body.classList.remove('praying');
-          const own=msg.players.find(p=>p.id===msg.id);reconcilePosition(own,msg.resumedPosition);
+          const own=msg.players.find(p=>p.id===msg.id);reconcilePosition(own,msg.resumedPosition);rebirth.profile(own);
           if(msg.stats){stats={...stats,...msg.stats};persist();updateStats();}
           syncRemoteRoster(msg.players,msg.room,msg.id);
           $('save-status').textContent=t('累计功德已保存');
@@ -4529,6 +5782,7 @@ window.TempleAirspace = (() => {
     study.load();
     function applyProfile(profile,appearance){
       if(!profile)return;latestProfile=profile;
+      rebirth.profile(appearance?.adult!==undefined?appearance:profile);
       if(appearance){Object.assign(identity,appearance);player.setAppearance?.(appearance);}
       if(profile.dharmaName)identity.name=profile.dharmaName;
       $('identity').textContent=t('identity',{name:identity.name});
@@ -4552,7 +5806,7 @@ window.TempleAirspace = (() => {
       onOpen:()=>{keys.clear();isMoving=false;releaseLook();},
       onClose:()=>{keys.clear();isMoving=false;updatePrompt();}
     })||null;
-    motion=window.TemplePlayerMotion.create({player,navigation,bedRequest:()=>villa.requestBed(),soakRequest:()=>villa.requestSoak(),isMounted:()=>!!companions.mountSubject,canStart:kind=>!flight.active&&(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
+    motion=window.TemplePlayerMotion.create({player,navigation,bedRequest:()=>villa.requestBed(),soakRequest:()=>villa.requestSoak(),isMounted:()=>!!companions.mountSubject,canStart:kind=>!rebirth.busy&&!flight.active&&(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
     // Local chess match; no new room endpoint or server seat lease.
     chess=window.TempleStoneChessUI?.create({player,props:stoneChessProps,groundHeight,findPath,
       canMove:(x,z,id)=>!blocked(x,z,true,id),isAwaitingMovementAck:awaitingMovementAck,
@@ -4568,6 +5822,12 @@ window.TempleAirspace = (() => {
       }
       return result;
     }
+    const rebirth=window.TempleRebirth.create({T,game:$('game'),scene:world.scene,player,camera,
+      net:()=>network,score:()=>stats.merit,height:groundHeight,blocked,toast,ring:playerRing,offline:()=>!onlineMode,
+      roomNow:()=>roomClockOffset===null?Date.now():performance.now()+roomClockOffset,
+      can:()=>started&&!paused&&!overview&&!flight.active&&(!onlineMode||network?.canRoam)&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&!companions.mountSubject&&!companions.transitioning&&!care.active&&!guide.isOpen&&!wishes.isOpen&&!network?.status.pendingComplete&&!$('temple-menu')?.open,
+      clear:()=>{releaseLook();keys.clear();isMoving=false;nextPromptUpdate=0;},bell:()=>audio?.bell('complete')
+    });
     const wishes=TempleWishRibbon.create(T,world.scene,navigation,toast,uploadedProps?.treeReady);
     function atWishTree(){
       return started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&!companions.mountSubject&&wishes.near(player.root.position);
@@ -4581,7 +5841,8 @@ window.TempleAirspace = (() => {
       if(retry)decor.retry(context);else decor.request(context);
     }
     function updatePrompt() {
-      if(flight.active){
+      rebirth.prompt();
+      if(flight.active||rebirth.busy){
         roomActivities?.setEnabled(false);
         $('interact').disabled=$('practice').disabled=$('offer-incense').disabled=true;
         targetRing.visible=false;return;
@@ -4743,7 +6004,7 @@ window.TempleAirspace = (() => {
       updatePrompt();
     }
     function readyToPet(){
-      return !flight.active&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!chess?.isBusy&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&!companions.mountSubject&&!guide.isOpen&&!wishes.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&(!onlineMode||network?.canRoam);
+      return !rebirth.busy&&!flight.active&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!chess?.isBusy&&!rituals.active&&!roomActivities?.isBusy&&!network?.status.pendingComplete&&!companions.mountSubject&&!guide.isOpen&&!wishes.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&(!onlineMode||network?.canRoam);
     }
     function greetCompanion(){
       if(!readyToPet()||isMoving||!pets.companion){toast(window.TempleCare.labels()[4]);return;}
@@ -4798,7 +6059,7 @@ window.TempleAirspace = (() => {
       $('chat-input').blur(); keys.clear();
     });
     addEventListener('keydown', event => {
-      if(event.defaultPrevented||event.isComposing||event.keyCode===229||shengbei?.isOpen||shengbei?.isAnimating||chess?.isBusy||wishes.isOpen||profileOpen||guide.isOpen||document.querySelector('dialog[open]')||roomActivities?.panelOpen||gate?.inLite)return;
+      if(rebirth.busy||event.defaultPrevented||event.isComposing||event.keyCode===229||shengbei?.isOpen||shengbei?.isAnimating||chess?.isBusy||wishes.isOpen||profileOpen||guide.isOpen||document.querySelector('dialog[open]')||roomActivities?.panelOpen||gate?.inLite)return;
       if((event.code==='Space'||event.code==='Enter')&&event.target?.closest?.('button:focus-visible,summary:focus-visible,a:focus-visible'))return;
       const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'');
       if(entryPending&&!typing&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(event.code)){
@@ -4835,7 +6096,7 @@ window.TempleAirspace = (() => {
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(event.code)) event.preventDefault();
       if (event.repeat && ['KeyE','Space','KeyC','KeyZ','KeyG'].includes(event.code)) return;
       if(['Space','KeyC','KeyZ','KeyG'].includes(event.code)){event.preventDefault();motion.request({Space:'jump',KeyC:'sit',KeyZ:'lie',KeyG:'greet'}[event.code]);return;}
-      if (event.code === 'KeyE') { if(atFortuneGuide()){unlockAudio();guide.open(player.root.position);return;} if(shengbei?.near(player.root.position)){unlockAudio();shengbei.open();return;} if(motion?.busy){motion.stand();return;}unlockAudio();if(!companions.mountSubject&&locateMat()&&!roomActivities?.isBusy&&!chess?.isBusy){startPrayer();return;}if(petNearby())return;if(atWishTree()){wishes.open();return;}if(roomActivities?.interact())return; startPrayer(); return; }
+      if (event.code === 'KeyE') { if(rebirth.near()&&!motion?.busy&&!flight.active&&!prayer){rebirth.openWell();return;}if(atFortuneGuide()){unlockAudio();guide.open(player.root.position);return;} if(shengbei?.near(player.root.position)){unlockAudio();shengbei.open();return;} if(motion?.busy){motion.stand();return;}unlockAudio();if(!companions.mountSubject&&locateMat()&&!roomActivities?.isBusy&&!chess?.isBusy){startPrayer();return;}if(petNearby())return;if(atWishTree()){wishes.open();return;}if(roomActivities?.interact())return; startPrayer(); return; }
       keys.add(event.code);
     });
     addEventListener('keyup', event => keys.delete(event.code));
@@ -5083,6 +6344,7 @@ window.TempleAirspace = (() => {
       }
     }
     function updatePlayer(dt) {
+      if(rebirth.control(dt,clock)){isMoving=false;return;}
       if(flight.active){isMoving=false;flight.update(dt,clock);return;}
       player.root.position.y=groundHeight(player.root.position.x,player.root.position.z);
       const stick = window.TempleTouchInput;
@@ -5248,7 +6510,8 @@ window.TempleAirspace = (() => {
       playerRing.material.opacity = prayer ? .18 : .45;
       targetRing.material.opacity = .5 + Math.sin(clock * 2) * .14;
       chess?.update(started&&!paused?dt:0,clock,camera.position);
-      motion?.render();updateCamera(dt); updateLabels();
+      motion?.render();rebirth.update(started&&!paused?dt:0);
+      if(!rebirth.view())updateCamera(dt); updateLabels();
       if(now>=nextPromptUpdate){updatePrompt();nextPromptUpdate=now+100;}
       exterior?.focusShadows(camera.position);
       world.landscape?.updateView(camera.position);
@@ -5269,7 +6532,7 @@ window.TempleAirspace = (() => {
       if(refreshRemoteLabels)nextRemoteLabels=now+100;
       crowd?.begin();
       for(const r of remotes.values()){
-        if(r.ride){if(r.pathQueue)r.pathQueue.length=0;peerFlights.draw(r,dt,now,exterior);continue;}
+        if(r.ride){if(r.pathQueue)r.pathQueue.length=0;peerFlights.draw(r,dt,now,exterior);rebirth.peerTick(r,r.detail,dt);continue;}
         const root=r.anchor,position=root.position;
         const q=r.pathQueue;
         if(q?.length){
@@ -5309,7 +6572,7 @@ window.TempleAirspace = (() => {
           else if(r.action==='sit'&&seat)actor.loungePose(clock,'sit',0,{seatHeight:seat.seatHeight,blend:1,stoneStool:true});
           else if(['run','jump','sit','greet'].includes(r.action))actor.freePose(clock,r.action);
           else actor.pose(clock,r.action==='walk',r.action==='pray'?r.progress:null);
-          actor.head.getWorldPosition(r.headWorld);
+          rebirth.peerTick(r,actor,dt);actor.head.getWorldPosition(r.headWorld);
         }else{
           if(!crowd){crowd=createRemoteCrowd();crowd.begin();}
           crowd.draw(r,clock,seat?.seatHeight??.18,jumpHeight);
@@ -5360,7 +6623,7 @@ window.TempleAirspace = (() => {
       requestHallDecor();
     }).catch(()=>{});
     addEventListener('online',()=>requestHallDecor(true));
-    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();herd.dispose();study.dispose();flight.dispose();for(const r of remotes.values())peerFlights.clear(r);care.dispose();voyage.dispose();pets.dispose();}});
+    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();herd.dispose();study.dispose();flight.dispose();for(const r of remotes.values()){rebirth.drop(r.detail);peerFlights.clear(r);}care.dispose();voyage.dispose();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
       guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",

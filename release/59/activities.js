@@ -1800,6 +1800,9 @@
     const p = record(value) ? value : {}, result = { name: text(p.name, 16) || '随喜香客' };
     for (const key of ['robe', 'sash', 'skin']) if (typeof p[key] === 'string' && /^#[0-9a-f]{6}$/i.test(p[key])) result[key] = p[key];
     result.outfitId=equippedId(p.outfitId);
+    if(['','man','woman'].includes(p.adult))result.adult=p.adult;
+    if(Number.isInteger(p.adultStyle)&&p.adultStyle>=0&&p.adultStyle<=242)result.adultStyle=p.adultStyle;
+    if(Number.isSafeInteger(p.rebirth)&&p.rebirth>0)result.rebirth=p.rebirth;
     result.gear=cleanGear(p.gear,p.goldBeads===true);
     result.goldBeads=result.gear.neck==='gold';
     return result;
@@ -1946,6 +1949,10 @@
         if(base.robe&&base.sash)profile.baseColors={robe:base.robe,sash:base.sash};
       }
       const appearance=cleanAppearance(result.appearance);appearance.outfitId=profile.equipped;
+      if(['','man','woman'].includes(p.adult))appearance.adult=p.adult;
+      if(appearance.adult!==undefined)profile.adult=appearance.adult;
+      if(Number.isInteger(p.adultStyle)&&p.adultStyle>=0&&p.adultStyle<=242)appearance.adultStyle=p.adultStyle;
+      if(appearance.adultStyle!==undefined)profile.adultStyle=appearance.adultStyle;
       const snapshot=JSON.stringify({profile,appearance});
       if(force||snapshot!==this._profileSnapshot){this._profileSnapshot=snapshot;this._emit('onProfile',{profile,appearance});}
     }
@@ -2011,6 +2018,7 @@
         const players = result.players.slice(0, 50).map(cleanPlayer).filter(Boolean);
         this._players = new Map(players.map(p => [p.id, p]));
         const own = this._players.get(this._session.id); if (own) this._state = state(own);this._confirmedState=own?state(own):null;this._inFlightState=null;this._uncertainStates=[];
+        this._status.rebirthProtocol=result.rebirthProtocol===1?1:0;
         this._movementProtocol=result.movementProtocol===1&&!!this._trail;this._heldSeatId=null;
         this._flightProtocol=result.flightProtocol===1;
         this._craneLandingProtocol=this._flightProtocol&&this._movementProtocol&&result.craneLandingProtocol===1;
@@ -2159,6 +2167,8 @@
       if(current&&this._movementProtocol)outgoing.movement=this._trail.packet(current._moveSeq);
       if (chatting) outgoing.chat = { opId: chatting.opId, text: chatting.text };
       if (completing) outgoing.complete = { opId: completing.opId, action: completing.action };
+      const changing=this._operations.find(op=>op.kind==='rebirth'&&op.notBefore<=now);
+      if(changing)outgoing.rebirth={opId:changing.opId,adult:changing.adult,adultStyle:changing.adultStyle};
       const gear=this._operations.find(op=>op.kind==='gear'&&op.notBefore<=now);
       if(gear)outgoing.gear={opId:gear.opId,slot:gear.slot,item:gear.item};
       const beads=this._operations.find(op=>op.kind==='beads'&&op.notBefore<=now);
@@ -2189,7 +2199,11 @@
         for(const [id,resolve]of this._seatPromises){if(acks.includes(id)){resolve(true);this._seatPromises.delete(id);}else if(responseErrors.some(e=>e.opId===id&&!e.retryable)){resolve(false);this._seatPromises.delete(id);}}
         if(Array.isArray(result.seats))this._emit('onSeats',result.seats.filter(s=>record(s)&&typeof s.id==='string'&&typeof s.sessionId==='string'));
         const completedAction = completing && acks.includes(completing.opId) && !responseErrors.some(error => error?.opId === completing.opId) ? completing.action : null;
-        const profileOperationAcked=this._operations.some(op=>['equip','rename','beads','gear'].includes(op.kind)&&acks.includes(op.opId));
+        if(changing){
+          if(acks.includes(changing.opId))changing.finish(true);
+          else if(responseErrors.some(e=>e?.opId===changing.opId&&!e.retryable))changing.finish(false);
+        }
+        const profileOperationAcked=this._operations.some(op=>['equip','rename','beads','gear','rebirth'].includes(op.kind)&&acks.includes(op.opId));
         this._operations = this._operations.filter(op => !acks.includes(op.opId));
         for (const error of responseErrors) {
           if (!record(error)) continue;
@@ -2250,6 +2264,21 @@
       this._operations.push({ kind: 'chat', opId: randomId(), text: content, notBefore: Date.now() });
       return true;
     }
+    rebirth(adult,adultStyle=0){
+      if(this._status.rebirthProtocol!==1||!this._status.connected||!['','man','woman'].includes(adult)||
+        !Number.isInteger(adultStyle)||adultStyle<0||adultStyle>242||this._operations.some(o=>o.kind==='rebirth'))
+        return Promise.resolve(false);
+      return new Promise(resolve=>{
+        const op={kind:'rebirth',opId:randomId(),adult,adultStyle,notBefore:Date.now()};
+        const timer=setTimeout(()=>op.finish(false),12000);
+        op.finish=value=>{
+          clearTimeout(timer);
+          if(!value)this._operations=this._operations.filter(o=>o!==op);
+          resolve(value);
+        };
+        this._operations.push(op);
+      });
+    }
     equip(outfitId){
       if(!this._status.connected||!wardrobeIds.has(outfitId)||this._operations.some(op=>['equip','rename'].includes(op.kind)))return false;
       this._operations.push({kind:'equip',opId:randomId(),outfitId,notBefore:Date.now()});return true;
@@ -2290,6 +2319,8 @@
     }
     disconnect() {
       this._closePoseStream();
+      this._operations.find(o=>o.kind==='rebirth')?.finish(false);
+      this._status.rebirthProtocol=0;
       for(const resolve of this._seatPromises?.values()||[])resolve(false);this._seatPromises?.clear();
       for(const [id,entry] of this._flights)if(entry.expires)this._emit('onFlight',{id,flight:null});
       this._flights.clear();this._flightProtocol=false;this._craneLandingProtocol=false;
