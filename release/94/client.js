@@ -2045,7 +2045,7 @@ window.TempleAirspace = (() => {
    const root=r.anchor||r.actor.root;
    root.position.copy(r.target);root.rotation.set(0,r.yaw,0,'YXZ');root.visible=true;
    if(r.from){
-    r.from.copy(r.target);r.fromYaw=r.yaw;r.motionMs=0;
+    r.from.copy(r.target);r.fromYaw=r.yaw;r.motionMs=0;r.pathQueue=[];r.lastMoveAt=null;
    }
    if(r.poses?.length>1)r.poses.splice(0,r.poses.length-1);
    const actor=r.actor||r.detail;
@@ -3801,7 +3801,8 @@ window.TempleAirspace = (() => {
     if(steady>=12&&level>0){
      level--;slow=steady=0;nextChange=now+8000;return true;
     }
-    if(slow<2||level===2||now<nextChange)return false;
+    if(slow<2||level===2||(now<nextChange&&fps>=25))return false;
+    if(fps<25&&level===0)level=1;
     level++;slow=0;nextChange=now+5000;return true;
    }
   };
@@ -4392,14 +4393,28 @@ window.TempleAirspace = (() => {
       updateRemoteAppearance(r,p);
       const name=r.name=p.name||r.name||r.appearance.name||t('guest');if(!r.ride&&r.label.textContent!==name)r.label.textContent=name;
       if(p.x!==r.target.x||p.z!==r.target.z||p.yaw!==r.yaw){
-        // Blend from the last displayed transform. Repeated snapshots at the
-        // same destination must never rewind or restart an ongoing stride.
-        r.from.copy(r.anchor.position);r.fromYaw=r.anchor.rotation.y;
-        const elapsed=now-(r.lastPacket??(now-300));
-        r.target.set(p.x,groundHeight(p.x,p.z),p.z);r.yaw=p.yaw;r.motionStart=now;
-        r.motionMs=realtime?Math.min(120,Math.max(85,elapsed)):Math.min(500,Math.max(120,elapsed));
-        if(Math.hypot(r.from.x-p.x,r.from.z-p.z)>6||
-           !navigation.templeCanTravel(r.from.x,r.from.z,p.x,p.z))r.motionMs=0;
+        const q=r.pathQueue??=[];
+        const gap=now-(r.lastMoveAt??now);
+        const dist=Math.hypot(p.x-r.target.x,p.z-r.target.z);
+        const valid=!r.ride&&dist<=6&&navigation.templeCanTravel(r.target.x,r.target.z,p.x,p.z);
+        if(!valid||gap>900||r.liveMode!==realtime){
+          q.length=0;r.cadence=realtime?95:260;r.jitter=0;
+        }else if(gap>0){
+          const bounded=Math.min(gap,realtime?260:550);
+          r.jitter=.75*r.jitter+.25*Math.abs(bounded-r.cadence);
+          r.cadence+=.18*(bounded-r.cadence);
+        }
+        r.lastMoveAt=now;r.liveMode=realtime;
+        const lag=realtime?Math.min(210,Math.max(85,r.cadence+1.1*r.jitter)):Math.min(480,Math.max(160,r.cadence+r.jitter));
+        const prev=q[q.length-1];
+        const due=prev?Math.min(now+lag+65,Math.max(now+lag*.62,prev.t+r.cadence*1.0+(now+lag-prev.t-r.cadence)*.34)):now+lag;
+        r.target.set(p.x,groundHeight(p.x,p.z),p.z);r.yaw=p.yaw;
+        if(!valid||q.length>=16||(!prev&&(Math.hypot(r.anchor.position.x-p.x,r.anchor.position.z-p.z)>6||!navigation.templeCanTravel(r.anchor.position.x,r.anchor.position.z,p.x,p.z)))){
+          q.length=0;r.anchor.position.copy(r.target);r.anchor.rotation.y=p.yaw;
+        }else{
+          if(!prev)q.push({x:r.anchor.position.x,z:r.anchor.position.z,yaw:r.anchor.rotation.y,t:now});
+          q.push({x:p.x,z:p.z,yaw:p.yaw,t:prev?Math.max(prev.t+1,due):due});
+        }
       }
       r.lastPacket=now;r.action=p.action;r.progress=p.progress;r.receivedAt=clock;
     }
@@ -5212,14 +5227,17 @@ window.TempleAirspace = (() => {
       if(refreshRemoteLabels)nextRemoteLabels=now+100;
       crowd?.begin();
       for(const r of remotes.values()){
-        if(r.ride){peerFlights.draw(r,dt,now,exterior);continue;}
+        if(r.ride){if(r.pathQueue)r.pathQueue.length=0;peerFlights.draw(r,dt,now,exterior);continue;}
         const root=r.anchor,position=root.position;
-        const motionT=r.motionMs?Math.min(1,Math.max(0,(now-r.motionStart)/r.motionMs)):1;
-        if(position.x!==r.target.x||position.z!==r.target.z){
-          position.lerpVectors(r.from,r.target,motionT);
+        const q=r.pathQueue;
+        if(q?.length){
+          while(q.length>1&&q[1].t<=now)q.shift();
+          const a=q[0],b=q[1]||a,u=a===b?1:Math.max(0,Math.min(1,(now-a.t)/(b.t-a.t)));
+          position.x=a.x+(b.x-a.x)*u;position.z=a.z+(b.z-a.z)*u;
           position.y=groundHeight(position.x,position.z);
+          root.rotation.y=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*u;
+          if(q.length===1)q.length=0;
         }
-        root.rotation.y=r.fromYaw+Math.atan2(Math.sin(r.yaw-r.fromYaw),Math.cos(r.yaw-r.fromYaw))*motionT;
         const lieStep=dt/navigation.PLAYER_MOTION.transitionSeconds;
         if(r.action==='lie')r.lieBlend=Math.min(1,(r.lieBlend||0)+lieStep);
         else r.lieBlend=r.action==='idle'?Math.max(0,(r.lieBlend||0)-lieStep):0;
