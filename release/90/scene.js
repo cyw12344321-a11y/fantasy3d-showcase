@@ -736,6 +736,18 @@
    slab(axis,fixed,a,b,side,'wall',bottom,h=>h-spec.corniceHeight,plaster,prefix+' continuous plaster',portalEdge);slab(axis,fixed,a,b,side,'trim',h=>h-spec.corniceHeight,h=>h,wood,prefix+' joined roof cornice');
   }
   const b=spec.innerBounds,t=spec.wallThickness,half=spec.portal.width/2;
+  // The exterior foot mouldings cross the two plaster planes at their
+  // intersection. End the interior with a continuous lacquered return.
+  const corners=new T.Group();corners.name='四角内侧朱漆收边';corners.userData.interiorDecoration=true;root.add(corners);
+  const finish=new T.MeshStandardMaterial({color:0x912f1c,roughness:.52});
+  const band=new T.MeshStandardMaterial({color:0xd9a34e,metalness:.35,roughness:.4});
+  for(const [lo,hi,r,mat] of [[-.015,1.22,.39,finish],[1.22,1.28,.395,band],[1.28,14.95,.38,finish],[14.95,15.03,.395,band],[15.03,15.4,.39,finish]]){
+   const parts=new T.InstancedMesh(new T.CylinderGeometry(r,r,hi-lo,48),mat,4);
+   let i=0;
+   for(const x of [b.minX,b.maxX])for(const z of [b.minZ,b.maxZ])
+    parts.setMatrixAt(i++,new T.Matrix4().makeTranslation(x,(lo+hi)/2,z));
+   parts.receiveShadow=true;corners.add(parts);
+  }
   wall('x',b.minX,b.minZ,b.maxZ,-1,'West');wall('x',b.maxX,b.minZ,b.maxZ,1,'East');wall('z',b.minZ,b.minX-t,b.maxX+t,-1,'Rear');
   wall('z',b.maxZ,b.minX-t,-half,1,'Front west',spec.finishFloorY,-half);wall('z',b.maxZ,half,b.maxX+t,1,'Front east',spec.finishFloorY,half);wall('z',b.maxZ,-half,half,1,'Front over-portal',spec.portal.height+.54);
   slab('z',b.maxZ,-half,half,1,'wall',spec.portal.height,spec.portal.height+.54,wood,'Front portal continuous timber head');
