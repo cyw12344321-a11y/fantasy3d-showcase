@@ -5133,7 +5133,7 @@
    const main=h.id==='main',p=[],c=[],idx=[],tint=new T.Color(),count=32;
    let shafts=0;
    function pillar(x,z,wall){
-    const first=p.length/3,outer=wall==='corner',side=wall==='side';
+    const first=p.length/3;
     const stone=0x93806a,dark=0x4a2016,brass=0xc08a49,edge=0xf0c47b,red=0x9c3420;
     const profile=[
      [1.32,1.3,stone,.68],[1.68,1.30,stone,1.0],[1.73,1.33,stone,1.18],
@@ -5145,17 +5145,11 @@
      [10.735,1.14,brass,1.15],[10.79,1.12,dark,.81],[11.28,1.16,red,.73],
      [11.36,1.23,dark,.7],[11.50,1.23,brass,.79],[11.6,1.17,dark,.8],[12.32,1.14,dark,.57]
     ];
-    // Return the corners under the plaster instead of crossing the interior.
-    const inset=main?.61:.45,sideLimit=main?20.21:20.33;
+    // Keep every ring concentric at the original radius, including the wall side.
     for(const [j,[height,radius,colour,lum]] of profile.entries()){
      for(let k=0;k<count;k++){
       const a=k*Math.PI*2/count,dx=radius*Math.sin(a),dz=radius*Math.cos(a);
-      let u=x+dx,v=z+dz;
-      if(side)u=Math.sign(x)*Math.max(Math.abs(u),sideLimit);
-      else if(outer){
-       if(Math.abs(x)>19)u=Math.sign(x)*Math.max(Math.abs(u),sideLimit);
-      }else if(z>0)v=Math.max(z-inset,v);
-      else v=Math.min(z+inset,v);
+      const u=x+dx,v=z+dz;
       const shade=lum*(1+.038*Math.cos(9*a+.08*height)+.026*Math.sin(13*a-.22*height));
       p.push(u,height,v);tint.setHex(colour).multiplyScalar(shade);
       c.push(tint.r,tint.g,tint.b);
@@ -7553,6 +7547,9 @@
     }
     // Concave tiled hips with raised corner ridges. Successive eave rings
     // share vertices at the corners to close the roof above every viewpoint.
+    // Keep snow off the shared interior and timber batches.
+    const snowyRidge=new T.MeshStandardMaterial({roughness:.6});
+    world.landscape?.coatRoofSnow?.(snowyRidge,plan.y+5);
     function roof(halfW,halfD,capW,capD,y,rise,tiers,accent){
       const perSide=36,n=perSide*4,P=[],C=[],I=[];
       function mark(i,t,dx=0,dy=0){
@@ -7615,9 +7612,10 @@
       geo.setAttribute('position',new T.Float32BufferAttribute(P,3));geo.setAttribute('color',new T.Float32BufferAttribute(C,3));
       geo.setIndex(I);geo.computeVertexNormals();
       const tiled=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.6});
+      world.landscape?.coatRoofSnow?.(tiled,plan.y+y-.6);
       moving(shell,'Curved glazed tile roof',geo,tiled,0,0,0,1,1,1);
-      box(slate,0,y+rise-.035,0,capW*2,.07,capD*2);
-      box(accent,0,y+rise+.12,0,capW*2+.44,.24,capD*2+.13);
+      box(slate,0,y+rise-.035,0,capW*2,.07,capD*2,0,0,0,snowyRidge);
+      box(accent,0,y+rise+.12,0,capW*2+.44,.24,capD*2+.13,0,0,0,snowyRidge);
       for(const sign of [-1,1]){
         orb(gold,sign*capW,y+rise+.28,0,.22,.31,.22);
         for(const v of [-1,1]){
