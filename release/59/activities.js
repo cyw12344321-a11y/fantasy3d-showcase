@@ -1602,7 +1602,7 @@
       const slots=new Map(),dummy=new T.Object3D();let effects=null,disposed=false,settled=false;
       function createIncenseEffects(){
         if(effects)return effects;
-        const root=new T.Group();root.name='Burning incense in both halls';
+        const root=new T.Group();root.name='Burning incense in the halls';
         const stems=new T.InstancedMesh(new T.CylinderGeometry(.011,.011,1,6),new T.MeshStandardMaterial({color:0xa77c42,roughness:.94}),MAX_STICKS);
         const embers=new T.InstancedMesh(new T.SphereGeometry(.016,6,4),new T.MeshBasicMaterial({color:0xef994d}),MAX_STICKS);
         stems.name='Incense stems';embers.name='Descending incense embers';
@@ -1628,8 +1628,20 @@
           record.age+=step;
           if(record.age<BURN_SECONDS+SMOKE_SECONDS)allExtinguished=false;
           const target=record.target,ash=Number.isFinite(target.ashY)?target.ashY:target.y,radius=Number.isFinite(target.ashRadius)?target.ashRadius:.36;
-          const ring=Math.min(.18,radius*.48),x=target.x+Math.sin(record.slot*2.4)*ring,z=target.z+Math.cos(record.slot*2.4)*ring*.78;
-          const length=.65-.605*Math.min(1,record.age/BURN_SECONDS),base=ash-.025,tip=base+length;
+          const ring=Math.min(.18,radius*.48);
+          let x=target.x+Math.sin(record.slot*2.4)*ring,z=target.z+Math.cos(record.slot*2.4)*ring*.78;
+          let length=.65-.605*Math.min(1,record.age/BURN_SECONDS),base=ash-.025;
+          // The Wenchang censer is above the monk's head. Carry the offering
+          // from his palms in a short arc, clearing the rim before settling.
+          if(record.hand){
+            const u=Math.min(1,record.age/.62);
+            const s=T.MathUtils.smoothstep(u,.18,1),lift=T.MathUtils.smoothstep(u,0,.58);
+            x+=(record.hand.x-x)*(1-s);z+=(record.hand.z-z)*(1-s);
+            base+=(record.hand.y-.04-base)*(1-lift)+.21*Math.sin(Math.PI*u)**2;
+            length-=.05*(1-s);
+            if(u===1)record.hand=null;
+          }
+          const tip=base+length;
           for(let strand=0;strand<3;strand++){
             const sx=x+(strand-1)*.035;
             dummy.position.set(sx,base+length/2,z);dummy.scale.set(1,length,1);dummy.updateMatrix();e.stems.setMatrixAt(instance,dummy.matrix);
@@ -1649,11 +1661,11 @@
         e.smoke.geometry.setDrawRange(0,particle);for(const attribute of Object.values(e.smoke.geometry.attributes))attribute.needsUpdate=true;e.smoke.visible=hasSmoke;
         settled=allExtinguished;
       }
-      function insertIncense(target=burner) {
+      function insertIncense(target=burner,hand=null) {
         if(disposed||![target.x,target.y,target.z].every(Number.isFinite))return;
         const same=sticks.filter(record=>record.target===target);
         if(same.length>=8)sticks.splice(sticks.indexOf(same[0]),1);
-        const slot=slots.get(target)||0;slots.set(target,(slot+1)%8);sticks.push({target,slot,age:0});settled=false;
+        const slot=slots.get(target)||0;slots.set(target,(slot+1)%8);sticks.push({target,slot,age:0,hand});settled=false;
         if(sticks.length>MAX_GROUPS)sticks.shift();updateIncense(0);
       }
       // A small unweighted grid search follows the same collision predicate as walking.
@@ -1684,8 +1696,10 @@
       }
       function start(kind,site='hall') {
         if(disposed||active||!canStart(kind,site)||!world.rituals[kind])return false;
-        const data=kind==='incense'&&site==='wealth'?world.rituals.wealthIncense:world.rituals[kind];
-        if(!data)return false;
+        const data=kind!=='incense'?world.rituals[kind]:
+          site==='wenchang'?world.rituals.wenchangIncense:
+          site==='wealth'?world.rituals.wealthIncense:world.rituals.incense;
+        if(!data||(kind==='incense'&&!data.burner))return false;
         const path=findPath(data);
         if(!path){onNotice('暂时走不过去，请稍微挪开后再试');return false;}
         active={kind,site,stage:'walking',path,index:0,time:0,strikes:0,inserted:false,burner:data.burner||burner};
@@ -1705,13 +1719,18 @@
         a.time+=dt;
         const duration=a.kind==='woodfish'?7.2:5.8,progress=Math.min(1,a.time/duration);
         player.root.rotation.y=Math.PI;
+        let hand=null;
+        if(a.kind==='incense'&&a.site==='wenchang'&&progress>=.63&&!a.inserted){
+          const left=player.root.getObjectByName?.('Left palm'),right=player.root.getObjectByName?.('Right palm');
+          if(left&&right)hand=left.getWorldPosition(new T.Vector3()).lerp(right.getWorldPosition(new T.Vector3()),.5);
+        }
         player.ritualPose(a.time,a.kind,progress);
         if(a.kind==='woodfish'){
           const expected=Math.min(8,Math.max(0,Math.floor((a.time-.4)/.8)+1));
           if(expected>a.strikes){a.strikes=expected;audio&&audio.knock&&audio.knock();}
           const beat=(a.time%.8)/.8;
           world.rituals.woodfish.mesh.scale.y=1-Math.max(0,1-Math.abs(beat-.5)*16)*.035;
-        }else if(progress>=.63&&!a.inserted){a.inserted=true;insertIncense(a.burner);audio&&audio.incense&&audio.incense();}
+        }else if(progress>=.63&&!a.inserted){a.inserted=true;insertIncense(a.burner,hand);audio&&audio.incense&&audio.incense();}
         if(progress>=1){const kind=a.kind;active=null;player.hideProps();world.rituals.woodfish.mesh.scale.y=1;onComplete(kind);}
       }
       function cancel(){active=null;player.hideProps();world.rituals.woodfish.mesh.scale.y=1;}
@@ -1753,7 +1772,7 @@
 /* Same-origin room synchronisation. Players and saved merit come from the server. */
 (function () {
   'use strict';
-  const CALLBACKS = ['onWelcome', 'onJoined', 'onLeft', 'onSnapshot', 'onChat', 'onPresence', 'onReward', 'onStatus', 'onError', 'onProfile', 'onSeats', 'onMotion'];
+  const CALLBACKS = ['onFlight', 'onWelcome', 'onJoined', 'onLeft', 'onSnapshot', 'onChat', 'onPresence', 'onReward', 'onStatus', 'onError', 'onProfile', 'onSeats', 'onMotion'];
   const ACTIONS = new Set(['idle', 'walk', 'run', 'jump', 'sit', 'lie', 'greet', 'pray', 'woodfish', 'incense', 'shengbei', 'read', 'tea']);
   const RITUALS = new Set(['pray', 'woodfish', 'incense']);
   const VISITOR_KEY = 'quiet-temple-visitor-v1';
@@ -1826,17 +1845,91 @@
       this._lastChatEnqueued = -Infinity;
       this._profileSnapshot='';this._blessingAcks=new Set();
       this._seatPromises=new Map();
+      this._flights=new Map();this._flightProtocol=false;this._craneLandingProtocol=false;
+      this._flying=null;this._landPending=false;this._landing=null;this._touchdown=false;
       this._movementProtocol=false;this._heldSeatId=null;
       this._poseSocket=null;this._poseReady=false;this._poseSeq=0;this._poseLastSent=0;this._poseLastState=null;this._poseReconnectTimer=null;this._poseRetry=0;
       this._lastAcknowledged=-Infinity;
       this._trail=window.TempleMovementTrail?.create((a,b)=>window.TempleNavigation?.templeCanTravel(a.x,a.z,b.x,b.z,this._heldSeatId))||null;
     }
     get canRoam(){return !this._manual&&!!this._session&&(this._status.connected||(this._movementProtocol&&performance.now()-this._lastAcknowledged<12000));}
-    get status() { return { ...this._status, canRoam:this.canRoam, movementPrediction:this._movementProtocol, pendingWaypoints:this._trail?.size||0,seatReleasePending:this._operations.some(o=>o.kind==='seat'&&o.release),acknowledgementAgeMs:Number.isFinite(this._lastAcknowledged)?Math.round(performance.now()-this._lastAcknowledged):null }; }
+    get status() { return { ...this._status, flightProtocol:this._flightProtocol?1:0, craneLandingProtocol:this._craneLandingProtocol?1:0, canRoam:this.canRoam, movementPrediction:this._movementProtocol, pendingWaypoints:this._trail?.size||0,seatReleasePending:this._operations.some(o=>o.kind==='seat'&&o.release),acknowledgementAgeMs:Number.isFinite(this._lastAcknowledged)?Math.round(performance.now()-this._lastAcknowledged):null }; }
     _emit(name, message) {
       try { this._callbacks[name]?.(message); } catch (error) { console.error('TempleNetwork callback failed:', name, error); }
     }
     _statusChanged() { this._status.pendingComplete = this._operations.some(op => op.kind === 'complete'); this._emit('onStatus', this.status); }
+    _readAirRoster(list,now){
+      for(const player of list.slice(0,50))if(player?.air)this._readFlight(player.id,player.air,now);
+    }
+    _readFlight(id,frame,now){
+      if(id===this._session?.id||!this._players.has(id)||!record(frame)||
+         !Number.isSafeInteger(frame.at)||!finite(now)||frame.at>now+1000||
+         frame.at<=(this._flights.get(id)?.at??0))return;
+      const f=frame.flight;
+      if(f!==null&&(!record(f)||!['board','lift','fly','return','land','exit','deck'].includes(f.stage)||
+         ![f.x,f.y,f.z,f.heading,f.nose,f.roll,f.speed,f.age,f.wing,f.growth,f.blend].every(finite)))return;
+      const remaining=2800-Math.max(0,now-frame.at);
+      const flight=remaining>0?f:null;
+      this._flights.set(id,{at:frame.at,expires:flight?performance.now()+remaining:0});
+      this._emit('onFlight',{id,flight});
+    }
+    _expireFlights(){
+      const now=performance.now();
+      for(const [id,entry] of this._flights)if(entry.expires&&now>=entry.expires){
+        entry.expires=0;
+        this._emit('onFlight',{id,flight:null});
+      }
+    }
+    // Keep motionProtocol unchanged. Each poll carries the latest flight sample.
+    sendFlight(sample){
+      if(this._manual||!this._session||!this._flightProtocol)return false;
+      if(this._landing||this._touchdown&&sample?.stage==='exit')return false;
+      this._touchdown=false;
+      if(!sample&&this._flying)this._landPending=true;
+      if(sample)this._landPending=false;
+      this._flying=sample;
+      return true;
+    }
+    // Drain the pending ground sync before changing its movement sequence.
+    // A disconnect cancels ownership of both the request and its response.
+    async landCrane(value) {
+      const session=this._session,generation=this._generation,f=this._flying;
+      const target=state({...value,action:'idle',progress:0,pet:this._state?.pet});
+      if(!session||this._manual||this._landing||this._touchdown||!target||!this._movementProtocol||
+         !this._craneLandingProtocol||f?.stage!=='exit'||f.ship||Math.hypot(f.x-target.x,f.z-target.z)>.002||
+         this._heldSeatId||this._status.pendingComplete)return false;
+      const ticket=this._landing={},valid=()=>this._landing===ticket&&!this._manual&&
+        generation===this._generation&&session===this._session;
+      const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      try{
+        for(let i=0;valid()&&this._inFlight&&i<75;i++)await pause(20);
+        if(!valid()||this._inFlight||this._trail.size)return false;
+        const {x,z,yaw}=target,moveSeq=this._trail.sequence,opId=randomId();
+        for(let attempt=0;attempt<3&&valid();attempt++){
+          if(attempt)await pause(180);
+          if(!valid())return false;
+          let result;
+          try{result=await this._request('/api/crane-land',{...session,x,z,yaw,moveSeq,opId},generation);}
+          catch(error){if(error.status&&error.status<500)return false;continue;}
+          if(!valid()||!result)return false;
+          if(!result.ok&&result.retry)continue;
+          if(result.ok!==true||result.id!==session.id||result.opId!==opId||result.moveSeq!==moveSeq+1||
+             result.x!==x||result.z!==z||!finite(result.yaw)||Math.abs(result.yaw-yaw)>1e-6)return false;
+          this._trail.reset(target,result.moveSeq);
+          this._state={...target,_moveSeq:result.moveSeq};this._confirmedState=target;
+          this._uncertainStates=[];this._inFlightState=null;this._poseLastState=null;
+          this._actionStates.clear();this._lastAcknowledged=performance.now();
+          this._touchdown=true;this._flying=null;this._landPending=true;
+          return true;
+        }
+        return false;
+      }finally{
+        if(this._landing===ticket){
+          this._landing=null;
+          if(!this._manual&&session===this._session&&generation===this._generation)this._schedule(200,generation);
+        }
+      }
+    }
     _publishProfile(result,force=false){
       const p=result.profile;
       if(!record(p)||typeof p.dharmaName!=='string'||!Array.isArray(p.unlocked)||!Array.isArray(p.blessings))return;
@@ -1917,11 +2010,15 @@
         this._players = new Map(players.map(p => [p.id, p]));
         const own = this._players.get(this._session.id); if (own) this._state = state(own);this._confirmedState=own?state(own):null;this._inFlightState=null;this._uncertainStates=[];
         this._movementProtocol=result.movementProtocol===1&&!!this._trail;this._heldSeatId=null;
+        this._flightProtocol=result.flightProtocol===1;
+        this._craneLandingProtocol=this._flightProtocol&&this._movementProtocol&&result.craneLandingProtocol===1;
+        this._flights.clear();this._flying=null;this._landPending=false;this._landing=null;this._touchdown=false;
         this._lastAcknowledged=performance.now();
         if(own)this._trail?.reset(own,result.players.find(p=>p.id===this._session.id)?.moveSeq||0);
         const reconnected = this._welcomed; this._welcomed = true;
         this._emit('onWelcome', { type: 'welcome', id: this._session.id, room: this._status.room, players, stats: { ...saved },
-          capacity: 50, statsScope: 'persistent', reconnected, resumedPosition:!!resumeSession&&result.resumedPosition===true, cumulative: true, online: this._status.online, rooms: this._status.rooms });
+          capacity: 50, statsScope: 'persistent', reconnected, resumedPosition:!!resumeSession&&result.resumedPosition===true, cumulative: true, online: this._status.online, rooms: this._status.rooms, serverTime:result.serverTime });
+        if(this._flightProtocol)this._readAirRoster(result.players,result.serverTime);
         this._openPoseStream(generation);
         this._publishProfile(result,true);
         this._statusChanged();
@@ -2047,7 +2144,8 @@
       }, Math.max(0, delay));
     }
     async _poll(generation) {
-      if (this._manual || generation !== this._generation || this._inFlight || !this._session) return;
+      if (this._manual || generation !== this._generation || this._inFlight || this._landing || !this._session) return;
+      this._expireFlights();
       this._inFlight = true; this._lastStarted = performance.now();
       const now = Date.now();
       const pendingComplete = this._operations.find(op => op.kind === 'complete');
@@ -2066,10 +2164,12 @@
       for(const kind of ['equip','rename']){const op=this._operations.find(o=>o.kind===kind&&o.notBefore<=now);if(op)outgoing[kind]=kind==='equip'?{opId:op.opId,outfitId:op.outfitId}:{opId:op.opId,name:op.name};}
       const seating=this._operations.find(o=>o.kind==='seat'&&o.notBefore<=now);if(seating)outgoing.seat={opId:seating.opId,seatId:seating.seatId,...(seating.release?{release:true}:{})};
       const blessingAcks=[...this._blessingAcks];if(blessingAcks.length)outgoing.ackBlessings=blessingAcks;
+      if(this._flightProtocol&&!document.hidden&&(this._flying||this._landPending))outgoing.flight=this._flying;
       this._inFlightState=outgoing.state?{...outgoing.state}:null;
       try {
         const result = await this._request('/api/sync', outgoing, generation);
         if (!result) return;
+        if(outgoing.flight===null&&!this._flying)this._landPending=false;
         this._lastAcknowledged=performance.now();
         this._failureCount = 0; this._status.connected = true; this._status.connecting = false; this._status.error = null;
         const acks = Array.isArray(result.acks) ? result.acks.filter(id => typeof id === 'string') : [];
@@ -2101,7 +2201,9 @@
           const next = new Map(players.map(p => [p.id, p]));
           for (const p of players) if (!this._players.has(p.id) && p.id !== this._status.id) this._emit('onJoined', { type: 'joined', player: p });
           for (const id of this._players.keys()) if (!next.has(id) && id !== this._status.id) this._emit('onLeft', { type: 'left', id });
-          this._players = next; this._emit('onSnapshot', { type: 'snapshot', players, delta: false });
+          for(const id of this._flights.keys())if(!next.has(id))this._flights.delete(id);
+          this._players = next; this._emit('onSnapshot', { type: 'snapshot', players, delta: false, serverTime:result.serverTime });
+          if(this._flightProtocol)this._readAirRoster(result.players,result.serverTime);
         }
         for (const chat of Array.isArray(result.chats) ? result.chats.slice(0, 100) : []) {
           if (record(chat) && typeof chat.id === 'string') this._emit('onChat', { type: 'chat', id: text(chat.id, 100), text: cleanText(chat.text) });
@@ -2132,7 +2234,7 @@
     get predictsMovement(){return this._movementProtocol;}
     canAdvance(x,z){return !this._movementProtocol||this._trail.canAdvance({x,z});}
     sendState(value) {
-      const current = state(value); if (!current || this._manual) return false;
+      const current = state(value); if (!current || this._manual || this._landing || this._touchdown) return false;
       if(this._movementProtocol)current._moveSeq=this._trail.record(current);
       this._state = current; if (RITUALS.has(current.action)) this._actionStates.set(current.action, { ...current });
       this._sendPose(false);
@@ -2187,6 +2289,9 @@
     disconnect() {
       this._closePoseStream();
       for(const resolve of this._seatPromises?.values()||[])resolve(false);this._seatPromises?.clear();
+      for(const [id,entry] of this._flights)if(entry.expires)this._emit('onFlight',{id,flight:null});
+      this._flights.clear();this._flightProtocol=false;this._craneLandingProtocol=false;
+      this._flying=null;this._landPending=false;this._landing=null;this._touchdown=false;
       const previous = this._session;
       this._manual = true; this._generation++; clearTimeout(this._timer); this._timer = null;
       this._controller?.abort(); this._controller = null; this._inFlight = false;
@@ -3875,7 +3980,7 @@
   actor.freePose(time,'lie',b);
   actor.root.position.y+=(actor.root.userData.supineLift??.34)*b*b*(3-2*b);
  }
- window.TemplePlayerMotion={applySupinePose,create({player,navigation:nav,canStart,onRequest,notice,isMounted=()=>false}){
+ window.TemplePlayerMotion={applySupinePose,create({player,navigation:nav,canStart,onRequest,notice,bedRequest,soakRequest,isMounted=()=>false}){
   const M=nav.PLAYER_MOTION;let rest=null,jumpTime=null,clock=0,lastRender='';
   const panel=document.createElement('div');panel.id='motion-controls';panel.setAttribute('aria-label','玩家动作');
   const kinds=['jump','sit','lie','greet'],buttons={};for(const kind of kinds){const b=document.createElement('button');b.type='button';b.dataset.motion=kind;buttons[kind]=b;panel.append(b);let lastTouch=-Infinity;b.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){e.preventDefault();lastTouch=performance.now();request(kind);}});b.addEventListener('click',()=>{if(performance.now()-lastTouch>600)request(kind);});}
@@ -3898,9 +4003,10 @@
     buttons[k].disabled=!!rest?.standing||jumpTime!==null;
    });
   }
-  function request(kind){if(!kinds.includes(kind)||!canStart(kind))return false;onRequest?.();
+  function request(kind,fromFacility=false){if(!kinds.includes(kind)||!canStart(kind))return false;onRequest?.();
    if(rest){rest.standing=true;render();return true;}
    if(jumpTime!==null)return false;
+   if(!fromFacility&&((kind==='lie'&&bedRequest?.())||(kind==='sit'&&soakRequest?.())))return true;
    if(kind==='jump')jumpTime=0;
    else if(kind==='sit'||kind==='lie'||kind==='greet'){
     const p=player.root.position;if(kind!=='greet'&&!nav.templeRestFits(p.x,p.z,player.root.rotation.y,kind,nav)){notice((labels[window.TempleI18n?.locale]||labels['zh-CN'])[5]);return false;}

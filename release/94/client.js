@@ -1294,6 +1294,13 @@ window.TempleAirspace = (() => {
       }
       roof(0,0,1);
       for(const hall of nav.templeSceneLayout.sideHalls) roof(hall.x,hall.z,hall.scale);
+      const court=nav.islandLandscape.terrace;
+      if(court){
+        // Absolute world height includes the six metre rise under both roofs.
+        stamp(-20,-68,15,14,court.y+19);
+        stamp(20,-68,16,12,court.y+15.5);
+        for(const m of court.markers)stamp(m.x,m.z,m.hx,m.hz,nav.templeGroundHeight(m.x,m.z)+m.height);
+      }
       const tree = nav.templeSceneLayout.props.wishingTree;
       stamp(tree.position[0],tree.position[2],13.8,13.8,tree.position[1]+tree.height+2,true);
       stamp(-51,-23.7,21.5,23,3.4);
@@ -1308,6 +1315,10 @@ window.TempleAirspace = (() => {
       for (const t of nav.islandTrees) {
         const r = t.canopyRadius ? t.canopyRadius+.4 : Math.max(4.4,t.height*.62);
         stamp(t.x,t.z,r,r,land(t.x,t.z)+t.height+1.1,true);
+      }
+      // Palm bounds include the offshore lean and upright spear fronds.
+      for(const t of nav.islandForest?.palms||[]){
+        stamp(t.x,t.z,t.canopyRadius,t.canopyRadius,land(t.x,t.z)+t.height*1.35+.55,true);
       }
       for (const type of ['rocks','shrubs','ferns']) for(const p of nav.islandForest?.[type] || []) {
         stamp(p.x,p.z,p.radius,p.radius,land(p.x,p.z)+p.height+.3,true);
@@ -1362,9 +1373,10 @@ window.TempleAirspace = (() => {
     return {floor,limit,launch};
   }
   return {create};
-})();;
-/* A round trip on the island's red-crowned crane. Movement remains local to
-   this ride; the room keeps the player's original, valid ground position. */
+})();
+;
+/* Island and ship landings on the red-crowned crane. Flight snapshots carry
+   the visual ride separately from the player's valid ground position. */
 (function(){
  'use strict';
  const strings={
@@ -1374,13 +1386,25 @@ window.TempleAirspace = (() => {
   ja:['鶴に乗る','搭乗','離陸','島巡り','自由飛行','帰還中','着陸','戻る','上昇','下降','停止','島巡り','今の動作を終えてから乗ってください。','左で操縦 · 右で昇降','W / S 速度 · A / D 旋回 · Space 上昇 · C 下降','島に向かって旋回します','出発地点に戻りました','再開'],
   ko:['학 타기','탑승','이륙','섬 일주','자유 비행','귀환 중','착륙','귀환','상승','하강','정지','섬 일주','현재 동작을 마친 후 탑승하세요.','왼쪽 조종 · 오른쪽 높이 조절','W / S 속도 · A / D 회전 · Space 상승 · C 하강','섬 방향으로 돌아갑니다','출발 지점으로 돌아왔습니다','계속']
  };
+ // The first eighteen labels are shared with rider badges and the game shell.
+ // 18 deck, 19–21 actions, 22–23 approach, 24–27 landing notices, 28–29 walking.
+ const landings={
+  'zh-CN':['船上甲板','就地降落','降到船上','骑鹤起飞','正在飞往大船','正在就地降落','附近没有安全落点，请换个位置。','网络未确认落地，已重新起飞。','正在确认落地…','已移到最近的安全落点。','摇杆走动 · 滑动环顾','W A S D 走动 · F 骑鹤起飞'],
+  'zh-TW':['船上甲板','就地降落','降到船上','騎鶴起飛','正在飛往大船','正在就地降落','附近沒有安全落點，請換個位置。','網路未確認落地，已重新起飛。','正在確認落地…','已移到最近的安全落點。','搖桿走動 · 滑動環顧','W A S D 走動 · F 騎鶴起飛'],
+  en:['On deck','Land here','Land on ship','Take off','Flying to the ship','Landing nearby','No safe spot nearby. Try another location.','Landing unconfirmed by the server. Airborne again.','Confirming landing…','Moved to the nearest safe spot.','Move with the stick · Swipe to look around','W A S D to walk · F to take off'],
+  ja:['甲板','ここに着陸','船に着陸','鶴で離陸','船へ飛行中','付近に着陸中','近くに安全な着陸場所がありません。別の場所へ移動してください。','通信で着陸を確認できず、再び離陸しました。','着陸を確認中…','最寄りの安全な場所に移動しました。','スティックで移動 · スワイプで見回す','W A S D で移動 · F で離陸'],
+  ko:['갑판','여기 착륙','배에 착륙','학 타고 이륙','배로 비행 중','가까운 곳에 착륙 중','근처에 안전한 착륙 지점이 없습니다. 다른 곳으로 이동하세요.','서버에서 착륙을 확인하지 못해 다시 이륙했습니다.','착륙 확인 중…','가장 가까운 안전한 지점으로 이동했습니다.','스틱으로 이동 · 화면을 밀어 둘러보기','W A S D 이동 · F 이륙']
+ };
+ for(const locale of Object.keys(strings))strings[locale].push(...landings[locale]);
  const words=()=>strings[window.TempleI18n?.locale]||strings['zh-CN'];
  const {sin,cos,min,max,hypot,atan2,PI}=Math,clamp=(v,a=0,b=1)=>max(a,min(v,b));
  const smooth=x=>(x=clamp(x),x*x*(3-2*x)),angle=x=>atan2(sin(x),cos(x));
  const css=`
  #game #pet-panel #crane-summon{display:flex;justify-content:center;align-items:center;gap:9px;min-height:40px;width:100%;border:1px solid #e4c88d99;border-radius:9px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.3;background:linear-gradient(115deg,#bda16a22,#ffe9ae16),#165149;color:#ffebbd;cursor:pointer;margin:8px 0 4px;letter-spacing:.04em}
  #crane-summon svg{width:24px;height:19px}
- #game.crane-flight :is(.topbar,.top-actions,.bottom-bar,.interaction,.ritual-actions,#chat-toggle,#run-control,#motion-controls,#player-label,#first-visit,#speech-layer,#room-actions,.room-actions,#stone-chess-open,#stone-chess-toggle,#toast,.merit-panel,#shengbei-open,#online-status){display:none!important}
+ #game.crane-flight :is(.topbar,.top-actions,.bottom-bar,.interaction,.ritual-actions,#chat-toggle,#run-control,#motion-controls,#player-label,#first-visit,#room-actions,.room-actions,#stone-chess-open,#stone-chess-toggle,#toast,.merit-panel,#shengbei-open,#online-status){display:none!important}
+ #game.crane-flight #speech-layer>:not(.air-rider){display:none!important}
+ #game .remote-name.air-rider{font:500 12px/1.35 system-ui,sans-serif;padding:4px 9px;color:#fff5dc;background:#103435dc;border:1px solid #f9d494a8;box-shadow:0 2px 7px #071e2430;pointer-events:none}
  #crane-hud,#crane-fade{display:none;pointer-events:none;position:absolute;inset:0;z-index:34;font-family:system-ui,"PingFang SC",sans-serif;color:#fff7e3;--side:max(16px,env(safe-area-inset-right));--edge:max(14px,env(safe-area-inset-bottom))}
  #game.crane-flight.hud-ready #crane-hud,#game.crane-flight.hud-ready #crane-fade{display:block}
  #crane-fade{z-index:37;background:radial-gradient(ellipse at center,#fffdf1 0%,#f2eddc 50%,#c1dcd5 100%)}
@@ -1391,17 +1415,46 @@ window.TempleAirspace = (() => {
  #crane-hud button:disabled{opacity:.68;cursor:default}
  #crane-hud .sky-status{position:absolute;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));padding:9px 15px;font-variant-numeric:tabular-nums}
  #crane-hud .sky-status b{font-size:13px;font-weight:500;color:#ffe6ad;padding-left:12px;margin-left:12px;border-left:1px solid #fce2ab66}
- #crane-hud .sky-controls{position:absolute;right:var(--side);bottom:var(--edge);display:flex;align-items:end;gap:8px}
- #crane-hud .sky-lift{position:absolute;right:var(--side);bottom:calc(var(--edge) + 57px);display:grid;gap:8px}
+ #crane-hud [hidden]{display:none!important}
+ #crane-hud .sky-actions{position:absolute;right:var(--side);bottom:var(--edge);display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+ #crane-hud .sky-controls{display:flex;gap:8px}
+ #crane-hud .sky-lift{display:grid;gap:8px}
  #crane-hud .sky-lift button{border-radius:17px;padding:0 11px;min-width:72px;min-height:50px}
  #crane-hud .sky-lift button::before{content:"↑";font:18px/1 sans-serif;color:#ffdda5;margin-right:4px}
  #crane-hud .sky-lift button+button::before{content:"↓"}
  #game.crane-flight :is(.stone-chess-near,.shengbei-near){display:none!important}
- #crane-hud .sky-home{background:#854827eb;color:#fff3cc}
- #crane-hud .sky-hint{position:absolute;bottom:var(--edge);left:max(16px,env(safe-area-inset-left));font-size:12px;padding:8px 15px;transition:opacity .3s}
- @media(pointer:coarse),(max-width:800px){#crane-hud .sky-hint{bottom:auto;top:calc(max(14px,env(safe-area-inset-top)) + 45px);left:50%;transform:translateX(-50%);padding:5px 10px}}
- @media(max-width:520px),(max-height:480px){#crane-hud button{font-size:13px;min-width:54px;padding:0 11px;height:42px}#crane-hud .sky-lift{bottom:calc(var(--edge) + 50px)}#crane-hud .sky-lift button{min-height:44px;min-width:62px}#crane-hud .sky-controls{gap:5px}#crane-hud .sky-status{font-size:13px;padding:7px 11px}}
- @media(max-width:520px){#crane-hud .sky-controls{flex-direction:column}#crane-hud .sky-lift{bottom:calc(var(--edge) + 146px)}#crane-hud button{min-width:66px}}
+ #crane-hud .sky-home{background:#834827ed;color:#fff4d5}
+ #crane-hud .sky-land{background:#1b5649f2;border-color:#e4ca83c7}
+ #crane-hud .sky-ship{background:#163f50f2;border-color:#d6d7aea6}
+ #crane-hud button:enabled:active{background:#955429;color:#fff4d1}
+ #crane-hud .sky-hint{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 47px);left:50%;transform:translateX(-50%);font-size:13px;font-weight:450;white-space:normal;width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.45;padding:6px 14px;transition:opacity .25s}
+ #crane-hud .sky-alert{background:#5b321cf2;border-color:#ffda8b;color:#fff6da}
+ @media(pointer:fine) and (min-width:761px){#crane-hud button[aria-keyshortcuts]::after{content:attr(aria-keyshortcuts);display:inline-block;margin-left:8px;border:1px solid #fff2c770;border-radius:4px;padding:1px 5px;color:#ffdf9a;font:600 11px/1.4 system-ui}}
+ @media(max-width:760px),(max-height:480px){
+  #crane-hud{--side:max(11px,env(safe-area-inset-right));--edge:max(11px,env(safe-area-inset-bottom))}
+  #crane-hud button{font-size:13px;letter-spacing:normal;min-width:52px;padding:0 10px;height:44px}
+  #crane-hud .sky-actions,#crane-hud .sky-lift,#crane-hud .sky-controls{gap:6px}
+  #crane-hud .sky-lift button{min-height:44px;min-width:64px}
+  #crane-hud .sky-status{font-size:13px;padding:6px 11px;top:max(8px,env(safe-area-inset-top))}
+  #crane-hud .sky-hint{top:calc(max(8px,env(safe-area-inset-top)) + 39px);font-size:12px;padding:4px 11px}
+ }
+ @media(max-width:640px){
+  #crane-hud .sky-actions{width:min(192px,calc(100% - var(--side) - 144px))}
+  #crane-hud .sky-controls,#crane-hud .sky-lift{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #crane-hud .sky-controls button,#crane-hud .sky-lift button{min-width:0;padding:0 4px;line-height:1.18;white-space:normal;overflow-wrap:anywhere;border-radius:16px;text-wrap:balance}
+  #crane-hud .sky-home{grid-column:span 2}
+  #crane-hud .sky-controls.on-deck{grid-template-columns:1fr}
+  #crane-hud .on-deck .sky-home{grid-column:auto}
+ }
+ @media(max-height:400px) and (min-width:430px) and (max-width:640px){
+  #crane-hud .sky-actions{width:222px;align-items:start;flex-direction:row-reverse}
+  #crane-hud .sky-lift{width:66px;grid-template-columns:1fr}
+  #crane-hud .sky-controls{width:150px}
+ }
+ @media(max-height:327px) and (max-width:429px){
+  #crane-hud button,#crane-hud .sky-lift button{min-height:37px;height:37px}
+  #crane-hud .sky-hint{width:42%;max-width:141px;left:8px;top:54px;transform:none;padding:4px 6px}
+ }
  @media(pointer:coarse){#game.crane-flight.hud-ready #touch-controls{display:block!important}}
  `;
  function rideButton(panel,start){
@@ -1417,40 +1470,69 @@ window.TempleAirspace = (() => {
   const style=add('style',host);style.textContent=css;
   const hud=add('div',host),fade=add('div',host);hud.id='crane-hud';fade.id='crane-fade';
   const status=add('div',hud,'sky-status'),label=add('span',status),height=add('b',status);
-  const hint=add('div',hud,'sky-hint'),lift=add('div',hud,'sky-lift'),buttons=add('div',hud,'sky-controls');
-  const up=add('button',lift),down=add('button',lift),hold=add('button',buttons),tour=add('button',buttons),home=add('button',buttons,'sky-home');
-  up.id="crane-up";down.id="crane-down";home.id="crane-home";hold.id="crane-hold";tour.id="crane-tour";
+  const hint=add('div',hud,'sky-hint'),actions=add('div',hud,'sky-actions');
+  const lift=add('div',actions,'sky-lift'),buttons=add('div',actions,'sky-controls');
+  const up=add('button',lift),down=add('button',lift),hold=add('button',buttons),tour=add('button',buttons);
+  const land=add('button',buttons,'sky-land'),ship=add('button',buttons,'sky-ship'),home=add('button',buttons,'sky-home');
+  up.id='crane-up';down.id='crane-down';home.id='crane-home';hold.id='crane-hold';tour.id='crane-tour';
+  land.id='crane-land';ship.id='crane-ship';hint.setAttribute('role','status');
+  label.setAttribute('aria-live','polite');
   const coarse=window.matchMedia?.('(pointer: coarse)').matches;
   const pressed=new Set();
   for(const [button,sign] of [[up,1],[down,-1]]){
    button.type='button';
    let lastPress=0;
-   button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);pressed.add(sign);lastPress=e.timeStamp;});
+   button.addEventListener('pointerdown',e=>{if(button.disabled)return;e.preventDefault();button.setPointerCapture?.(e.pointerId);pressed.add(sign);lastPress=e.timeStamp;});
    button.addEventListener('pointerup',e=>{if(pressed.has(sign)&&e.timeStamp-lastPress<150)commands.nudge(sign)});
    for(const type of ['lostpointercapture','pointerup','pointercancel'])button.addEventListener(type,()=>pressed.delete(sign));
-   button.addEventListener('click',e=>{if(!e.detail)commands.nudge(sign)});
+   button.addEventListener('click',e=>{if(!button.disabled&&!e.detail)commands.nudge(sign)});
   }
-  for(const [b,action] of [[hold,commands.hover],[tour,commands.tour],[home,commands.back]]){
-   b.type='button';b.addEventListener('click',()=>{b.blur();action()});
+  for(const [b,action] of [[hold,commands.hover],[tour,commands.tour],[land,commands.land],[ship,commands.ship],[home,commands.back]]){
+   b.type='button';b.addEventListener('click',()=>{if(!b.disabled&&!b.hidden){b.blur?.();action?.();}});
   }
   const show=(el,text)=>{if(el.textContent!==text)el.textContent=text;};
-  const reset=()=>pressed.clear();
+  const shortcut=(button,text,key)=>{
+   show(button,text);
+   const title=text+' ('+key+')';
+   if(button.title!==title){button.title=title;button.setAttribute('aria-keyshortcuts',key);}
+  };
+  const notices={unsafe:24,denied:25,waiting:26,shifted:27};
+  let last=null;
+  const reset=()=>{pressed.clear();last=null;};
   window.addEventListener('blur',reset);
   return {fade,reset,get vertical(){return Number(pressed.has(1))-Number(pressed.has(-1))},
-   draw(stage,auto,hover,alt,t,edge){
-    const w=words(),flying=stage==='fly';
-    show(label,w[{board:1,lift:2,fly:auto?3:hover?10:4,return:5,land:6,exit:6}[stage]]);
-    show(height,Math.round(max(0,alt))+' m');show(up,w[8]);show(down,w[9]);show(hold,w[hover?17:10]);show(tour,w[11]);show(home,w[7]);
-    for(const b of [up,down,hold,tour])b.disabled=!flying;
-    home.disabled=stage==='return'||stage==='land'||stage==='exit';
+   draw(stage,auto,hover,alt,t,edge,destination='',notice=''){
+    const w=words(),deck=stage==='deck',flying=stage==='fly',waiting=notice==='waiting';
+    const altitude=Math.round(max(0,alt));
+    if(!deck)show(height,altitude+' m');
+    // Keep rapid altitude changes out of the announcement and button updates.
+    const early=t<9;
+    if(last&&last.w===w&&last.stage===stage&&last.auto===auto&&last.hover===hover&&
+      last.edge===edge&&last.destination===destination&&last.notice===notice&&last.early===early)return;
+    last={w,stage,auto,hover,edge,destination,notice,early};
+    const approach=destination==='ship'?22:destination==='ground'?23:5;
+    show(label,w[{board:1,lift:2,fly:auto?3:hover?10:4,return:approach,land:6,exit:6,deck:18}[stage]??0]);
+    height.hidden=deck;
+    lift.hidden=up.hidden=down.hidden=hold.hidden=tour.hidden=ship.hidden=deck;
+    buttons.className=deck?'sky-controls on-deck':'sky-controls';
+    show(up,w[8]);show(down,w[9]);show(hold,w[hover?17:10]);show(tour,w[11]);show(home,w[7]);
+    shortcut(land,w[deck?21:19],deck?'F':'L');shortcut(ship,w[20],'B');
+    for(const b of [up,down,hold,tour,ship])b.disabled=!flying||waiting;
+    land.disabled=(!flying&&!deck)||waiting;
+    const approaching=destination==='ship'||destination==='ground';
+    home.disabled=waiting||stage==='exit'||stage==='land'||(!approaching&&stage==='return');
+    if(up.disabled)pressed.clear();
     tour.setAttribute('aria-pressed',String(auto));hold.setAttribute('aria-pressed',String(hover));
-    show(hint,w[edge?15:coarse?13:14]);hint.style.opacity=edge||t<9?'1':'0';
+    const message=notices[notice]??(deck?(coarse?28:29):edge?15:coarse?13:14);
+    const visible=notice||deck||edge||(early&&stage!=='return'&&stage!=='land'&&stage!=='exit');
+    hint.className=notice==='denied'||notice==='unsafe'?'sky-hint sky-alert':'sky-hint';
+    show(hint,visible?w[message]:'');hint.style.opacity=visible?'1':'0';
    },dispose(){window.removeEventListener('blur',reset);hud.remove();fade.remove();style.remove();}
   };
  }
  // Steering uses a yaw measured from +Z. The chase camera may orbit
  // independently without rotating the original ground camera on return.
- function create(T,{world,nav,player,pets,companions,voyage,host,keys,toast,onEnd}){
+ function create(T,{world,nav,player,pets,companions,voyage,host,keys,toast,onEnd,commitLanding}){
   let air;
   const ship=voyage.state.position;
   const terrain=(x,z)=>{const y=nav.islandHeight(x,z),sea=nav.islandLandscape.seaY;return Number.isFinite(y)?max(y,sea):sea;};
@@ -1462,6 +1544,103 @@ window.TempleAirspace = (() => {
   let edge=0,earlyReturn=false,raised=false,clearance=0,launchYaw=0,approachHeading=0,landingHeight=0;
   const home={x:0,z:0,yaw:0,pet:'',action:'idle',progress:0};
   const pos=rig.position;
+  let wing=0,size=0,riding=0;
+  let destination='',notice='',noteTime=0,pending=false,epoch=0;
+  let entryYaw=0,dockU=0,dockV=0,deckFacing=0,boarding=false,departing=false;
+  const departure=v();
+  function note(value){notice=value;noteTime=3.5;}
+  function deckTarget(){
+   const q=voyage.deckPose();
+   base.set(q.x,q.y,q.z);launchYaw=q.heading;
+   foot.copy(base);
+  }
+  function direct(target){
+   destination=target;auto=hover=false;edge=0;ui.reset();keys.clear();
+   change('return');orbit=linger=0;tilt=.37;
+  }
+  function toShip(){
+   if(stage!=='fly'||!voyage.deckPose)return false;
+   deckTarget();note('');direct('ship');return true;
+  }
+  function reboard(goHome){
+   if(stage!=='deck'||boarding)return;
+   keys.clear();ui.reset();boarding=true;earlyReturn=goHome;
+  }
+  function land(){
+   if(stage==='deck'){reboard(false);return true;}
+   if(stage!=='fly')return false;
+   if(voyage.deckPose&&hypot(ship.x-pos.x,ship.z-pos.z)<31)return toShip();
+   // Prefer exactly under the bird. For a tree or an uneven verge try a
+   // nearby clearing, never an arbitrary pad elsewhere on the island.
+   const dry=terrain(pos.x,pos.z)>nav.islandLandscape.seaY+.12;
+   if(dry)for(let radius=0;radius<=14;radius+=1.75){
+    const count=radius===0?1:16;
+    for(let i=0;i<count;i++){
+     const a=heading+i*2*PI/count;
+     const x=Math.round((pos.x+radius*sin(a))*1000)/1000,z=Math.round((pos.z+radius*cos(a))*1000)/1000;
+     if(!air.launch(x,z,ship)||!companions.canOccupy(x,z,null))continue;
+     base.set(x,nav.templeGroundHeight(x,z),z);
+     foot.copy(base);launchYaw=heading;
+     direct('ground');note(radius?'shifted':'');return true;
+    }
+   }
+   free();hover=true;throttle=speed=0;note('unsafe');return false;
+  }
+  function departAgain(){
+   departing=destination==='ship';
+   if(departing)deckTarget();
+   rig.visible=true;pos.copy(base);foot.copy(base);
+   heading=cameraYaw=launchYaw;orbit=0;tilt=.3;
+   launchLevel=max(35,base.y+18,air.floor(base.x,base.z,ship)+5);
+   level=launchLevel;raised=auto=false;hover=true;
+   speed=throttle=nose=roll=0;keys.clear();ui.reset();change('board');
+  }
+  function walkDeck(dt){
+   const b=voyage.deckBounds,q=voyage.deckPose(),stick=window.TempleTouchInput;
+   const side=dir('KeyD','ArrowRight')-dir('KeyA','ArrowLeft')+(stick?.x||0);
+   const forward=dir('KeyW','ArrowUp')-dir('KeyS','ArrowDown')-(stick?.y||0);
+   const dx=boarding?-dockU:forward*sin(orbit)-side*cos(orbit);
+   const dz=boarding?-dockV:forward*cos(orbit)+side*sin(orbit);
+   const len=hypot(dx,dz),step=dt*2.35/max(1e-5,boarding?len:max(1,len));
+   if(boarding&&len<=dt*2.35+.005){
+    dockU=dockV=0;boarding=false;departAgain();return;
+   }
+   const u=clamp(dockU+dx*step,b.uMin,b.uMax),v=clamp(dockV+dz*step,b.vMin,b.vMax);
+   const moving=hypot(u-dockU,v-dockV)>.0001;
+   if(moving)deckFacing+=angle(atan2(dx,dz)-deckFacing)*min(dt*15,1);
+   dockU=u;dockV=v;
+   const at=voyage.deckPose(u,v);
+   heading=q.heading+deckFacing;cameraYaw=q.heading;
+   pos.set(at.x,at.y,at.z);player.root.position.copy(pos);player.root.rotation.set(0,heading,0,'YXZ');
+   speed=moving?2.35:0;wing=riding=size=0;
+   player.pose(age,moving);player.root.userData.craneBlend=0;
+   ui.draw(stage,false,false,0,age,false,destination,'');
+  }
+  function confirmGround(){
+   if(pending)return;
+   const attempt=epoch;
+   pending=true;note('waiting');
+   const target={x:base.x,z:base.z,yaw:angle(heading)};
+   const resolve=ok=>{
+    if(attempt!==epoch||stage!=='exit')return;
+    pending=false;
+    if(ok){
+     origin.copy(base);Object.assign(home,target);finish();
+    }else{
+     // No authoritative hand-off occurred. Stay at this clearing and
+     // take off here, keeping the previous verified anchor intact.
+     note('denied');departAgain();
+    }
+   };
+   try{
+    if(!commitLanding){resolve(true);return;}
+    Promise.resolve(commitLanding(target)).then(resolve,()=>resolve(false));
+   }catch{resolve(false);}
+  }
+  function sample(){
+   return stage?{stage,x:pos.x,y:pos.y,z:pos.z,heading:angle(heading),nose,roll,speed,
+    age,auto,hover,wing,growth:size,blend:riding,...(destination==='ship'?{ship:true}:{})}:null;
+  }
   // Start toward the prayer tree, circle past the temple, follow the west
   // headland to the ship, then fly back along the beach.
   const route=[[61,-23],[37,-65],[-55,-47],[-114,8],[-165,108],[-208,161],[-242,232],[-217,285],[-111,304],[18,248],[81,140],[97,52]];
@@ -1477,9 +1656,12 @@ window.TempleAirspace = (() => {
   function back(){
    if(!stage)return;
    if(stage==='board'||stage==='lift'){earlyReturn=true;return;}
-   if(stage!=='fly')return;
-   change('return');auto=false;hover=false;edge=0;ui.reset();keys.clear();
-   orbit=0;linger=0;tilt=.32;
+   if(stage==='deck'){reboard(true);return;}
+   if(stage!=='fly'&&stage!=='return')return;
+   base.copy(departure);launchYaw=entryYaw;
+   foot.set(base.x+cos(launchYaw)*1.19,base.y,base.z-sin(launchYaw)*1.19);
+   foot.y=nav.templeGroundHeight(foot.x,foot.z);
+   note('');direct('home');
   }
   function free(){if(auto){auto=false;throttle=max(8,speed);}}
   function hold(){
@@ -1492,7 +1674,7 @@ window.TempleAirspace = (() => {
    nearest();hover=false;auto=true;raised=false;linger=0;tilt=.30;
   }
   function nudge(sign){if(stage==='fly'){raised=true;level=clamp(pos.y+sign*4,-20,78);}}
-  const ui=display(host,{back,hover:hold,tour,nudge});
+  const ui=display(host,{back,hover:hold,tour,nudge,land,ship:toShip});
   function reset(){ui.reset();linger=0;}
   function valid(x,z,yaw){
    if(!air.launch(x,z,ship))return false;
@@ -1500,7 +1682,16 @@ window.TempleAirspace = (() => {
    if(!nav.templeCanStand(sx,sz,'')||!companions.canOccupy(sx,sz,null))return false;
    return Math.abs(nav.templeGroundHeight(x,z)-nav.templeGroundHeight(sx,sz))<.16;
   }
-  function begin(){
+  // Candidate pad centres for a full 50-seat room, in increasing distance
+  // from the hall. Always re-check the live ship, terrain and companion paths.
+  const pads=[
+   [0,38],[5,39],[-6,35],[0,48],[-1,32],[5,32],[7,44],[11,38],[-11,36],[11,32],
+   [-5,50],[5,50],[11,48],[-1,54],[-15,32],[17,38],[-11,52],[17,32],[9,54],[-7,56],
+   [17,48],[3,58],[-21,34],[21,42],[15,54],[-3,60],[23,36],[-17,54],[9,60],[-13,58],
+   [23,48],[-9,62],[1,64],[21,54],[15,60],[27,40],[-27,34],[27,32],[-5,66],[7,66],
+   [-21,58],[-17,62],[29,46],[27,52],[21,60],[-13,66],[13,66],[31,36],[-1,70],[-33,34]
+  ];
+  function begin(slot=0){
    if(stage)return false;
    air??=window.TempleAirspace.create(nav);
    const root=player.root,p=root.position;
@@ -1509,7 +1700,9 @@ window.TempleAirspace = (() => {
    // Enclosed rooms cannot accommodate a 4.7 m wingspan. In that case
    // use the open approach to the hall as the embarkation point.
    base=null;
-   for(const [x,z] of [[p.x,p.z],[0,38],[5,39],[-6,40],[0,45]]){
+   // Players inside the hall fan out across independently vetted pads.
+   const offset=Number.isInteger(slot)?Math.abs(slot)%pads.length:0;
+   for(const [x,z] of [[p.x,p.z],...pads.slice(offset),...pads.slice(0,offset)]){
     index=hypot(x-61,z+23)<24?1:0;
     heading=atan2(route[index][0]-x,route[index][1]-z);
     if(valid(x,z,heading)){base=new T.Vector3(x,nav.templeGroundHeight(x,z),z);break;}
@@ -1522,16 +1715,18 @@ window.TempleAirspace = (() => {
    foot.y=nav.templeGroundHeight(foot.x,foot.z);
    hiddenPet=pets.companion?.anchor;
    if(hiddenPet)hiddenPet.visible=false;
-   launchYaw=heading;
+   entryYaw=launchYaw=heading;departure.copy(base);
+   epoch++;pending=boarding=departing=false;destination=notice='';noteTime=0;rig.visible=true;
    age=0;roll=nose=0;cameraYaw=heading;orbit=linger=edge=0;tilt=.30;
    launchLevel=max(base.y+18,air.floor(pos.x,pos.z,ship)+4,35);
-   level=launchLevel;throttle=0;speed=0;auto=true;hover=earlyReturn=raised=false;
+   level=launchLevel;throttle=speed=0;
+   auto=!commitLanding;hover=!auto;earlyReturn=raised=false;
    ui.reset();ui.fade.style.opacity='1';keys.clear();host.classList.add('crane-flight');
    change('board');player.hideProps();update(0,0);return true;
   }
   function finish(){
    if(!stage)return;
-   rig.removeFromParent();change('');
+   epoch++;pending=false;rig.removeFromParent();change('');
    if(hiddenPet)hiddenPet.visible=true;
    hiddenPet=null;
    host.classList.remove('crane-flight');ui.reset();keys.clear();
@@ -1545,8 +1740,12 @@ window.TempleAirspace = (() => {
    const steer=clamp(dir('KeyD','ArrowRight')-dir('KeyA','ArrowLeft')+(stick?.x||0),-1,1);
    const gas=clamp(dir('KeyW','ArrowUp')-dir('KeyS','ArrowDown')-(stick?.y||0),-1,1);
    const vertical=clamp(ui.vertical+dir('Space','KeyR')-dir('KeyC','ShiftLeft'),-1,1);
+   if(returning&&destination==='ship')deckTarget();
    const dx=base.x-pos.x,dz=base.z-pos.z,dist=hypot(dx,dz);
-   if(returning&&dist<.16){
+   if(returning&&dist<(destination==='ship'?.42:.16)){
+    if(destination==='ground'&&(!air.launch(base.x,base.z,ship)||!companions.canOccupy(base.x,base.z,null))){
+     speed=throttle=0;destination='';change('fly');hover=true;note('unsafe');return;
+    }
     pos.x=base.x;pos.z=base.z;speed=0;landingHeight=pos.y;approachHeading=heading;change('land');return;
    }
    let turn=0;
@@ -1578,8 +1777,11 @@ window.TempleAirspace = (() => {
    if(returning){
     // Brake first on a hairpin; never orbit the destination or snap across it.
     const avg=cos(angle(atan2(dx,dz)-heading));
-    speed=min(speed,dist/dt,dist*2.5)*clamp(avg*3);
-    if(dist<6){vx=dx/dist;vz=dz/dist;}
+    speed=min(speed,dist/max(.0001,dt),dist*2.5)*clamp(avg*3);
+    if(dist<6){
+     vx=dx/dist;vz=dz/dist;
+     if(destination==='ship')speed=min(dist/max(.0001,dt),min(8,dist*10));
+    }
    }
    let nx=pos.x+vx*dt*speed,nz=pos.z+vz*dt*speed;
    if(!air.limit(nx,nz)){
@@ -1603,21 +1805,34 @@ window.TempleAirspace = (() => {
   }
   function update(dt,time){
    if(!stage)return;
-   age+=dt;timer+=dt;
+   age+=dt;timer+=dt;noteTime-=dt;
+   if(noteTime<=0&&!pending)notice='';
+   if(stage==='deck'){walkDeck(dt);return;}
+   if(destination==='ship'&&stage!=='return'){
+    deckTarget();pos.x=base.x;pos.z=base.z;
+    if(stage==='board'||stage==='exit'){pos.y=base.y;heading=launchYaw;}
+   }
    let f=1,blend=1,growth=1,fade=0;
    if(stage==='board'||stage==='exit'){
     const board=stage==='board',u=clamp(timer/1.76),k=board?u:1-u;
-    fade=1-smooth(k/.22);growth=smooth(k/.55);
+    fade=destination===''||destination==='home'?1-smooth(k/.22):0;growth=smooth(k/.55);
     blend=smooth((k-.30)/.67);f=0;
     if(u>=1){
-     if(!board){finish();return;}
-     change('lift');
+     if(!board){
+      if(destination==='ground'){confirmGround();if(!stage||stage!=='exit')return;}
+      else if(destination==='ship'){
+       change('deck');rig.visible=false;dockU=dockV=deckFacing=orbit=0;keys.clear();tilt=.23;walkDeck(0);return;
+      }else{finish();return;}
+     }
+     if(board)change('lift');
     }
    }else if(stage==='lift'){
     const u=clamp(timer/2.72);
     f=smooth(u/.32);pos.y=base.y+(launchLevel-base.y)*smooth((u-.05)/.95);
     nose=-.14*sin(PI*u);
-    if(u>=1){change('fly');if(earlyReturn)back();}
+    if(u>=1){
+     destination='';departing=false;change('fly');if(earlyReturn){earlyReturn=false;back();}
+    }
    }else if(stage==='land'){
     const u=clamp(timer/3.15);
     heading=approachHeading+angle(launchYaw-approachHeading)*smooth(u/.8);
@@ -1634,24 +1849,28 @@ window.TempleAirspace = (() => {
    crane.getSeat(seat);
    // Lift before crossing the saddle rim, then settle both feet. The
    // anatomical pose and rider position use the same world-space socket.
-   const root=player.root;
-   root.position.copy(foot).lerp(seat,smooth((blend-.20)/.8));
-   root.position.y=foot.y+(seat.y-foot.y)*smooth(blend/.78)+.40*sin(PI*blend);
-   root.quaternion.copy(rig.quaternion);
+   wing=f;size=growth;riding=blend;
+   seatRider(player.root,rig,foot,seat,blend);
    player.cranePose(age,{flight:f,speed,bank:roll,blend});
    linger=max(0,linger-dt);if(!linger)orbit*=Math.exp(-dt*2.3);
    cameraYaw+=angle(heading-cameraYaw)*(1-Math.exp(-dt*4.8));
    clearance=pos.y-terrain(pos.x,pos.z);
-   ui.draw(stage,auto,hover,clearance,age,edge>0);
+   ui.draw(stage,auto,hover,clearance,age,edge>0,destination,notice);
   }
   function drag(x,y){
    orbit-=x*.005;linger=2.2;tilt=clamp(tilt+y*.003,.02,1.14);
   }
   function cameraView(camera,dt){
+   if(stage==='deck'){
+    const a=cameraYaw+orbit,d=min(3.35,2.52/camera.aspect+.95);
+    watch.copy(pos);watch.y+=1.2;
+    cam.set(pos.x-d*cos(tilt)*sin(a),watch.y+sin(tilt)*d,pos.z-d*cos(tilt)*cos(a));
+    camera.position.copy(cam);camera.lookAt(watch);camera.updateMatrixWorld();return;
+   }
    const ground=stage==='board'||stage==='exit'?1:stage==='lift'?1-smooth(timer/2.5):stage==='land'?smooth(timer/3.15):0;
    const theta=cameraYaw+orbit+ground*(reduced?0:1.24);
    const pitch=tilt*(1-ground)+.115*ground;
-   const dist=max(7.65+.05*speed-2*ground,4.45/camera.aspect);
+   const dist=destination==='ship'?7.65-4.32*ground:max(7.65+.05*speed-2*ground,4.45/camera.aspect);
    const len=dist*cos(pitch);
    watch.copy(pos);watch.y+=1.49+ground*.1;
    cam.set(pos.x-len*sin(theta),watch.y+sin(pitch)*dist,pos.z-len*cos(theta));
@@ -1663,12 +1882,219 @@ window.TempleAirspace = (() => {
    watch.y+=.48-ground*.17;
    camera.lookAt(watch);camera.updateMatrixWorld();
   }
-  return {begin,update,cameraView,drag,back,hold,tour,reset,finish,home,
-   get origin(){return origin;},get active(){return !!stage;},state:()=>({active:!!stage,stage,x:pos.x,y:pos.y,z:pos.z,speed,auto,hover,heading,clearance}),
+  return {begin,update,sample,cameraView,drag,back,land,toShip,hold,tour,reset,finish,home,
+   get origin(){return origin;},get active(){return !!stage;},state:()=>({active:!!stage,stage,x:pos.x,y:pos.y,z:pos.z,speed,auto,hover,heading,clearance,destination,notice}),
    dispose(){finish();crane?.dispose();ui.dispose();}};
  }
- window.TempleFlight={create,rideButton,words};
-})();;
+ // Both riders use the same moving saddle, including the step up from the
+ // departure pad. Only the local controller can move the ground avatar.
+ function seatRider(root,rig,foot,seat,blend){
+  root.position.copy(foot).lerp(seat,smooth((blend-.20)/.8));
+  root.position.y=foot.y+(seat.y-foot.y)*smooth(blend/.78)+.40*sin(PI*blend);
+  root.quaternion.copy(rig.quaternion);
+ }
+ const channels=['x','y','z','nose','roll','speed','wing','growth','blend'];
+ function createRemote(T,world){
+  const rig=new T.Group(),foot=new T.Vector3(),seat=new T.Vector3();
+  rig.name='Remote crane ride';
+  const frames=[];
+  let draw=null,lastAt=0,playAt=0,cursor=0,delay=.14,crane=null,proxy=null,disposed=false,retryAt=0;
+  // Received age is the sender's simulation time, independent of clock skew.
+  // Delay one interval plus jitter for both local pushes and slower relays.
+  function push(p,now){
+   if(disposed||!p||!Number.isFinite(now)||!Number.isFinite(p.age)||!Number.isFinite(p.heading)
+      ||!channels.every(k=>Number.isFinite(p[k])))return false;
+   const last=frames.at(-1);
+   // A new boarding may arrive before the previous landing was observed.
+   // Network revisions reject stale relay frames before this local clock.
+   const restart=last&&p.stage==='board'&&p.age<last.age;
+   if(last&&(now<lastAt||(!restart&&p.age<=last.age)))return false;
+   if(!last||restart||now-lastAt>1800||p.age-last.age>1.8){
+    frames.length=0;draw={...p};delay=.14;cursor=p.age-delay;playAt=now;
+   }else{
+    const interval=max((now-lastAt)/1000,p.age-last.age);
+    // Slow cross-worker checkpoints need extra jitter headroom. Shrink
+    // the buffer gradually after a missed frame to avoid stop/start motion.
+    delay=max(.14,min(.70,interval*(interval>.35?1.35:1.2)),delay*.975);
+   }
+   lastAt=now;
+   frames.push({...p});
+   if(frames.length>16)frames.shift();
+   return true;
+  }
+  function interpolate(now){
+   const dt=clamp((now-playAt)/1000,0,1);
+   playAt=now;
+   const last=frames.at(-1),goal=last.age+(now-lastAt)/1000-delay;
+   // Gently slew the playback rate. Never predict a flight beyond its final
+   // validated point, including a stalled connection during approach.
+   cursor=min(last.age,cursor+dt*clamp(1+(goal-cursor)*4,.72,1.28));
+   while(frames.length>1&&frames[1].age<=cursor)frames.shift();
+   const [a,b]=frames;
+   if(!b||cursor<=a.age){Object.assign(draw,a);return;}
+   const t=clamp((cursor-a.age)/(b.age-a.age));
+   draw.stage=a.stage;draw.ship=a.ship;draw.auto=a.auto;draw.hover=a.hover;draw.age=cursor;
+   draw.heading=a.heading+angle(b.heading-a.heading)*t;
+   for(const k of channels)draw[k]=a[k]+(b[k]-a[k])*t;
+  }
+  function update(dt,now,actor,cameraPosition,detailed=true){
+   if(!draw||disposed)return Infinity;
+   interpolate(now);
+   const p=draw,root=actor.root;
+   rig.position.set(p.x,p.y,p.z);rig.rotation.set(p.nose,p.heading,p.roll,'YXZ');
+   const distance=cameraPosition?.distanceToSquared(rig.position)??0;
+   if(p.stage==='deck'){
+    if(proxy){proxy.release();proxy=null;}
+    if(crane){crane.dispose();crane=null;rig.removeFromParent();}
+    root.position.copy(rig.position);root.rotation.set(0,p.heading,0,'YXZ');
+    root.visible=distance<75*75;root.userData.craneBlend=0;
+    if(root.visible)actor.pose?.(p.age,p.speed>.05);
+    return distance;
+   }
+   // Separate near/far thresholds prevent rebuilding geometry on every
+   // movement around the budget boundary.
+   // A scanned outfit can still be loading for a newly joined observer.
+   // Keep a coloured passenger on the saddle until the real rig is drawable.
+   const waiting=window.TempleWardrobe&&!(actor.outfitRoot||root).userData.outfitAsset;
+   if(waiting&&actor.pose&&now>=retryAt){retryAt=now+750;actor.pose(0,false);}
+   const near=detailed&&!waiting&&distance<(crane?38*38:32*32);
+   if(near){
+    if(proxy){proxy.release();proxy=null;}
+    if(!crane){
+     crane=window.TempleCrane.create(T,{mount:true});
+     rig.add(crane.model);world.scene.add(rig);
+    }
+    crane.update(dt,{flight:p.wing,time:p.age,growth:p.growth});
+    crane.getSeat(seat);
+   }else{
+    if(crane){crane.dispose();crane=null;rig.removeFromParent();}
+    proxy??=window.TempleCrane.createProxy(T,world);
+    proxy.seat(seat,rig,p);
+   }
+   if(p.blend<1){
+    foot.set(p.x+cos(p.heading)*1.19,p.y,p.z-sin(p.heading)*1.19);
+    const y=window.TempleNavigation?.templeGroundHeight(foot.x,foot.z);
+    if(p.ship)foot.copy(rig.position);
+    else if(Number.isFinite(y))foot.y=y;
+   }
+   seatRider(root,rig,foot,seat,p.blend);
+   root.visible=near;
+   if(near)actor.cranePose(p.age,{flight:p.wing,speed:p.speed,bank:p.roll,blend:p.blend});
+   else proxy.draw(rig,actor,p);
+   return cameraPosition?.distanceToSquared(root.position)??distance;
+  }
+  function dispose(){
+   if(disposed)return;
+   disposed=true;frames.length=0;draw=null;
+   crane?.dispose();proxy?.release();rig.removeFromParent();crane=proxy=null;
+  }
+  return {push,update,dispose,state:()=>draw&&({...draw,detailed:!!crane})};
+ }
+ // Keep the ground target live, but draw exactly one monk per player. The
+ // GitHub client parents detailed actors to an anchor, while the same-origin
+ // client puts the actor directly in the scene.
+ function createPeers(T,world,remotes,camera,budget){
+  const head=new T.Vector3(),projected=new T.Vector3(),candidates=[];
+  const touch=window.matchMedia?.('(pointer: coarse)')?.matches;
+  let nextBudget=0;
+  function clear(r){
+   if(!r?.ride)return;
+   r.ride.dispose();r.ride=null;r.rider=null;r.airDetail=false;
+   const root=r.anchor||r.actor.root;
+   root.position.copy(r.target);root.rotation.set(0,r.yaw,0,'YXZ');root.visible=true;
+   if(r.from){
+    r.from.copy(r.target);r.fromYaw=r.yaw;r.motionMs=0;
+   }
+   if(r.poses?.length>1)r.poses.splice(0,r.poses.length-1);
+   const actor=r.actor||r.detail;
+   if(actor){actor.hideProps();actor.pose(0,false);actor.root.userData.craneBlend=0;}
+   r.posedAction=null;r.nextPoseAt=0;r.lieBlend=0;r.nextVisibilityCheck=0;
+   r.label.classList.remove('air-rider');r.label.textContent=r.name||r.appearance?.name||'';
+   r.label.hidden=true;nextBudget=0;
+  }
+  function receive({id,flight}){
+   const r=remotes.get(id);
+   if(!r)return;
+   if(!flight){clear(r);return;}
+   const now=performance.now();
+   if(!r.ride){
+    r.ride=createRemote(T,world);
+    r.rider={root:r.anchor||r.actor.root,appearance:r.appearance,
+     pose(age,moving){
+      const actor=r.actor||r.detail;
+      if(!actor)return;
+      if(r.anchor){actor.root.visible=true;actor.root.position.set(0,0,0);}
+      actor.root.userData.craneBlend=0;actor.hideProps();actor.pose(age,moving);
+     },
+     cranePose(age,pose){
+      const actor=r.actor||r.detail;
+      if(r.anchor){actor.root.visible=true;actor.root.position.set(0,0,0);}
+      actor.hideProps();actor.cranePose(age,pose);
+     }};
+    r.label.classList.add('air-rider');r.airLabelAt=0;
+    if(r.petFollower){r.petFollower.dispose();r.petFollower=null;r.displayedPet=null;}
+    nextBudget=0;
+   }
+   r.ride.push(flight,now);r.airSeen=now;
+  }
+  function prepare(now){
+   if(now<nextBudget)return;
+   nextBudget=now+240;
+   candidates.length=0;
+   for(const r of remotes.values()){
+    if(!r.ride)continue;
+    if(now-r.airSeen>3100){clear(r);continue;}
+    const p=r.ride.state();
+    if(!p)continue;
+    const d=head.set(p.x,p.y,p.z).distanceToSquared(camera.position);
+    r.airScore=d*(r.airDetail ? .75 : 1);
+    r.airDetail=false;
+    if(d<38*38&&(r.actor||r.detail))candidates.push(r);
+   }
+   candidates.sort((a,b)=>a.airScore-b.airScore);
+   const limit=budget.level===2?1:touch||budget.level===1?2:4;
+   for(let i=0;i<min(candidates.length,limit);i++)candidates[i].airDetail=true;
+  }
+  function draw(r,dt,now,exterior){
+   if(r.speech){
+    if(now>r.speech.expires){r.speech.element.remove();r.speech=null;}
+    else r.speech.element.hidden=true;
+   }
+   const actor=r.actor||r.detail;
+   r.rider.outfitRoot=actor?.root;
+   if(actor&&window.TempleWardrobe&&!actor.root.userData.outfitAsset&&now>=(r.pendingRetryAt||0)){
+    r.pendingRetryAt=now+750;actor.pose(0,false);
+   }
+   const detailed=r.airDetail&&!!(r.actor||actor?.root.userData.outfitAsset);
+   const d=r.ride.update(dt,now,r.rider,camera.position,detailed);
+   if(now<r.airLabelAt)return;
+   r.airLabelAt=now+(touch?100:65);
+   if(d>56*56||document.getElementById('game').classList.contains('hide-player-text')){
+    r.label.hidden=true;return;
+   }
+   head.copy(r.rider.root.position);head.y+=1.65;
+   projected.copy(head);projected.y+=.42;projected.project(camera);
+   if(Math.abs(projected.z)>1||Math.abs(projected.x)>.92||Math.abs(projected.y)>.74||
+      (exterior?.state.ready&&exterior.clearDistance(camera.position,head,.08)<camera.position.distanceTo(head)-.12)){
+    r.label.hidden=true;return;
+   }
+   const p=r.ride.state(),w=words();
+   const mode={board:1,lift:2,fly:p.auto?3:p.hover?10:4,return:5,land:6,exit:6,deck:18}[p.stage];
+   const label=(r.name||r.appearance?.name||'')+' · '+w[mode];
+   if(r.label.textContent!==label)r.label.textContent=label;
+   r.label.style.left=(projected.x*.5+.5)*innerWidth+'px';
+   r.label.style.top=(-projected.y*.5+.5)*innerHeight+'px';
+   r.label.hidden=false;
+  }
+  function slot(id){
+   if(!id)return 0;
+   return [id,...remotes.keys()].sort().indexOf(id);
+  }
+  return {receive,prepare,draw,clear,slot};
+ }
+ window.TempleFlight={create,createRemote,createPeers,rideButton,words};
+})();
+;
 /* Red-crowned crane. Local +Z is forward. All measurements are in metres. */
 (function(){
   'use strict';
@@ -2097,7 +2523,7 @@ window.TempleAirspace = (() => {
       const speedOnFoot=Math.min(1.48,Math.abs(speed)/(mount?rig.scale.x:1));
       pace+=(clamp(speedOnFoot/.56)-pace)*(1-Math.exp(-dt*14));
       step=(step+dt*speedOnFoot/.564)%1;
-      const lift=.005*sin(t*2.1)-pace*.013*cos(step*TAU*2)*(1-f)-bow*.031+f*.027*sin(phase-.48);
+      const lift=mountLift(t,f,phase)-pace*.013*cos(step*TAU*2)*(1-f)-bow*.031;
       torso.position.y=lift;
       const look=(1-f)*(1-bow)*(.39*sin(.98*t)+.29*sin(t*1.71)+.16*sin(t*3.1));
       aim(f,bow,look,.006*sin(2*t)+.01*pace*sin(step*TAU*2)*(1-f),t);
@@ -2119,67 +2545,214 @@ window.TempleAirspace = (() => {
     update(0);
     return {model,update,getCrown,getSeat,dispose};
   }
-  window.TempleCrane={create};
+  // Distant riders use one instanced flock per scene. Its seven draws cover
+  // every low-detail mount, including the two independently moving wings.
+  const flocks=new WeakMap();
+  function createFlock(T,scene){
+    const material=new T.MeshLambertMaterial({vertexColors:true});
+    const root=new T.Group(),slots=[],meshes=[];
+    root.name='Distant crane riders';scene.add(root);
+    const tmp=new T.Object3D(),worldMatrix=new T.Matrix4(),tint=new T.Color();
+    const ivory=0xfffcf0,ink=0x192335,white=0xffffff;
+    // Bake ellipsoids once in mount space, independent of the camera and roster.
+    function batch(parts){
+      const positions=[],colors=[],indices=[];
+      for(const [color,x,y,z,w,h,d,rx=0,ry=0,rz=0] of parts){
+        const g=new T.SphereGeometry(1,8,5),offset=positions.length/3;
+        tmp.position.set(x,y,z);tmp.scale.set(w,h,d);tmp.rotation.set(rx,ry,rz);
+        tmp.updateMatrix();g.applyMatrix4(tmp.matrix);tint.set(color);
+        positions.push(...g.attributes.position.array);
+        for(let i=0;i<g.attributes.position.count;i++)colors.push(tint.r,tint.g,tint.b);
+        for(const i of g.index.array)indices.push(i+offset);
+        g.dispose();
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(indices);
+      g.computeVertexNormals();
+      const mesh=new T.InstancedMesh(g,material,50);mesh.layers.set(1);
+      mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      meshes.push(mesh);root.add(mesh);return mesh;
+    }
+    const body=batch([[ivory,0,1.33,-.09,.24,.29,.66],[0x116465,0,1.58,-.10,.25,.12,.32],
+      [ivory,0,1.38,-.58,.17,.075,.31]]);
+    const neck=batch([[ink,0,.51,0,.075,.57,.079],[ivory,0,.15,0,.12,.30,.12],
+      [ink,0,.98,.047,.11,.11,.155],[0xe62818,0,1.06,.035,.083,.052,.091],
+      [0xb29256,0,.98,.32,.033,.039,.24]]);
+    const sides=[-1,1],legs=batch(sides.map(s=>[ink,s*.077,-.63,0,.027,.69,.03]));
+    const wings=sides.map(s=>batch([[ink,1.29*s,0,-.15,1.03,.051,.48,0,-.13*s],
+      [ivory,.93*s,.035,0,1.0,.105,.44,0,-.17*s]]));
+    const robe=batch([[white,0,.37,.064,.31,.37,.27,.16],
+      ...sides.flatMap(s=>[[white,s*.275,.42,.18,.102,.246,.116,-.48],
+        [white,s*.223,-.064,.124,.095,.23,.119]])]);
+    const face=batch([[white,0,1.043,.173,.335,.35,.31],
+      ...sides.map(s=>[white,s*.197,.241,.301,.062,.083,.058])]);
+    function move(mesh,i,base,x,y,z,rx,ry,rz,scale=1){
+      tmp.position.set(x,y,z);tmp.rotation.set(rx,ry,rz,'YXZ');tmp.scale.setScalar(scale);
+      tmp.updateMatrix();mesh.setMatrixAt(i,worldMatrix.multiplyMatrices(base,tmp.matrix));
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+    function shade(mesh,i,color){
+      mesh.setColorAt(i,tint.set(color));mesh.instanceColor.needsUpdate=true;
+    }
+    return {acquire(){
+      const slot={i:slots.length};slots.push(slot);
+      for(const m of meshes)m.count=slots.length;
+      return {
+        seat(out,rig,p){
+          const lift=mountLift(p.age,p.wing),g=mix(1,mountSize,p.growth);
+          return out.set(0,(seatY/mountSize+lift)*g,seatZ/mountSize*g)
+            .applyQuaternion(rig.quaternion).add(rig.position);
+        },
+        draw(rig,actor,p){
+          const i=slot.i,f=p.wing,g=mix(1/mountSize,1,p.growth);
+          const stroke=(.145+.655*sin(TAU*p.age*1.04))*f;
+          rig.updateMatrix();actor.root.updateMatrix();
+          const base=rig.matrix,rider=actor.root.matrix,dy=mountLift(p.age,f)*g*mountSize;
+          move(body,i,base,0,dy,0,0,0,0,g);
+          move(neck,i,base,0,1.43*g+dy,.39*g,.27+1.02*f,0,0,g);
+          move(legs,i,base,0,1.30*g+dy,0,1.39*f,0,0,g);
+          for(let k=0;k<2;k++){
+            const s=sides[k];
+            move(wings[k],i,base,.123*s*g,1.42*g+dy,-.37*g,0,s*(1-f)*1.40,s*stroke,g*(.4+.6*f));
+          }
+          move(robe,i,rider,0,.38*(1-p.blend),0,0,0,0);
+          move(face,i,rider,0,.38*(1-p.blend),0,0,0,0);
+          const cloth=actor.appearance?.robe||0x939e98,skin=actor.appearance?.skin||0xd8a476;
+          if(slot.cloth!==cloth)shade(robe,i,slot.cloth=cloth);
+          if(slot.skin!==skin)shade(face,i,slot.skin=skin);
+        },
+        release(){
+          const last=slots.pop();
+          if(slot!==last){
+            for(const mesh of meshes){
+              mesh.getMatrixAt(last.i,worldMatrix);mesh.setMatrixAt(slot.i,worldMatrix);
+              mesh.instanceMatrix.needsUpdate=true;
+              if(mesh.instanceColor){mesh.getColorAt(last.i,tint);shade(mesh,slot.i,tint);}
+            }
+            slots[slot.i]=last;last.i=slot.i;
+          }
+          for(const m of meshes)m.count=slots.length;
+          if(!slots.length){
+            for(const m of meshes){m.dispose();m.geometry.dispose();}
+            material.dispose();root.removeFromParent();flocks.delete(scene);
+          }
+        }
+      };
+    }};
+  }
+  function createProxy(T,world){
+    let flock=flocks.get(world.scene);
+    if(!flock){flock=createFlock(T,world.scene);flocks.set(world.scene,flock);}
+    return flock.acquire();
+  }
+  function mountLift(t,f,phase=TAU*t*1.04){
+    return .005*sin(t*2.1)+f*.027*sin(phase-.48);
+  }
+  window.TempleCrane={create,createProxy};
 })();
 ;
-/* A three-masted merchant junk on the open-water side of the west headland. */
+/* 曦狮号 · the west headland's sun-lion privateer. */
 (function(){
  'use strict';
- // A mipmapped silk print: a lotus inside a double sun disk and a pair of
- // receding cloud scrolls. Use a small local raster so the ship needs no fetch.
+ // One local silk atlas. The main course and the black pennants share a
+ // one-eyed navigator's crest with twin crossed oars and a compass earring.
  function silk(T){
-  const n=256,data=new Uint8Array(n*n*4);
-  const dyer=[202,42,26],gilt=[255,213,119],light=[255,245,184],red=[152,25,22];
-  const pixel=(x,y,rgb,k=1)=>{
-   if(x<0||x>=n||y<0||y>=n)return;
-   const q=4*(x+y*n);
-   data[q]=Math.min(255,rgb[0]*k);data[q+1]=Math.min(255,rgb[1]*k);data[q+2]=Math.min(255,rgb[2]*k);
-   data[q+3]=255;
-  };
-  // Horizontal battens keep their spacing even under the rake of the mast.
-  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-   const edge=Math.min(x,n-1-x,y,n-1-y);
-   const grain=(((x*12251^y*701^x*y*7)&31)-16)*.0017;
-   const wave=Math.sin(x*.34+y*.014)+Math.sin(x*.19-y*.04);
-   const slat=Math.min(31-y%32,y%32);
-   const col=edge<3?red:edge<6||edge===10?gilt:slat===0?[100,28,20]:slat===1?[233,132,65]:dyer;
-   pixel(x,y,col,1+grain+.024*wave-.16*Math.exp(-slat*.24)+.09*Math.sin(.0123*x));
+  const n=512,data=new Uint8Array(n*n*4);
+  const ink=[28,27,42],red=[210,48,28],ruby=[159,26,24],gold=[255,181,46],
+        light=[255,232,136],ivory=[255,245,208],bone=[255,254,236],teal=[11,103,113];
+  let ox,oy;
+  const {min,max,sin,floor,ceil,sqrt}=Math;
+  function pixel(x,y,c,k=1){
+   const p=((x+ox)+(y+oy)*n)*4;
+   data[p]=min(255,c[0]*k);data[p+1]=min(255,c[1]*k);
+   data[p+2]=min(255,c[2]*k);data[p+3]=255;
   }
-  const stamp=(x,y,r,c)=>{
-   for(let j=Math.floor(y-r);j<=y+r;j++)for(let i=Math.floor(x-r);i<=x+r;i++)
-    if((i-x)**2+(j-y)**2<=r*r)pixel(i,j,c);
-  };
-  function curve(points,r,c,mirror=1){
-   const [x,y,a,b,h,k,u,v]=points;
-   for(let i=0;i<=120;i++){
-    const t=i/120,l=1-t;
-    stamp(128+mirror*(x*l**3+3*a*l*l*t+3*h*l*t*t+u*t**3),y*l**3+3*b*l*l*t+3*k*l*t*t+v*t**3,r,c);
+  function oval(x,y,w,h,c){
+   for(let j=ceil(y-h);j<=y+h;j++){
+    const r=w*sqrt(max(0,1-((j-y)/h)**2));
+    for(let i=ceil(x-r);i<=x+r;i++)pixel(i,j,c);
    }
   }
-  for(let a=0;a<6.29;a+=.007){
-   for(const [r,thickness] of [[70,1.4],[65,2.8]])stamp(128+r*Math.cos(a),130+r*.735*Math.sin(a),thickness,gilt);
+  function bar(x,y,u,v,r,c){
+   const l=ceil(Math.hypot(u-x,v-y));
+   for(let t=0;t<=l;t++)oval(x+(u-x)*t/l,y+(v-y)*t/l,r,r,c);
   }
-  // Three tiers of lotus petals, outlined in reserved crimson silk.
-  for(const [dx,dy,width] of [[80,-5,12],[66,16,15],[54,41,18],[29,58,17],[0,74,19]]){
-   for(const s of dx?[1,-1]:[1])for(let i=0;i<128;i++){
-    const t=i/127,span=Math.sin(t*Math.PI)*width,mag=Math.hypot(dx,dy);
-    for(let j=-span;j<=span;j+=.75){
-     const x=128+s*(dx*t-dy/mag*j),y=103+(dy*t+dx/mag*j)*.76;
-     stamp(x,y,.8,Math.abs(j)>span-2.4?red:j<-.1?gilt:light);
+  function fill(points,c){
+   const rows=points.map(p=>p[1]);
+   for(let j=ceil(min(...rows));j<=max(...rows);j++){
+    const cuts=[];
+    for(let i=0;i<points.length;i++){
+     const [x,y]=points[i],[u,v]=points[(i+1)%points.length];
+     if((y>j)!==(v>j))cuts.push(x+(j-y)*(u-x)/(v-y));
     }
+    cuts.sort((a,b)=>a-b);
+    for(let l=0;l<cuts.length;l+=2)for(let i=ceil(cuts[l]);i<=cuts[l+1];i++)pixel(i,j,c);
    }
   }
-  for(const s of [-1,1]){
-   curve([0,95,20,91,42,100,50,95],2.8,gilt,s);
-   curve([0,88,13,84,23,92,28,88],1.5,light,s);
-   curve([94,202,57,194,35,223,20,211],2.3,gilt,s);
-   curve([20,211,9,201,25,196,29,206],2.2,gilt,s);
-   curve([35,214,31,232,60,235,57,217],2.3,gilt,s);
-   curve([57,217,56,209,45,211,47,217],2,gilt,s);
-   curve([95,209,69,201,65,218,68,220],1.4,light,s);
-   curve([96,40,53,31,29,60,17,46],2.3,gilt,s);
-   curve([17,46,7,35,31,33,27,42],2.2,gilt,s);
-   curve([82,32,59,26,44,42,45,33],1.5,light,s);
+  function star(x,y,r,c,points=4,slim=.34){
+   const path=[];
+   for(let i=0;i<points*2;i++){
+    const a=i*Math.PI/points,s=i%2?r*slim:r;
+    path.push([x+s*sin(a),y+s*Math.cos(a)]);
+   }
+   fill(path,c);
+  }
+  // Reuse the same woven base. Building it once also keeps the cloth
+  // inexpensive to prepare on the mobile loading screen.
+  const silkGain=new Float32Array(256*256);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+   const grain=(((x*12251^y*701^x*y*7)&31)-16)*.0016;
+   const fold=sin(x*.194+y*.004)*.043+sin(x*.387-y*.008)*.027;
+   silkGain[y*256+x]=1+grain+fold-(x%32<1?.16:0);
+  }
+  for(let tile=0;tile<4;tile++){
+   ox=tile%2*256;oy=tile>1?256:0;
+   for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    const edge=min(x,255-x,y,255-y),band=floor((x+16)/32);
+    const dye=tile===2?ink:tile===1&&!(band%2)?red:ivory;
+    const col=edge<4?(tile===1?teal:tile===2?ink:ruby):edge<8?gold:edge===11?ruby:dye;
+    pixel(x,y,col,silkGain[y*256+x]);
+   }
+   if(tile===1)continue;
+   if(tile===3){
+    oval(128,128,56,77,gold);oval(128,128,49,69,ivory);
+    for(const side of [-1,1]){
+     for(const [dx,dy,w] of [[0,108,14],[49,60,7],[84,0,17],[49,-60,7]]){
+      const x=dx*side,y=dy*side,r=Math.hypot(dx,dy);
+      for(const s of [-1,1])fill([[128,128],[128+x,128+y],[128+x*.19-y*w*s/r,128+y*.19+x*w*s/r]],s===1?red:ruby);
+     }
+     star(128+side*100,128,10,teal);
+    }
+    oval(128,128,13,19,teal);oval(128,128,6,10,gold);
+    continue;
+   }
+   if(!tile){
+    star(128,131,109,gold,16,.72);
+    oval(128,131,83,83,red);oval(128,131,75,75,light);
+   }
+   for(const s of [-1,1]){
+    const x=u=>128+s*u;
+    bar(x(-85),49,x(82),207,9,tile===2?ivory:ink);
+    bar(x(-85),49,x(82),207,4,tile===2?gold:light);
+    fill([[x(52),193],[x(76),231],[x(106),202],[x(67),178]],tile===2?ivory:ink);
+    fill([[x(60),193],[x(77),223],[x(98),202],[x(67),186]],gold);
+    oval(x(-85),49,14,14,tile===2?ivory:ink);
+    oval(x(-85),49,8,8,gold);
+   }
+   if(tile===2)oval(128,129,79,91,gold);
+   oval(128,151,70,67,ink);oval(128,88,51,44,ink);
+   oval(128,152,60,55,bone);oval(128,88,40,34,bone);
+   bar(90,92,166,92,4,ink);
+   for(const x of [107,128,149])bar(x,70,x,90,3,ink);
+   oval(99,146,17,21,ink);oval(95,153,5,6,bone);
+   bar(84,188,183,127,5,ink);
+   oval(155,149,24,25,ink);oval(155,149,18,19,ruby);star(155,149,14,light);
+   fill([[128,129],[117,108],[139,108]],ink);
+   oval(188,111,13,17,ink);oval(188,111,9,13,gold);oval(188,111,5,8,ink);
+   for(const s of [-1,1]){
+    star(128+s*100,148,12,red);star(128+s*89,103,7,teal);
+   }
   }
   const map=new T.DataTexture(data,n,n,T.RGBAFormat);
   map.colorSpace=T.SRGBColorSpace;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
@@ -2187,12 +2760,12 @@ window.TempleAirspace = (() => {
  }
  function create(T,world,navigation,ambience){
   const root=new T.Group(),vessel=new T.Group(),sea=navigation.islandLandscape.seaY;
-  root.name='Lotus · western sea passage';vessel.name='Three-masted junk';world.scene.add(root);root.add(vessel);
+  root.name='曦狮号 · western sea passage';vessel.name='Sun-lion privateer';world.scene.add(root);root.add(vessel);
   const reduced=!!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   const state={seaLevel:sea,angle:0,draws:0,triangles:0,position:root.position},clock={value:0};
   const colors=new Map(),V=(x,y,z)=>new T.Vector3(x,y,z),tau=Math.PI*2;
-  const pine=0x754026,teak=0x9c5429,rail=0x512915,umber=0x2f1b18,iron=0x332629;
-  const jade=0x175453,verm=0xbd351c,gold=0xeeae4d,sun=0xffde89,rope=0x462c23;
+  const pine=0x984627,teak=0xc0763d,rail=0x5b2519,umber=0x301b22,iron=0x211c29;
+  const jade=0x146671,verm=0xda331b,gold=0xffad25,sun=0xffda77,rope=0x462c23;
   const resources=[];
   function batch(parent,name,{print=false,foam=false,lit=false}={}){
    const p=[],index=[],color=[],uv=[],wind=[];
@@ -2247,7 +2820,7 @@ window.TempleAirspace = (() => {
        transformed.z+=passageWind*(sin(vesselGust)*.7+.3*sin(vesselGust*2.31));
        transformed.y+=abs(passageWind)*.23*cos(vesselGust*1.4);`);
      };
-     mat.customProgramCacheKey=()=>'lotus-junk-wind-1';
+     mat.customProgramCacheKey=()=>'sun-lion-wind-1';
     }
     const mesh=new T.Mesh(g,mat);mesh.name=name;mesh.layers.set(1);parent.add(mesh);
     if(foam)mesh.renderOrder=1;
@@ -2256,8 +2829,8 @@ window.TempleAirspace = (() => {
    }
    return {rod,box,push,quad,face,finish};
   }
-  const wood=batch(vessel,'Camphor hull, deckhouses and rigging'),windows=batch(vessel,'Amber cabin lights',{lit:true});
-  const panels=batch(vessel,'Hand-printed lotus sails',{print:true}),wake=batch(root,'Bow wave and feathered wake',{foam:true});
+  const wood=batch(vessel,'Lion figurehead, hull and rigging'),windows=batch(vessel,'Amber cabin lights',{lit:true});
+  const panels=batch(vessel,'Crossed oars · sails and flags',{print:true}),wake=batch(root,'Bow wave and feathered wake',{foam:true});
   const {rod,box,quad}=wood;
   // Cross-sections from broad stern transom to the raked bow. Heights are
   // measured from the moving waterline and widths from the keel.
@@ -2266,7 +2839,7 @@ window.TempleAirspace = (() => {
    const flare=f<0?.65+.27*f:.85+.15*Math.sqrt(f);
    return V(x-(1-f)*(x>15?(x-15)*.28:x<-18?(x+18)*.34:0),f*h,s*w*flare);
   }
-  const courses=[[-.41,0x3e241b],[0,0x7f291d],[.09,0xd0a04f],[.13,umber],[.25,rail],[.37,pine],[.49,0x673a28],[.61,pine],[.74,teak],[.78,gold],[.85,verm],[.935,jade],[.97,sun],[1,0]];
+  const courses=[[-.41,0x3e241b],[0,0x7f291d],[.09,0xd0a04f],[.13,umber],[.25,rail],[.37,pine],[.41,sun],[.45,iron],[.67,gold],[.71,verm],[.86,0xfff2d0],[.92,jade],[.97,sun],[1,0]];
   for(let i=0;i<stations.length;i++){
    const a=stations[i],b=stations[i+1];
    if(b)quad(point(a,1,1),point(a,1,-1),point(b,1,-1),point(b,1,1),teak);
@@ -2300,11 +2873,12 @@ window.TempleAirspace = (() => {
   }
   // Planking follows the sheer of the deck. A raised hatch and rope-bound
   // tea chests break up the space between the running stays.
-  for(let i=0;i+1<stations.length;i++)for(let j=-6;j<=6;j++){
+  for(let i=0;i+1<stations.length;i++)for(let j=-5;j<=5;j++){
    const seam=site=>V(site[0],site[2]+.018,site[1]*j/7);
-   rod(seam(stations[i]),seam(stations[i+1]),.025,pine);
+   const a=seam(stations[i]),b=seam(stations[i+1]),off=V(0,0,.042);
+   quad(a,b,b.clone().add(off),a.clone().add(off),pine);
   }
-  for(const x of [-4.3,8.2]){
+  for(const x of [-4.3]){
    const y=x>0?4.2:4.05;
    box(x,y+.19,0,3.5,.5,4.28,rail);
    for(let j=-4;j<=4;j++)box(x+j*.36,y+.48,0,.29,.13,4.05,teak);
@@ -2314,103 +2888,217 @@ window.TempleAirspace = (() => {
    box(x,y,z,1.62,1.12,1.31,x<0?pine:teak);
    for(const dx of [-.49,.49])box(x+dx,y,z,.12,1.17,1.37,gold);
   }
-  // Two curling tiled canopies, lattice windows and painted balustrades.
-  function pavilion(x,y,w,h,d){
-   box(x,y+h*.5,0,w,h,d,rail);
+  // The raised teak landing occupies the forward waist. The longitudinal
+  // axis of this model is +X, with starboard along -Z. Pose and mesh use
+  // exactly the same top plane, including the vessel's pitch and roll.
+  const deckX=6.4,deckY=4.65;
+  const deckBounds=Object.freeze({uMin:-4.05,uMax:4.05,vMin:-2.9,vMax:2.9});
+  box(deckX,4.36,0,7.24,.51,9.52,rail);
+  for(let i=-9;i<=9;i++)box(deckX,deckY-.045,i*.5,7.24,.09,.493,i%3?teak:0xad5d30);
+  for(const s of [-1,1]){
+   box(deckX,deckY-.042,s*4.74,7.31,.089,.129,gold);
+   box(deckX+s*3.59,deckY-.042,0,.074,.089,9.43,gold);
+   for(const a of [-1,1]){
+    box(deckX+s*3.27,deckY+.003,a*4.03,.044,.008,.78,sun);
+    box(deckX+s*2.89,deckY+.003,a*4.42,.8,.008,.044,sun);
+   }
+  }
+  // Brass compass inlay marks the centre without a raised collider.
+  for(let i=0;i<32;i++){
+   const rim=(k,r)=>V(deckX+r*Math.cos(k*tau/32),deckY+.003,r*Math.sin(k*tau/32));
+   quad(rim(i,1.34),rim(i+1,1.34),rim(i+1,1.39),rim(i,1.39),gold);
+   if(i%4===0)quad(rim(i,0),rim(i+2,.36),rim(i,i%8?.78:1.19),rim(i-2,.36),i%8?gold:sun);
+  }
+  const ivory=0xffefbd,coral=0xff7130,blue=0x11384e;
+  function ellipsoid(x,y,z,w,h,d,c,n=10,rings=6){
+   for(let j=0;j<=rings;j++){
+    const b=Math.PI*(j/rings-.5),r=Math.cos(b),v=Math.sin(b);
+    for(let i=0;i<=n;i++){
+     const a=tau*i/n,u=Math.cos(a)*r,t=Math.sin(a)*r;
+     const id=wood.push(V(x+u*w,y+v*h,z+t*d),c,.86+.24*v+.14*u);
+     if(i&&j)wood.face(id-n-2,id-n-1,id,id-1);
+    }
+   }
+  }
+  // Carved guardian. The mane's swept blades have two bevels and a distinct
+  // silhouette from the side, where the departing ship is usually seen.
+  const lionX=24,lionY=8.22;
+  ellipsoid(lionX-1,lionY,0,2.87,3.7,3.75,verm,16,8);
+  for(let j=0;j<14;j++){
+   const a=tau*j/14,flare=j%2?.84:1;
+   const curl=(offset,r,t)=>V(lionX+offset,lionY+r*Math.cos(a)-t*Math.sin(a),r*Math.sin(a)+t*Math.cos(a));
+   const center=curl(1.1,3.23,0),back=curl(-2.75,3.31,0),tip=curl(-1.75,4.91*flare,.91);
+   const left=curl(-.82,3.75,-.84),right=curl(-.76,3.91,.84),base=curl(.1,2.38,0);
+   quad(center,base,left,tip,j%2?coral:gold);
+   quad(center,tip,right,base,j%2?0xf24419:coral);
+   quad(back,left,tip,right,verm);
+   quad(back,right,base,left,0x9e1c1c);
+   rod(center,tip,.15,sun,4,.03);
+  }
+  for(const s of [-1,1]){
+   ellipsoid(24.15,10.65,s*2.32,.88,1.28,1.24,gold);
+   ellipsoid(24.89,10.63,s*2.35,.3,.85,.79,verm);
+  }
+  ellipsoid(24.34,8.24,0,2.43,2.89,3.04,0xffbd30,20,12);
+  ellipsoid(25.78,6.7,0,1.23,1.03,1.61,ivory);
+  ellipsoid(26.61,6.8,0,.45,.81,1.16,umber);
+  ellipsoid(26.95,6.37,0,.14,.28,.63,coral);
+  for(const s of [-1,1]){
+   ellipsoid(26.36,8.8,s*1.14,.39,.63,.45,iron);
+   ellipsoid(26.67,9.05,s*1.22,.11,.16,.13,0xffffff,8,4);
+   ellipsoid(26.54,7.47,s*.86,1.01,.88,1.04,ivory,12,7);
+   ellipsoid(25.72,7.88,s*2.08,.27,.39,.41,coral);
+   rod(V(26.57,9.48,s*.54),V(26.08,9.99,s*1.58),.19,verm,6,.13);
+   rod(V(26.08,9.99,s*1.58),V(25.62,9.84,s*2),.14,verm,6,.04);
+   for(let j=0;j<3;j++){
+    const origin=V(26.47,7.54-j*.21,s*1.64);
+    rod(origin,V(25.91,7.92-j*.69,s*(3.63-j*.16)),.085,ivory,4,.024);
+   }
+  }
+  ellipsoid(27.23,8.02,0,.6,.42,.71,iron,10,6);
+  ellipsoid(27.68,8.18,.04,.11,.09,.29,0x9e6b4d,6,4);
+  ellipsoid(26.22,10.21,0,.24,.41,.33,verm);
+  rod(V(22.16,3.7,0),V(23.4,7,0),.59,gold,8);
+  // Gilded quarter galleries, arched roof ribs and a lantern balcony.
+  function gallery(x,y,w,h,d){
+   box(x,y+h*.5,0,w,h,d,blue);
    for(const s of [-1,1]){
     const z=s*(d*.5+.04);
-    for(let j=0;j<6;j++){
-     const xx=x+w*((j+.5)/6-.5);
-     windows.box(xx,y+h*.54,z,w/6-.23,h*.52,.07,0xffb448);
-     box(xx,y+h*.54,z+s*.06,.056,h*.55,.07,umber);
-     box(xx-w/12,y+h*.5,z+s*.12,.16,h,.19,verm);
+    for(let j=0;j<5;j++){
+     const xx=x+w*((j+.5)/5-.5);
+     windows.box(xx,y+h*.53,z,w/5-.29,h*.57,.07,0xffb448);
+     box(xx,y+h*.54,z+s*.06,.083,h*.59,.07,rail);
+     box(xx-w/10,y+h*.5,z+s*.12,.18,h,.19,verm);
     }
-    for(const dy of [.22,.5,.84])box(x,y+h*dy,z+s*.09,w+.15,.105,.1,dy===.5?rail:gold);
-    for(const dx of [-1,1])box(x+dx*w*.5,y+.5*h,s*d*.49,.28,h,.32,verm);
-   }
-   for(const s of [-1,1]){
+    for(const dy of [.2,.52,.84])box(x,y+h*dy,z+s*.09,w+.15,.12,.12,dy===.52?rail:gold);
+    for(const dx of [-1,1])box(x+dx*w*.5,y+.5*h,s*d*.49,.32,h,.32,verm);
     const end=x+s*(w*.5+.041);
     for(let j=-1;j<=1;j++){
-     const center=j*d*.27;
+     const center=j*d*.28;
      windows.box(end,y+h*.53,center,.09,h*.58,d*.21,0xffa536);
      box(end+s*.06,y+h*.53,center,.1,h*.58,.08,pine);
      box(end+s*.064,y+h*.51,center,.11,.1,d*.22,rail);
     }
     box(end,y+h*.86,0,.15,.13,d,gold);
-    for(let j=0;j<14;j++){
-     const eave=(k,t)=>V(x+(k/14-.5)*(w+1.9-t*.9),y+h+.12+t*1.02+.66*Math.pow(Math.abs(k/7-1),4)*(1-.5*t),s*(1-t)*(d*.5+.94));
-     quad(eave(j,0),eave(j+1,0),eave(j+1,1),eave(j,1),jade,j%2?.93:.73);
-     rod(eave(j,0),eave(j+1,0),.15,gold);
-     if(s===1)rod(eave(j,1),eave(j+1,1),.17,pine);
+   }
+   box(x,y+h,0,w+.85,.24,d+.91,verm);
+   box(x,y+h+.16,0,w+1.07,.12,d+1.06,sun);
+  }
+  box(-17.99,5.63,0,10.5,1.17,9.48,teak);
+  gallery(-18.6,6.14,9.61,2.43,8.47);
+  gallery(-19.35,8.82,8.02,2.26,7.46);
+  for(let j=0;j<10;j++){
+   const arc=(k,x)=>V(x,11.38+1.79*Math.sin(k*Math.PI/10),4.39*Math.cos(k*Math.PI/10));
+   quad(arc(j,-14.8),arc(j,-23.96),arc(j+1,-23.96),arc(j+1,-14.8),jade,.61+.66*Math.sin(Math.PI*(j+.5)/10));
+   for(const x of [-14.8,-17.85,-20.91,-23.96])rod(arc(j,x),arc(j+1,x),.108,gold);
+   for(const x of [-14.8,-23.96])quad(arc(j,x),arc(j+1,x),V(x,11.36,arc(j+1,x).z),V(x,11.36,arc(j,x).z),blue);
+  }
+  for(const x of [-14.98,-23.85])ellipsoid(x,13.25,0,.44,.58,.44,gold);
+  for(const s of [-1,1]){
+   for(const x of [-23.16,-14.04]){
+    const z=4.8*s;
+    rod(V(x,7.61,z),V(x,8.82,z),.087,gold);
+    ellipsoid(x,7.48,z,.44,.73,.44,verm,8,5);
+    windows.box(x,7.43,z,.76,.39,.78,0xff882b);
+    rod(V(x,6.94,z),V(x,6.38,z),.14,gold,5,.04);
+   }
+   // Double iron hoops and an oak cask in each corner of the hatch.
+   for(const x of [-8.5,-1.42,11.61]){
+    const y=x>8?4.28:4.13,z=3.84*s;
+    ellipsoid(x,y+.86,z,.82,1,.82,teak,8,5);
+    for(const f of [.57,1.14])rod(V(x,y+f,z),V(x,y+f+.14,z),.86,iron,8);
+   }
+  }
+  // Bow forecastle with an inset lawn and a wheel on the raised helm.
+  box(14.34,4.89,0,8.83,.86,6.49,pine);
+  box(14.24,5.31,0,8.54,.15,6.17,0x6b9935);
+  box(-11.77,5.23,0,3.12,1.69,6.58,pine);
+  for(let i=0;i<5;i++)box(-10.19+i*.38,5.85-i*.37,0,.44,.25,2.72,teak);
+  box(-11.31,6.74,0,.38,1.38,.38,rail);
+  for(let i=0;i<12;i++){
+   const spoke=(k,r)=>V(-11.06,7.46+r*Math.sin(tau*k/12),r*Math.cos(tau*k/12));
+   rod(spoke(i,.85),spoke(i+1,.85),.097,teak);
+   rod(spoke(i,0),spoke(i,1.07),.061,gold);
+  }
+  ellipsoid(-11.06,7.46,0,.28,.28,.28,gold,8,4);
+  // The yards are braced across the wind. UVs follow the cloth instead of
+  // the world plane, so both flanks carry the same moving crest.
+  function panel(tile,p,gain,u,v,wind){
+   return panels.push(p,0xffffff,gain,[(tile%2+(2+252*u)/256)*.5,((tile>>1)+(2+252*v)/256)*.5],wind);
+  }
+  function flag(x,peak,w,h){
+   for(let i=0;i<=16;i++)for(let j=0;j<=8;j++){
+    const u=i/16,v=j/8,ripple=Math.sin(8*u+v*.75);
+    const p=V(x-w*u*(1-.12*(1-Math.abs(v*2-1))*u**4),peak-h*(1-v)-u*.46+u*.18*ripple,u*.71*ripple);
+    const id=panel(2,p,.9+.19*Math.cos(u*8),u,v,.77*u);
+    if(i&&j)panels.face(id-10,id-1,id,id-9);
+   }
+  }
+  function sail(x,bottom,top,width,tile){
+   const height=top-bottom;
+   function cloth(u,v){
+    const span=(u-.5)*width*(1-.13*v);
+    const belly=.49+(.36+.64*Math.sin(v*Math.PI))*width*.157*(.55+.45*Math.sin(Math.PI*u));
+    const scallop=.25*Math.sin(u*Math.PI*6);
+    const broad=x>-2;
+    return V(x+(broad?.12*span+.76*belly:.8*span+.6*belly),bottom+height*v-.47*Math.sin(Math.PI*u)*(1-v)+scallop*(1-v)**4,broad?.993*span-.12*belly:.6*span-.8*belly);
+   }
+   const n=16,m=10;
+   for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
+    const u=i/n,v=j/m,a=cloth(u,v),bow=Math.sin(u*Math.PI);
+    const shade=.73+.17*v+.21*bow+.063*Math.sin(8*u*Math.PI+v*.9);
+    const id=panel(tile,a,shade,u,v,.24*bow*(1-v));
+    if(i&&j)panels.face(id-n-2,id-n-1,id,id-1);
+   }
+   // Stitched bindings keep the cloth along the curved yard.
+   for(let k=0;k<8;k++)rod(cloth(k/8,1),cloth((k+1)/8,1),.154,rail,5);
+   for(const u of [0,1]){
+    const pin=V(x+(u?1:-1)*1.87,4.79,(u?1:-1)*4.47);
+    rod(cloth(u,1),V(x,top+1.25,0),.057,gold);
+    rod(cloth(u,0),pin,.064,rope);
+   }
+  }
+  function rig(x,base,yard,top,width,main=false){
+   const peak=V(x,top+1.68,0);
+   rod(V(x,3.95,0),peak,.39,pine,8,.19);
+   rod(V(x,top+.74,0),peak,.23,gold,8);
+   ellipsoid(x,peak.y,0,.34,.41,.34,sun,8,4);
+   for(const s of [-1,1]){
+    // Sweep the leeward shrouds aft so ratlines never pierce the sails.
+    const z=(x>10?3.82:5.14)*s,cap=V(x,yard+.78,0);
+    const left=s>0?V(x-1.48,4.68,z):x<-2?V(x-8.4,8.82,-4.7):V(x-2.85,4.68,z);
+    const right=s>0?V(x+1.48,4.68,z):x<-2?V(x-6.11,8.82,-4.7):V(x-1.31,4.68,z);
+    rod(left,cap,.069,rope);rod(right,cap,.071,rope);
+    for(let k=1;k<14;k++){
+     const t=k/16;
+     rod(left.clone().lerp(cap,t),right.clone().lerp(cap,t),.042,rope,3);
     }
    }
-  }
-  box(-16.65,5.63,0,13.4,1.17,9.48,teak);
-  pavilion(-16.65,6.14,11.63,2.52,8.21);
-  pavilion(-18,9.54,6.84,1.63,5.95);
-  box(15,4.92,0,9,.84,6.5,pine);
-  pavilion(14.75,5.26,5.6,1.77,5.5);
-  rod(V(19.2,5.7,0),V(29.1,8.38,0),.32,rail,8,.18);
-  rod(V(22.12,2.6,0),V(29,8.3,0),.065,rope);
-  for(const s of [-1,1])rod(V(18,5.2,3*s),V(29,8.3,0),.057,rope);
-  function lantern(x,y,z){
-   const point=V(x,y,z);
-   rod(point.clone().add(V(0,.41,0)),point.clone().add(V(0,1.48,0)),.075,gold);
-   const a=V(x,y-.52,z),b=V(x,y+.52,z);
-   windows.rod(a,point,.34,0xff5222,8,.57);windows.rod(point,b,.57,0xff7824,8,.34);
-   rod(a,b,.13,gold);rod(a,V(x,y-1.45,z),.14,verm,5,.035);
-  }
-  for(const s of [-1,1]){
-   for(const x of [-21.9,-11.55])lantern(x,7.32,5.13*s);
-   lantern(17.08,5.72,3.65*s);
-  }
-  // Each batten is a hard line in a wind-filled patch. The two sides share
-  // one sail, so the lotus reads naturally from either beam of the ship.
-  function rig(x,base,top,width,rake,draft){
-   const peak=V(x,top,0);
-   rod(V(x,3.9,0),peak,.34,pine,8,.17);
-   rod(V(x,top-.75,0),peak,.22,gold,8);rod(peak,V(x,top+.72,0),.23,gold,8,.045);
-   for(const s of [-1,1]){
-    const z=(x>10?3.12:4.91)*s;
-    const pin=V(x-1.45,4.72,z),cap=V(x,top-1.34,0);
-    rod(pin,cap,.053,rope);rod(V(x+1.34,4.72,z),cap,.049,rope);
-    rod(pin,V(x,base-.64,0),.062,rope);
-   }
-   const cloth=(u,v)=>{
-    const span=width*(.84+.19*Math.sin(v*2.74)-.23*v*v);
-    const far=1-u,belly=Math.sin(Math.PI*u);
-    const flute=Math.sin(Math.PI*(v*8%1));
-    return V(x+width*.14-span*far-rake*v,
-     base+(top-base-1.65)*v+far*(.11-v*.30)*(top-base)-.33*belly,
-     draft*(.82*belly+.12+far*.67+flute*.15));
-   };
-   const N=10,M=32;
-   for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){
-    const u=i/N,v=j/M,a=cloth(u,v),bow=Math.sin(u*Math.PI);
-    const shade=.69+.34*u+.19*Math.sin(Math.PI*(j%4)/4)+.07*v;
-    const id=panels.push(a,0xffffff,shade,[u,v],.24*bow*(.1+.9*Math.sin(v*8*Math.PI)**2));
-    if(i&&j)panels.face(id-N-2,id-N-1,id,id-1);
-   }
-   for(const v of [0,1]){
-    for(let k=0;k<10;k++)rod(cloth(k/10,v),cloth((k+1)/10,v),.112,rail);
-   }
-   const lift=V(x,top-.74,0);
-   rod(lift,cloth(0,1),.064,gold);rod(lift,cloth(0,.5),.037,rope);
-   rod(cloth(0,0),V(x-width*.54,5.08,4.34),.055,rope);
-   // Forked ribbon streamers. The large cloth moves more slowly than the tips.
-   for(const s of [-1,1]){
-    for(let i=0;i<=10;i++){
-     const f=i*.1,k=x-f*width*.46,y=top-.26+Math.sin(f*5)*.33+s*(.19+.28*f);
-     const id=wood.push(V(k,y-.32*(1-f*.73),.18),s<0?gold:verm,1,undefined,f*.85);
-     wood.push(V(k,y+.32*(1-f*.73),.18),s<0?gold:verm,1,undefined,f*.85);
+   const split=main?2.07:1.33;
+   sail(x,base,yard,width,main?0:1);
+   sail(x,yard+split,top,width*.7,main?1:3);
+   if(main){
+    const keel=V(x,yard+.1,0),rim=V(x,yard+1.71,0);
+    rod(keel,rim,1.21,teak,12,1.84);
+    rod(V(x,yard+1.49,0),rim,1.79,gold,12,1.87);
+    rod(V(x,yard+.29,0),V(x,yard+.53,0),1.31,verm,12,1.47);
+    rod(peak,V(x,36.52,0),.135,rail,6);
+    flag(x,36.35,8.11,4.34);
+   }else{
+    for(const s of [-1,1])for(let i=0;i<=10;i++){
+     const f=i*.1,k=x-f*width*(x>10?.28:.47),y=top+1.29+Math.sin(f*5)*.31+s*(.2+.29*f);
+     const id=wood.push(V(k,y-.29*(1-f*.65),.18),s<0?gold:verm,1,undefined,f*.72);
+     wood.push(V(k,y+.29*(1-f*.65),.18),s<0?gold:verm,1,undefined,f*.72);
      if(i)wood.face(id-2,id-1,id+1,id);
     }
    }
   }
-  rig(-9.5,12.54,26,11.45,1.24,1.07);
-  rig(4.68,8.24,35.95,14.96,1.58,1.62);
-  rig(16.26,9.05,26.85,10.82,.96,1.08);
-  for(const [ax,ay,bx,by] of [[-23.2,6.61,-9.5,25.6],[-9.5,25.6,4.68,35.7],[4.68,35.7,16.26,26.5],[16.26,26.5,29,8.3]]){
+  rig(-13.44,13.78,21.53,26.42,12.24);
+  rig(-.48,8.79,23.73,31.11,18.44,true);
+  rig(15.3,9.48,19.57,25.38,12.76);
+  rod(V(-22.5,11.8,0),V(-24.18,18.56,0),.139,rail,6);
+  flag(-24.1,18.41,5.68,3.62);
+  for(const [ax,ay,bx,by] of [[-23.2,13.22,-13.44,27.86],[-13.44,27.86,-.48,32.62],[15.3,26.91,20.06,5.82]]){
    const a=V(ax,ay,0),b=V(bx,by,0);
    let last=a;
    for(let j=1;j<=8;j++){
@@ -2435,18 +3123,32 @@ window.TempleAirspace = (() => {
    }
   }
   const hull=wood.finish(),glow=windows.finish(),sails=panels.finish(),froth=wake.finish();
-  let disposed=false,prior='';
+  let disposed=false,prior='',offset=0,synchronized=false;
+  function syncClock(serverTimeMs,localTimeSec){
+   if(!Number.isFinite(serverTimeMs)||!Number.isFinite(localTimeSec))return;
+   const value=serverTimeMs*.001-localTimeSec;
+   offset=!synchronized||Math.abs(value-offset)>1?value:offset+.15*(value-offset);
+   synchronized=true;
+  }
+  const temp=V(0,0,0),forward=V(1,0,0);
+  function deckPose(u=0,v=0){
+   const {uMin,uMax,vMin,vMax}=deckBounds;
+   const point=temp.set(deckX+T.MathUtils.clamp(v,vMin,vMax),deckY,-T.MathUtils.clamp(u,uMin,uMax));
+   point.applyQuaternion(vessel.quaternion).add(vessel.position).applyQuaternion(root.quaternion).add(root.position);
+   forward.set(1,0,0).applyQuaternion(vessel.quaternion).applyQuaternion(root.quaternion);
+   return {x:point.x,y:point.y,z:point.z,heading:Math.atan2(forward.x,forward.z)};
+  }
   function update(dt,time,cameraPosition,effects=1){
    if(disposed)return;
-   const t=Number.isFinite(time)?time:0;
-   const phase=t*(reduced?.015:.049)-.31,si=Math.sin(phase),cs=Math.cos(phase);
+   const t=Number.isFinite(time)?time+offset:offset;
+   const phase=(t*.049-.31)%tau,si=Math.sin(phase),cs=Math.cos(phase);
    // A complete orbit stays at least 17 m offshore. The tangent gives each
    // course its own heading and avoids a discontinuity at the end of a lap.
    const x=-249-.755*37*si+.656*57*cs,z=213-.656*37*si-.755*57*cs;
    const dx=-.755*37*cs-.656*57*si,dz=-.656*37*cs+.755*57*si;
    state.angle=phase;root.position.set(x,sea,z);root.rotation.y=-Math.atan2(dz,dx);
    const visible=!cameraPosition||root.position.distanceToSquared(cameraPosition)<650*650;
-   root.visible=visible;if(!visible)return;
+   root.visible=visible;
    const env=ambience?.state,night=env?.time==='night',dusk=env?.time==='sunset',storm=env?.weather==='rain';
    const light=String(env?.time)+env?.weather;
    if(light!==prior){
@@ -2460,7 +3162,7 @@ window.TempleAirspace = (() => {
    vessel.position.y=heave;
    vessel.rotation.x=(storm?.052:.022)*Math.sin(swell*.78);
    vessel.rotation.z=(storm?.022:.011)*Math.sin(swell*.49+.55);
-   clock.value=swell;
+   clock.value=synchronized?swell%4096:swell;
    froth.opacity=effects<.55?.66:.91;
   }
   function dispose(){
@@ -2468,7 +3170,7 @@ window.TempleAirspace = (() => {
    for(const mesh of resources){mesh.geometry.dispose();mesh.material.map?.dispose();mesh.material.dispose();}
   }
   update(0,0);
-  return {state,update,dispose};
+  return {state,update,dispose,deckPose,deckBounds,syncClock};
  }
  window.TempleVoyage={create};
 })();
@@ -3267,7 +3969,14 @@ window.TempleAirspace = (() => {
     const pets=window.TemplePets.create(T,world,navigation,companions.canOccupy);
     window.TemplePets.mountControls(pets,document.querySelector('.top-actions'),greetCompanion,callCrane);
     const layout=navigation.templeSceneLayout;
-    const scriptureBounds=layout.sideHalls.find(h=>h.id==='scripture').bounds;
+    const newRoomLabels={
+      'zh-CN':['文昌帝君殿','到门边向小和尚求签','山海行馆','靠近家具即可使用'],
+      'zh-TW':['文昌帝君殿','到門邊向小和尚求籤','山海行館','靠近家具即可使用'],
+      en:['Wenchang Hall','Ask the young monk by the door for a fortune stick.','Hilltop villa','Approach the furnishings to use them.'],
+      ja:['文昌帝君殿','入口の小僧さんにおみくじを頼めます。','山海の別邸','家具に近づくと使えます。'],
+      ko:['문창제군전','문 옆의 동자승에게 점괘를 청하세요.','산해 별장','가구에 다가가면 사용할 수 있어요.']
+    };
+    const scriptureBounds=layout.library.bounds;
     const garden=window.TempleIslandGarden?.create(T,world,exterior,navigation)||null;
     const stoneChessProps=window.TempleStoneChessWorld?.create(T,world,uploadedProps?.treeReady||Promise.resolve())||null;
     const groundHeight=(x,z)=>navigation.templeGroundHeight(x,z)+world.prayerMatLift(x,z);
@@ -3316,7 +4025,16 @@ window.TempleAirspace = (() => {
     let speech = null, audioStarted = false, pageVisible = !document.hidden;
     let profilePanel=null, profileOpen=false, latestProfile=null,roomActivities=null,motion=null,shengbei=null,chess=null;
     const flight=window.TempleFlight.create(T,{world,nav:navigation,player,pets,companions,voyage,host:$('game'),keys,toast,
-      onEnd(){playerRing.visible=true;isMoving=false;releaseLook();nextPromptUpdate=0;}});
+      commitLanding:target=>!onlineMode ? true : network?.status.craneLandingProtocol===1 && (network.landCrane?.(target)??false),
+      onEnd(){if(network?.status.flightProtocol===1)network.sendFlight?.(null);playerRing.visible=true;isMoving=false;releaseLook();nextPromptUpdate=0;}});
+    window.TempleTerrace.create(T,world,navigation);
+    const wenchang=window.TempleWenchang.create(T,world,navigation);
+    const villa=window.TempleVilla.create(T,world,navigation,{
+      host:$('game'),notify:toast,motion:kind=>motion?.request(kind,true),
+      findPath:(from,to)=>findPath(from,to),canMove:(x,z)=>!blocked(x,z),
+      isAwaitingMovementAck:awaitingMovementAck,
+      onApproachStart:()=>{keys.clear();releaseLook();setOverview(0);}
+    });
     const initialView=new URLSearchParams(location.search).get('view');
     const pavilionCeilings=world.architecture.pavilionCeilings;
     const indoorViews=new Map([['ceiling',caisson],['wealth-ceiling',pavilionCeilings.tea],['scripture-ceiling',pavilionCeilings.scripture]]);
@@ -3423,15 +4141,36 @@ window.TempleAirspace = (() => {
     }
     const onlineMode = /^https?:$/.test(location.protocol) && window.TEMPLE_CONFIG?.multiplayer !== false;
     let network = null;
+    let roomClockOffset=null;
+    function noteRoomClock(time) {
+      if(!Number.isFinite(time))return;
+      const offset=time-performance.now();
+      roomClockOffset=roomClockOffset===null||Math.abs(offset-roomClockOffset)>1800?offset:Math.max(offset,roomClockOffset-8);
+    }
     const remotes = new Map();
     const insideRitualHall=()=>navigation.templeIndoorArea(player.root.position.x,player.root.position.z)==='hall';
     const insideWealthHall=()=>navigation.templeIndoorArea(player.root.position.x,player.root.position.z)==='tea';
+    const insideStudy=()=>navigation.templeIndoorArea(player.root.position.x,player.root.position.z)==='wenchang';
+    const study=window.TempleWenchangVisit.create(T,{world,player,shrine:wenchang,camera,notify:toast,groundHeight,
+      canMove:(x,z)=>!blocked(x,z),waiting:awaitingMovementAck,solo:!onlineMode});
+    function receiveBlessing(){
+      if(!study.ready||!insideStudy()||prayer||rituals.active||flight.active||companions.mountSubject||profileOpen||
+         !started||paused||motion?.busy||roomActivities?.isBusy||chess?.isBusy||guide.isOpen||wishes.isOpen||
+         keys.size||window.TempleTouchInput?.x||window.TempleTouchInput?.y||!study.begin())return false;
+      setOverview(0);releaseLook();
+      prayer={reception:true,mat:study.mat,time:0,aligning:study.walking,startYaw:player.root.rotation.y};
+      document.body.classList.add('praying');
+      $('prayer-status').hidden=false;
+      $('prayer-word').textContent=study.tip();$('prayer-progress').style.width='0%';
+      return true;
+    }
+
     const rituals = TempleRituals.create({ THREE:T,world,player,audio,blocked:(x,z)=>blocked(x,z,false),canMove:(x,z)=>!blocked(x,z),isAwaitingMovementAck:awaitingMovementAck,
-      canStart:(kind)=>!flight.active&&!companions.mountSubject&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&(kind==='woodfish'?insideRitualHall():insideRitualHall()||insideWealthHall())&&(!onlineMode||network?.status.connected),
-      onStart:kind=>{keys.clear();yaw=kind==='woodfish'?-.28:-.35;pitch=.24;toast(kind==='woodfish'?t('慢慢走向木鱼，静心修行'):t('慢慢走到佛前，敬香合掌'));},
+      canStart:(kind)=>!flight.active&&!companions.mountSubject&&started&&!paused&&!profileOpen&&!prayer&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&(kind==='woodfish'?insideRitualHall():insideRitualHall()||insideWealthHall()||insideStudy())&&(!onlineMode||network?.status.connected),
+      onStart:kind=>{keys.clear();yaw=kind==='woodfish'?-.28:-.35;pitch=.24;toast(kind==='woodfish'?t('慢慢走向木鱼，静心修行'):insideStudy()?study.copy(12):t('慢慢走到佛前，敬香合掌'));},
       onComplete:kind=>{
-        if(onlineMode){network?.complete(kind);toast(t('仪式圆满，正在记下这一份善念'));}
-        else {if(kind==='woodfish'){stats.practice++;stats.merit+=8;}else{stats.offerings++;stats.incense++;stats.merit+=5;}persist();updateStats();toast(kind==='woodfish'?t('木鱼修行圆满 · 功德 +8'):t('敬香圆满 · 香火 +1 · 功德 +5'));}
+        if(onlineMode){if(network?.complete(kind))study.submitted(kind);toast(t('仪式圆满，正在记下这一份善念'));}
+        else {study.submitted(kind);if(kind==='woodfish'){stats.practice++;stats.merit+=8;}else{stats.offerings++;stats.incense++;stats.merit+=5;}persist();updateStats();toast(kind==='woodfish'?t('木鱼修行圆满 · 功德 +8'):t('敬香圆满 · 香火 +1 · 功德 +5'));}
         audio&&audio.bell('complete');$('prayer-status').hidden=true;
       },onNotice:message=>toast(t(message)) });
     // Crowd figures share geometry and draw calls. The nearest visible guests keep their
@@ -3600,6 +4339,7 @@ window.TempleAirspace = (() => {
     }
     function removeRemote(id){
       const r=remotes.get(id);if(!r)return;
+      peerFlights.clear(r);
       setRemoteDetail(r,false);r.anchor.removeFromParent();r.label.remove();r.speech?.element.remove();remotes.delete(id);nextDetailCheck=0;
       if(!remotes.size&&crowd){crowd.dispose();crowd=null;}
     }
@@ -3607,7 +4347,7 @@ window.TempleAirspace = (() => {
     function updateRemote(r,p,now,realtime=false){
       r.missingSince=null;
       updateRemoteAppearance(r,p);
-      const name=p.name||t('guest');if(r.label.textContent!==name)r.label.textContent=name;
+      const name=r.name=p.name||r.name||r.appearance.name||t('guest');if(!r.ride&&r.label.textContent!==name)r.label.textContent=name;
       if(p.x!==r.target.x||p.z!==r.target.z||p.yaw!==r.yaw){
         // Blend from the last displayed transform. Repeated snapshots at the
         // same destination must never rewind or restart an ongoing stride.
@@ -3640,7 +4380,7 @@ window.TempleAirspace = (() => {
       for(const p of players){
         if(p.id===ownId)continue;
         if(!remotes.has(p.id))addRemote(p);
-        const r=remotes.get(p.id);if(r){if(now-(r.streamAt||0)<1200){updateRemoteAppearance(r,p);const name=p.name||t('guest');if(r.label.textContent!==name)r.label.textContent=name;}else updateRemote(r,p,now);}
+        const r=remotes.get(p.id);if(r){if(now-(r.streamAt||0)<1200){updateRemoteAppearance(r,p);const name=r.name=p.name||r.name||r.appearance.name||t('guest');if(!r.ride&&r.label.textContent!==name)r.label.textContent=name;}else updateRemote(r,p,now);}
       }
     }
     function reconcilePosition(confirmed,preserve){
@@ -3653,11 +4393,18 @@ window.TempleAirspace = (() => {
       player.root.rotation.y=confirmed.yaw;
       if(companions.mountSubject)companions.reconcileRide(player,preserve&&nearby);
     }
+    const peerFlights=window.TempleFlight.createPeers(T,world,remotes,camera,gpuBudget);
     if(window.TempleNetwork&&onlineMode){
       network=new TempleNetwork({
+        onFlight:peerFlights.receive,
         onWelcome:msg=>{
+          if(flight.active)flight.finish();
+          for(const r of remotes.values())peerFlights.clear(r);
+          roomClockOffset=null;
+          noteRoomClock(msg.serverTime);
           // A network welcome resets server-owned activities, not the keyboard.
           // Keyup, blur and pause remain authoritative for physical input.
+          study.clear();
           prayer=null;rituals.cancel();roomActivities?.reset({notifyStop:false});chess?.reset();motion?.reset({keepRun:msg.resumedPosition});$('prayer-status').hidden=true;document.body.classList.remove('praying');
           const own=msg.players.find(p=>p.id===msg.id);reconcilePosition(own,msg.resumedPosition);
           if(msg.stats){stats={...stats,...msg.stats};persist();updateStats();}
@@ -3665,20 +4412,23 @@ window.TempleAirspace = (() => {
           $('save-status').textContent=t('累计功德已保存');
           if(msg.reconnected)toast(t('已恢复连接，累计功德已保留'),5);
         },
-        onSnapshot:msg=>syncRemoteRoster(msg.players,network.status.room,network.status.id),
+        onSnapshot:msg=>{noteRoomClock(msg.serverTime);syncRemoteRoster(msg.players,network.status.room,network.status.id);},
         onMotion:msg=>{if(!msg||msg.id===network?.status.id)return;const r=remotes.get(msg.id);if(!r)return;const now=performance.now();if(msg.type==='pose'){r.action=msg.lying?'lie':'idle';r.progress=0;r.receivedAt=clock;r.lastPacket=now;r.streamAt=now;return;}updateRemote(r,{...r.appearance,id:msg.id,x:msg.x,z:msg.z,yaw:msg.yaw,action:msg.action,progress:0},now,true);r.streamAt=now;},
         onChat:msg=>{if(msg.id===network.status.id)return;const r=remotes.get(msg.id);if(!r)return;r.speech?.element.remove();const el=document.createElement('div');el.className='speech remote-speech';el.textContent=msg.text;$('speech-layer').appendChild(el);r.speech={element:el,expires:performance.now()+8000};},
         onPresence:()=>{},
         onSeats:seats=>{roomActivities?.setOccupancy(seats.filter(s=>s.sessionId!==network?.status.id));if(!roomActivities?.active&&!network?.status.seatReleasePending&&seats.some(s=>s.sessionId===network?.status.id))network?.releaseSeat();},
         onProfile:msg=>applyProfile(msg.profile,msg.appearance),
-        onReward:msg=>{stats={...stats,...msg.stats};persist();updateStats();$('save-status').textContent=t('累计功德已保存');if(!msg.silent)toast(t('notice.saved',{action:msg.action==='woodfish'?t('修行圆满'):msg.action==='incense'?t('敬香圆满'):t('礼拜圆满')}));},
+        onReward:msg=>{
+          study.ack(msg.action);
+          stats={...stats,...msg.stats};persist();updateStats();$('save-status').textContent=t('累计功德已保存');if(!msg.silent&&!insideStudy())toast(t('notice.saved',{action:msg.action==='woodfish'?t('修行圆满'):msg.action==='incense'?t('敬香圆满'):t('礼拜圆满')}));},
         onStatus:status=>{
           $('save-status').textContent=status.storageAvailable===false?t('当前浏览器无法保留身份，下次可能无法找回'):status.pendingComplete?t('正在保存这份善念…'):status.connected?t('累计功德已保存'):t('正在连接累计存档…');
           if(entryPending)updateEntry(status);
         },
-        onError:msg=>{const key='error.'+msg.code;const message=t(key)!==key?t(key):(t(msg.message)||t('error.generic'));toast(message);profilePanel?.setError(message);if((msg.code==='speed'||msg.code==='invalid_state')&&msg.confirmed){roomActivities?.reset({notifyStop:false});chess?.reset();motion?.reset({keepRun:true});reconcilePosition(msg.confirmed,true);}if(msg.code==='busy'||msg.code==='action_position'||msg.code==='speed'||(msg.code==='invalid_state'&&msg.confirmed)){prayer=null;rituals.cancel();$('prayer-status').hidden=true;document.body.classList.remove('praying');}}
+        onError:msg=>{if(['speed','invalid_state','wrong_place','action_position','busy'].includes(msg.code))study.clear();const key='error.'+msg.code;const message=t(key)!==key?t(key):(t(msg.message)||t('error.generic'));toast(message);profilePanel?.setError(message);if((msg.code==='speed'||msg.code==='invalid_state')&&msg.confirmed){roomActivities?.reset({notifyStop:false});chess?.reset();motion?.reset({keepRun:true});reconcilePosition(msg.confirmed,true);}if(msg.code==='busy'||msg.code==='action_position'||msg.code==='speed'||(msg.code==='invalid_state'&&msg.confirmed)){prayer=null;rituals.cancel();$('prayer-status').hidden=true;document.body.classList.remove('praying');}}
       });
     }
+    study.load();
     function applyProfile(profile,appearance){
       if(!profile)return;latestProfile=profile;
       if(appearance){Object.assign(identity,appearance);player.setAppearance?.(appearance);}
@@ -3704,7 +4454,7 @@ window.TempleAirspace = (() => {
       onOpen:()=>{keys.clear();isMoving=false;releaseLook();},
       onClose:()=>{keys.clear();isMoving=false;updatePrompt();}
     })||null;
-    motion=window.TemplePlayerMotion.create({player,navigation,isMounted:()=>!!companions.mountSubject,canStart:kind=>!flight.active&&(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
+    motion=window.TemplePlayerMotion.create({player,navigation,bedRequest:()=>villa.requestBed(),soakRequest:()=>villa.requestSoak(),isMounted:()=>!!companions.mountSubject,canStart:kind=>!flight.active&&(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
     // Local chess match; no new room endpoint or server seat lease.
     chess=window.TempleStoneChessUI?.create({player,props:stoneChessProps,groundHeight,findPath,
       canMove:(x,z,id)=>!blocked(x,z,true,id),isAwaitingMovementAck:awaitingMovementAck,
@@ -3760,7 +4510,7 @@ window.TempleAirspace = (() => {
       $('interact').disabled = !started || paused || profileOpen || busy || companions.transitioning || (animal?.spec.kind==='alpaca' && onlineMode && !network?.canRoam) || (!animal && !guideNear && !shengbeiNear && (!nearest || nearest.npc || disconnected));
       const ritualBlocked=!!companions.mountSubject||!started||paused||profileOpen||!!shengbei?.isOpen||!!shengbei?.isAnimating||!!rituals.active||!!roomActivities?.isBusy||!!chess?.isBusy||network?.status.pendingComplete||disconnected;
       $('practice').disabled=ritualBlocked||!insideRitualHall();
-      $('offer-incense').disabled=ritualBlocked||!(insideRitualHall()||insideWealthHall());
+      $('offer-incense').disabled=ritualBlocked||study.active||!(insideRitualHall()||insideWealthHall()||insideStudy());
       $('practice').classList.toggle('active',rituals.active?.kind==='woodfish');
       $('offer-incense').classList.toggle('active',rituals.active?.kind==='incense');
       const statusElement=$('online-status'),status=network?.status;
@@ -3783,9 +4533,22 @@ window.TempleAirspace = (() => {
         $('interact').disabled=false;$('interact').dataset.label=wishes.label();
         $('interaction-label').textContent=wishes.label();$('interaction-note').textContent='';
       }
+      else if(['wenchang','villa'].includes(navigation.templeIndoorArea(player.root.position.x,player.root.position.z))){
+        const labels=newRoomLabels[window.TempleI18n?.locale]||newRoomLabels['zh-CN'];
+        const i=navigation.templeIndoorArea(player.root.position.x,player.root.position.z)==='villa'?2:0;
+        $('interaction-label').textContent=labels[i];$('interaction-note').textContent=labels[i+1];
+      }
       else if(['scripture','tea'].includes(navigation?.templeIndoorArea(player.root.position.x,player.root.position.z))){$('interaction-label').textContent=t(player.root.position.x<0?'room.scripture':'room.tea');$('interaction-note').textContent=t('room.return');}
       else if(!navigation?.templeIndoorArea(player.root.position.x,player.root.position.z)&&(player.root.position.z>11||Math.abs(player.root.position.x)>8)){$('interaction-label').textContent=t('exterior.explore');const p=player.root.position;$('interaction-note').textContent=t(Math.abs(p.x)<7&&p.z<74?'exterior.ramp':p.x>=0&&p.x<78&&p.z>73&&p.z<88?'exterior.path':'exterior.shore');}
       else { $('interaction-label').textContent = t('走近一方空拜垫'); $('interaction-note').textContent = t('中央一列的空拜垫正在等你'); }
+      if(insideStudy()&&!guideNear&&!profileOpen&&!flight.active){
+        if(study.active||(!prayer&&!rituals.active&&!network?.status.pendingComplete&&!animal)){
+          $('interaction-label').textContent=study.copy(study.active?4:0);
+          $('interaction-note').textContent=study.tip();
+        }else if(rituals.active?.site==='wenchang'){
+          $('interaction-label').textContent=study.copy(13);
+        }
+      }
       const prompt=$('interact');if(prompt.getAttribute('aria-label')!==prompt.dataset.label)prompt.setAttribute('aria-label',prompt.dataset.label);
       targetRing.visible = !!nearest && !nearest.npc && !rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy;
       if (nearest) { targetRing.position.set(nearest.x,groundHeight(nearest.x,nearest.z)+.007,nearest.z); }
@@ -3796,6 +4559,7 @@ window.TempleAirspace = (() => {
       const mat = locateMat();
       if (!mat) { toast(t('请先走近一方空拜垫')); return false; }
       if (mat.npc) { toast(t('这方拜垫已有香客，请选空位')); return false; }
+      if(mat===study.mat&&study.ready&&receiveBlessing())return true;
       if (blocked(mat.x, mat.z)) return false;
       keys.clear();
       prayer = { time: 0, alignTime: 0, aligning: true, mat, from: player.root.position.clone() };
@@ -3804,15 +4568,17 @@ window.TempleAirspace = (() => {
     }
     function stopPrayer() {
       if (!prayer) return;
+      if(prayer.reception)study.end();
       prayer = null;
       $('prayer-status').hidden = true;
       document.body.classList.remove('praying');
       updatePrompt();
     }
     function finishPrayer() {
-      if(onlineMode)network?.complete('pray');
-      else{stats.count++; stats.merit += 10; stats.incense++; persist(); updateStats();}
+      if(onlineMode){if(network?.complete('pray'))study.submitted('pray');}
+      else{study.submitted('pray');stats.count++; stats.merit += 10; stats.incense++; persist(); updateStats();}
       prayer.time = 0;
+      if(prayer.mat===study.mat)stopPrayer();
       audio && audio.bell('complete');
       toast(onlineMode?t('礼拜圆满，正在记下这一份善念'):t('notice.prayerReward')+(saveAvailable?'':t('notice.sessionOnly')), 3.6);
       updatePrompt();
@@ -3867,9 +4633,10 @@ window.TempleAirspace = (() => {
       muted=gate?.muted??muted;audio?.setMuted(muted);updateSoundButton();
     });
     function callCrane(){
-      if(flight.active){flight.back();return;}
+      if(flight.active){flight.land();return;}
       if(!readyToPet()||care.active){toast(window.TempleFlight.words()[12]);return;}
-      if(!flight.begin())return;
+      if(!flight.begin(peerFlights.slot(network?.status.id)))return;
+      if(villa.approaching)villa.cancelApproach();
       releaseLook();keys.clear();motion.reset();setOverview(0);
       $('temple-menu')?.removeAttribute('open');
       if($('game').classList.contains('chat-open'))$('chat-close')?.click();
@@ -3912,7 +4679,7 @@ window.TempleAirspace = (() => {
       if(!petNearby()){if(atWishTree())wishes.open();else startPrayer();}
     });
     $('practice').addEventListener('click',()=>{stopPrayer();unlockAudio();rituals.start('woodfish');});
-    $('offer-incense').addEventListener('click',()=>{stopPrayer();unlockAudio();rituals.start('incense',insideWealthHall()?'wealth':'hall');});
+    $('offer-incense').addEventListener('click',()=>{stopPrayer();unlockAudio();rituals.start('incense',insideStudy()?'wenchang':insideWealthHall()?'wealth':'hall');});
     $('chat-input').addEventListener('focus', () => {stopPrayer();releaseLook();keys.clear();});
     document.addEventListener('temple-ui-open',event=>{
       stopPrayer();releaseLook();keys.clear();
@@ -3940,6 +4707,7 @@ window.TempleAirspace = (() => {
         event.preventDefault();keys.add(event.code);return;
       }
       if (event.code === 'Escape') {
+        if(villa.approaching){event.preventDefault();villa.cancelApproach();return;}
         if(overview>=5&&started&&!paused){event.preventDefault();setOverview(0);return;}
         const guest=$('guestbook-panel');
         if(guest&&!guest.hidden){event.preventDefault();$('guestbook-toggle')?.click();$('guestbook-toggle')?.focus();return;}
@@ -3958,7 +4726,9 @@ window.TempleAirspace = (() => {
         if(event.ctrlKey||event.metaKey||event.altKey)return;
         if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyC','KeyR','ShiftLeft'].includes(event.code)){
           event.preventDefault();keys.add(event.code);
-        }else if(!event.repeat&&event.code==='KeyH')flight.hold();
+        }else if(!event.repeat&&event.code==='KeyL')flight.land();
+        else if(!event.repeat&&event.code==='KeyB')flight.toShip();
+        else if(!event.repeat&&event.code==='KeyH')flight.hold();
         else if(!event.repeat&&event.code==='KeyT')flight.tour();
         return;
       }
@@ -4051,7 +4821,7 @@ window.TempleAirspace = (() => {
     let exteriorCameraReady=false;
     const roomCameraRay=new T.Ray(),roomCameraHit=new T.Vector3();
     // The garden references the live room, coastal trunks and furniture list.
-    const roomCameraBoxes=(garden?.cameraObstacles ?? navigation.roomColliders.cameraObstacles).map(b=>new T.Box3(new T.Vector3(b.x-b.hx,b.y-b.hy,b.z-b.hz),new T.Vector3(b.x+b.hx,b.y+b.hy,b.z+b.hz)));
+    const roomCameraBoxes=(garden?.cameraObstacles ?? navigation.roomColliders.cameraObstacles).concat(villa.cameraObstacles).map(b=>new T.Box3(new T.Vector3(b.x-b.hx,b.y-b.hy,b.z-b.hz),new T.Vector3(b.x+b.hx,b.y+b.hy,b.z+b.hz)));
     const cameraSweep=new T.Box3(),nearbyCameraBoxes=[];
     function roomClearDistance(from,to){const d=roomDirection.subVectors(to,from),length=d.length();if(length<.001)return length;roomCameraRay.set(from,d.divideScalar(length));let safe=length;for(const box of nearbyCameraBoxes){const hit=roomCameraRay.intersectBox(box,roomCameraHit);if(hit){const distance=from.distanceTo(hit);if(distance>.03&&distance<safe)safe=Math.max(.12,distance-.22);}}return safe;}
 
@@ -4078,8 +4848,10 @@ window.TempleAirspace = (() => {
       const p = player.root.position;
       const lookingUp=overview===4,exteriorView=flight.active||overview>0&&!lookingUp;
       const indoor=lookingUp||!!navigation?.templeIndoorArea(reviewCamera?.position[0]??p.x,reviewCamera?.position[2]??p.z);
-      const outside=!indoor&&(p.z>10||Math.abs(p.x)>8);
-      world.scene.fog.density=lookingUp?.006:overview===2?.0006:exteriorView?.001:outside?.0015:.010;
+      const outside=!indoor&&(p.z>10||p.z< -24||Math.abs(p.x)>8);
+      const haze=ambience?.state?.haze??.0015;
+      // Preserve aerial navigation range and the clear approach to the altar.
+      world.scene.fog.density=lookingUp?.006:overview===2?haze*.28:exteriorView?haze*.47:outside?haze:.010;
       if(ambience&&indoor&&!exteriorView)world.scene.fog.color.set(0x4c3b2c);
       // Three tracks shadow-casting light counts when reusing programs. Drop
       // the count to zero with the render budget, even before leaving the hall.
@@ -4090,6 +4862,7 @@ window.TempleAirspace = (() => {
       const fov=layout.camera.fov??65;
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
       if(flight.active){flight.cameraView(camera,dt);return;}
+      if(!reviewCamera&&study.directCamera(dt,immediate))return;
       if(reviewCamera){camera.position.fromArray(reviewCamera.position);camera.lookAt(new T.Vector3().fromArray(reviewCamera.target));camera.updateMatrixWorld();return;}
       if(overview===5){herd.view(camera,dt);return;}
       // A fixed point beside the eastern trail allows direct comparisons
@@ -4107,7 +4880,7 @@ window.TempleAirspace = (() => {
       const foyer=Math.abs(p.x)<5.3?T.MathUtils.smoothstep(p.z,9,12)*T.MathUtils.smoothstep(17-p.z,0,2.4):0;
       const availableDistance=distance-foyer*Math.max(0,distance-5.45);
       const cameraDistance=roomActivities?.isBusy?Math.min(availableDistance,4.8):availableDistance;
-      const aimHeight=motion?.action==='sit'||motion?.action==='lie'?.65:indoor&&!['scripture','tea'].includes(navigation.templeIndoorArea(p.x,p.z))&&!roomActivities?.isBusy&&!chess?.isBusy?(layout.camera.hallTargetHeight??2.7):layout.camera.targetHeight;
+      const aimHeight=motion?.action==='sit'||motion?.action==='lie'?.65:indoor&&!['scripture','tea','villa','wenchang'].includes(navigation.templeIndoorArea(p.x,p.z))&&!roomActivities?.isBusy&&!chess?.isBusy?(layout.camera.hallTargetHeight??2.7):layout.camera.targetHeight;
       desiredCamera.set(p.x + Math.sin(yaw) * cameraDistance * Math.cos(pitch), p.y+layout.camera.eyeHeight + Math.sin(pitch) * cameraDistance, p.z + Math.cos(yaw) * cameraDistance * Math.cos(pitch));
       // A low side view keeps both the pet and the reaching hand in frame.
       // Blend out on movement without altering the player's control direction.
@@ -4181,6 +4954,13 @@ window.TempleAirspace = (() => {
       if(shengbei?.isAnimating){isMoving=false;return;}
       if(prayer&&network?.status.pendingComplete){isMoving=false;player.hideProps();player.pose(clock,false);return;}
       if(rituals.active){rituals.update(dt,clock);$('prayer-status').hidden=rituals.active?.stage!=='acting';if(rituals.active?.stage==='acting'){$('prayer-word').textContent=rituals.active.kind==='woodfish'?t('木鱼静心'):t('敬香合掌');$('prayer-progress').style.width=`${rituals.progress*100}%`;}return;}
+      if(prayer?.reception){
+        isMoving=false;
+        if(!study.active||!study.step(dt,clock,prayer)){stopPrayer();return;}
+        $('prayer-word').textContent=study.tip();
+        $('prayer-progress').style.width=Math.min(100,study.elapsed/8.85*100)+'%';
+        return;
+      }
       if (prayer) {
         isMoving = false;
         player.root.rotation.y = Math.PI;
@@ -4210,6 +4990,10 @@ window.TempleAirspace = (() => {
       forward-=window.TempleTouchInput?.y||0;side+=window.TempleTouchInput?.x||0;
       const length = Math.hypot(forward, side); isMoving = length > 1e-5;
       if(motion.update(dt,clock,isMoving)){isMoving=false;return;}
+      if(villa.approaching){
+        const approaching=villa.stepApproach(dt,clock,isMoving||motion.busy);
+        if(approaching!==null){isMoving=approaching;return;}
+      }
       const running=isMoving;
       const moveSpeed=companions.mountSubject ? companions.rideSpeed(dt,running,isMoving)
         : navigation.PLAYER_MOTION.runSpeed;
@@ -4273,11 +5057,21 @@ window.TempleAirspace = (() => {
       if(!pageVisible)return;
       if (!paused && pageVisible) {
         for(const door of world.architecture.pavilionDoors)door.update(dt,flight.active?flight.origin:player.root.position,remotes.values());
-        clock += dt; updatePlayer(dt);
+        clock += dt;
+        if(started){
+          if(roomClockOffset!==null)voyage.syncClock?.(now+roomClockOffset,clock);
+          voyage.update(dt,clock,camera.position,effectsLevel());
+        }
+        if(study.incense||study.bow||study.pending){
+          if(!insideStudy()||flight.active)study.clear();
+          else if(study.armed&&!prayer&&!network?.status.pendingComplete)receiveBlessing();
+        }
+        updatePlayer(dt);
       }
       audioEnvironment.position=player.root.position;audioEnvironment.indoors=!flight.active&&!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
       audio?.update(dt,audioEnvironment.active&&!flight.active&&insideRitualHall(),audioEnvironment);
-      if(network?.canRoam){network.sendState(flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?'run':'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress});}
+      if(network?.canRoam&&network.status.flightProtocol===1)network.sendFlight?.(flight.active?flight.sample():null);
+      if(network?.canRoam){network.sendState(flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?(villa.approaching?'walk':'run'):'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress});}
       if (!paused && now>=nextWorshipperPose) {
        nextWorshipperPose=now+50;
        npcs.forEach(npc => {
@@ -4289,12 +5083,14 @@ window.TempleAirspace = (() => {
       if(started&&!paused&&!flight.active)guide.update(dt,player.root.position,clock,!prayer&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!profileOpen&&!guide.isOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating,camera);
       const stormEvent=ambience?.update(dt,started?clock:now/1000,player.root.position,camera.position);if(stormEvent?.thunder&&audioEnvironment.active)audio?.thunder(stormEvent.thunder);
       garden?.update(dt,clock,player.root.position);
+      const freeVisit=started&&!paused&&!flight.active&&!overview&&!profileOpen&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!guide.isOpen&&!wishes.isOpen&&!companions.mountSubject&&!shengbei?.isOpen&&!shengbei?.isAnimating;
+      wenchang.update(dt,clock,player,started&&!paused&&!overview);
+      villa.update(dt,clock,player,freeVisit&&!motion?.busy&&(!onlineMode||network?.canRoam)&&!$('temple-menu')?.open);
       if(started&&!paused){
         companions.update(dt,clock,flight.active?flight.origin:player.root.position);
         companions.updateRide(dt,clock,player,isMoving,isMoving,(x,z)=>(!onlineMode||network?.canRoam)&&!blocked(x,z));
         if(!flight.active)pets.update(dt,player.root);
         care.update(dt,clock,camera,!isMoving&&readyToPet());
-        voyage.update(dt,clock,camera.position,effectsLevel());
         herd.update(dt,clock,flight.active?flight.origin:player.root.position,flight.active?null:pets.companion?.anchor.position,
           camera.position,effectsLevel(),ambience?.state,overview===5,!!companions.mountSubject);
       }
@@ -4323,11 +5119,13 @@ window.TempleAirspace = (() => {
         for(const mesh of groveMeshes)mesh.visible=showTrees;
       }
       chooseRemoteDetail(now);
+      peerFlights.prepare(now);
       const refreshRemoteLabels=remotes.size<=6||now>=nextRemoteLabels;
       const hideNames=$('game').classList.contains('hide-player-text');
       if(refreshRemoteLabels)nextRemoteLabels=now+100;
       crowd?.begin();
       for(const r of remotes.values()){
+        if(r.ride){peerFlights.draw(r,dt,now,exterior);continue;}
         const root=r.anchor,position=root.position;
         const motionT=r.motionMs?Math.min(1,Math.max(0,(now-r.motionStart)/r.motionMs)):1;
         if(position.x!==r.target.x||position.z!==r.target.z){
@@ -4338,7 +5136,7 @@ window.TempleAirspace = (() => {
         const lieStep=dt/navigation.PLAYER_MOTION.transitionSeconds;
         if(r.action==='lie')r.lieBlend=Math.min(1,(r.lieBlend||0)+lieStep);
         else r.lieBlend=r.action==='idle'?Math.max(0,(r.lieBlend||0)-lieStep):0;
-        if(r.action==='incense'&&r.progress>.63&&!r.inserted){rituals.insertIncense(navigation.templeIndoorArea(r.target.x,r.target.z)==='tea'?world.rituals.wealthIncense.burner:undefined);r.inserted=true;}if(r.action!=='incense')r.inserted=false;
+        if(r.action==='incense'&&r.progress>.63&&!r.inserted){rituals.insertIncense(navigation.templeIndoorArea(r.target.x,r.target.z)==='wenchang'?world.rituals.wenchangIncense.burner:navigation.templeIndoorArea(r.target.x,r.target.z)==='tea'?world.rituals.wealthIncense.burner:undefined);r.inserted=true;}if(r.action!=='incense')r.inserted=false;
         if(r.speech&&now>r.speech.expires){r.speech.element.remove();r.speech=null;}
         const visible=mayShowRemote(r), actor=r.detail;
         root.visible=visible;
@@ -4414,7 +5212,7 @@ window.TempleAirspace = (() => {
       requestHallDecor();
     }).catch(()=>{});
     addEventListener('online',()=>requestHallDecor(true));
-    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();herd.dispose();flight.dispose();care.dispose();voyage.dispose();pets.dispose();}});
+    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();herd.dispose();study.dispose();flight.dispose();for(const r of remotes.values())peerFlights.clear(r);care.dispose();voyage.dispose();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
       guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",
@@ -4426,10 +5224,11 @@ window.TempleAirspace = (() => {
       exterior:exterior?{...exterior.state}:null,
       stats: { ...stats }, saveAvailable,
       profile:latestProfile,profileUI:profilePanel?.diagnostics?.(),locale:window.TempleI18n?.locale,roomActivities:roomActivities?.diagnostics?.(),architecture:world.architecture?.state,garden:garden?.state,
+      wenchang:{incense:study.incense,bow:study.bow,blessing:study.active,bookmark:study.stored},
       prayer: prayer ? { progress: +(prayer.time / PRAYER_DURATION).toFixed(3), mat: prayer.mat.id } : null,
       ritual:rituals.active?{kind:rituals.active.kind,stage:rituals.active.stage,progress:rituals.progress,strikes:rituals.active.strikes}:null,
       insertedIncense:rituals.inserted,
-      network:network?{...network.status,crowd:{detailed:detailCount,...(crowd?.stats()||{figures:0,draws:0})},remotes:[...remotes].map(([id,r])=>({id,x:r.target.x,z:r.target.z,action:r.action,progress:r.progress,speech:r.speech?.element.textContent||null}))}:null,
+      network:network?{...network.status,crowd:{detailed:detailCount,...(crowd?.stats()||{figures:0,draws:0})},remotes:[...remotes].map(([id,r])=>({id,x:r.target.x,z:r.target.z,flight:r.ride?.state()||null,action:r.action,progress:r.progress,speech:r.speech?.element.textContent||null}))}:null,
       nearest: nearest ? { id: nearest.id, npc: nearest.npc } : null,
       mats: world.mats.map(m => ({ id: m.id, x: m.x, z: m.z, npc: m.npc })),
       obstacles: world.obstacles.map(o => ({ ...o })),
