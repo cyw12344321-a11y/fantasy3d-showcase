@@ -7897,6 +7897,7 @@
     // Folded leaves and cupped azalea flowers, planted in two matching
     // troughs. Their colour variation is deterministic on every device.
     const foliage=[],leafTint=[],leafFaces=[];
+    const core=new T.SphereGeometry(1,5,3);
     function azaleas(x,z){
       const tint=new T.Color();
       function pt(a,b,c,hex,k){
@@ -7910,8 +7911,9 @@
         point(.56,1,lift*.57,.86);point(1,0,lift,.97);
         for(const i of [0,2,1,0,3,2,1,2,4,2,3,4])leafFaces.push(index+i);
       }
-      const core=new T.SphereGeometry(1,7,5);
+
       for(let i=0;i<16;i++){
+        if(x<0?i%8>=6:i%8<2)continue;
         const xx=x+((i%8)-3.5)*.381,zz=z+(i<8?-.209:.209)+.052*Math.sin(i*2.7);
         const h=.805+.112*Math.sin(7.6*i+.48)+.041*Math.cos(i*1.72);
         part(core,0x304d38,xx,(h+.54)*.5,zz,.275,(h-.44)*.56,.242);
@@ -7932,7 +7934,11 @@
     for(const o of plan.obstacles){
       const x=o.x-plan.x,z=o.z-plan.z,w=o.hx*2,d=o.hz*2,h=o.hy*2;
       if(o.type==='wall'){
-        box(cream,x,h/2,z,w,h,d);box(wood,x,.19,z,w+.04,.38,d+.04);
+        if(o.label==='villa-north'){
+          box(cream,0,h/2,z,10,h,d);
+          for(const k of [-1,1])box(jade,k*(5+w/2)/2,h/2,z,w/2-5,h,d);
+        }else box(jade,x,h/2,z,w,h,d);
+        box(wood,x,.19,z,w+.04,.38,d+.04);
       }else if(o.type==='post'){
         cyl(vermilion,x,2.63,z,.22,5.3);bracket(x,z);
         for(const yy of [.18,4.98]){cyl(ink,x,yy,z,.274,.32);cyl(gold,x,yy+.16,z,.277,.052);}
@@ -7965,6 +7971,36 @@
         }
         azaleas(x,z);
       }
+    }
+    // Small stone guardians stand on the inner ends of the existing planters.
+    for(const s of [-1,1]){
+      const x=s*3.93,z=11.35,stone=0x9c9b8b,light=0xc6c2ab,shadow=0x62685f;
+      const lump=(a,b,c,u,v,w,color=stone)=>orb(color,x+s*a,b,z+c,u,v,w);
+      box(shadow,x,.616,z,.59,.14,.62);box(stone,x,.724,z,.52,.11,.56);
+      box(light,x,.806,z,.608,.066,.619);
+      lump(0,1.083,-.085,.211,.292,.191);
+      for(const k of [-1,1]){
+        lump(.153*k,.985,-.114,.106,.143,.162);
+        lump(.123*k,1.03,.095,.074,.181,.076,light);
+        lump(.126*k,.889,.159,.103,.057,.118);
+        lump(.185*k,1.531,-.04,.082,.084,.057);
+      }
+      lump(0,1.398,0,.238,.218,.204);
+      for(let j=0;j<13;j++){
+        const a=TAU*j/13;
+        part(core,shadow,x+.222*Math.cos(a),1.405+.209*Math.sin(a),z+.025,.076,.073,.087);
+        part(core,stone,x+.222*Math.cos(a),1.408+.209*Math.sin(a),z+.082,.054,.054,.054);
+      }
+      lump(0,1.312,.176,.142,.06,.065,shadow);
+      for(const k of [-1,1]){
+        lump(.102*k,1.431,.165,.058,.053,.04,shadow);
+        part(core,ink,x+.099*k,1.433,z+.201,.024,.027,.014);
+        lump(.07*k,1.361,.193,.089,.056,.065,light);
+        part(core,light,x+.104*k,1.493,z+.16,.094,.035,.044,0,0,k*.19);
+      }
+      lump(0,1.408,.223,.067,.039,.037,shadow);
+      lump(0,1.265,.149,.11,.035,.064,light);
+      part(core,shadow,x,1.165,z+.123,.047,.067,.042);
     }
     const leaves=new T.BufferGeometry();
     leaves.setAttribute('position',new T.Float32BufferAttribute(foliage,3));
@@ -8692,6 +8728,43 @@
       p.beginPath();p.arc(w/2,h/2,w/2,0,TAU);p.clip();mountain(p,w,h,.03);
     },rooms,'卧房 · 月洞山水',bx,3.41,-9.735,2.866,2.866);
     if(roundel)roundel.m.material.alphaTest=.51;
+    // Bedroom side only. Local negative Z faces the bed; the study keeps its plaster.
+    const insetWall=painting(1536,874,(p,w,h)=>{
+      const rect=(x,y,a,b,c)=>{p.fillStyle=c;p.fillRect(x,y,a,b);};
+      const line=(x,y,a,b,c,n)=>{p.strokeStyle=c;p.lineWidth=n;p.strokeRect(x,y,a,b);};
+      rect(0,0,w,h,'#23564b');
+      rect(0,785,w,89,'#602f20');rect(0,781,w,4,'#c19a59');
+      for(const x of [0,594,1433]){rect(x,0,22,h,'#663723');rect(x+3,0,3,h,'#ac7545');}
+      for(const y of [26,101,751]){rect(0,y,w,12,'#713c24');rect(0,y+12,w,3,'#d7ad68');}
+      for(let x=45;x<590;x+=96){
+        p.save();p.translate(x,69);p.rotate(PI/4);
+        line(-18,-18,36,36,'#bd935b',4);line(-9,-9,18,18,'#cfb37a',2);p.restore();
+      }
+      line(51,146,514,577,'#ac8954',3);
+      line(60,155,496,559,'#b59762',1);
+      rect(119,193,378,485,'#16382f');rect(114,188,378,485,'#61341f');
+      rect(124,198,358,465,'#d4b17b');rect(128,202,350,457,'#ead6a9');
+      p.save();p.translate(145,223);mountain(p,316,415,1.3);p.restore();
+      line(145,223,316,415,'#83603b',3);
+      for(const y of [183,668]){rect(101,y,404,11,'#4e2b1f');for(const x of [98,498])rect(x,y-1,10,13,'#c59b50');}
+    },rooms,'卧室 · 青绿挂屏',-9.5,2.94,-.106,9,5.12,PI);
+    if(insetWall)insetWall.m.material.color.setHex(0xe4ddca);
+    box(rose,-11.05,4.07,-.64,4.65,1.74,1.04);
+    box(huang,-11.05,4.979,-.675,4.78,.09,1.14);
+    painting(1024,384,(p,w,h)=>{
+      p.fillStyle='#45251a';p.fillRect(0,0,w,h);
+      for(let i=0;i<4;i++){
+        const x=256*i;
+        p.fillStyle='#75432c';p.fillRect(x+5,9,246,366);
+        p.fillStyle='#513020';p.fillRect(x+21,28,214,324);
+        p.fillStyle='#234d42';p.fillRect(x+26,33,204,314);
+        p.strokeStyle='#c19754';p.lineWidth=3;p.strokeRect(x+35,42,186,296);
+        p.save();p.translate(x+128,182);p.rotate(PI/4);
+        for(const a of [34,43])p.strokeRect(-a,-a,a*2,a*2);
+        for(const u of [-1,1])for(const v of [-1,1])p.strokeRect(21*u-16,21*v-16,32,32);
+        p.restore();p.fillStyle='#d3a656';p.beginPath();p.arc(x+(i%2?18:238),305,8,0,TAU);p.fill();
+      }
+    },rooms,'卧室 · 四扇青漆顶柜',-11.05,4.07,-1.165,4.65,1.74,PI);
     box(rose,-11.05,1.6,-.64,4.65,3.2,1.04);
     for(let i=0;i<4;i++){
       const x=-12.79+i*1.16,handle=x+(i%2?-1:1)*.409;
@@ -8962,6 +9035,7 @@
       ['curtains','合帘','开帘','合簾','開簾','Close drapes','Open drapes'],
       ['film','放映山水','暂停放映','放映山水','暫停放映','Play panorama','Pause panorama'],
       ['fire','生火','熄火','生火','熄火','Light hearth','Put out fire'],
+      ['dine','入座','','入座','','Take a seat',''],
       ['dinner','备素斋','收餐','備素齋','收餐','Serve dinner','Clear table'],
       ['lie','躺下休息','','躺下休息','','Lie down',''],
       ['sit','泡温泉','','泡溫泉','','Soak in spring',''],
@@ -9051,6 +9125,44 @@
       options.notify?.(locale==='en'?'The way is blocked. Move a little closer and try again.':
         locale==='zh-TW'?'前方有阻擋，請靠近後再試。':'前方有阻挡，请靠近后再试。');
     }
+    // A legal standing point just outside each armrest doubles as the exit.
+    const seats=[];
+    for(const side of [-1,1])for(const end of [-1,1]){
+      const cx=plan.x+9.55+side*1.09,cz=plan.z+6.05+end*1.48;
+      seats.push({cx,cz,x:cx+side*1.12,z:cz+end*.14,yaw:end>0?PI:0});
+    }
+    function diningAt(p){return seats.find(s=>Math.hypot(s.x-p.x,s.z-p.z)<.12);}
+    function takeSeat(){
+      if(approach)return cancelApproach();
+      const p=player.root.position,dist=s=>Math.hypot(s.cx-p.x,s.cz-p.z);
+      for(const s of seats.slice().sort((a,b)=>dist(a)-dist(b))){
+        if(options.occupied?.(s)||!nav.templeRestFits(s.x,s.z,s.yaw,'sit',nav))continue;
+        const dest={x:s.x,z:s.z};
+        const route=nav.templeCanTravel(p.x,p.z,s.x,s.z)?[dest]:options.findPath?.(p,dest);
+        if(!route?.length)continue;
+        approach={kind:'dine',seat:s,route,wait:0,elapsed:0};
+        options.onApproachStart?.();refresh();return true;
+      }
+      blockedApproach();return true;
+    }
+    // Leave the network capsule at the validated exit. Translate only the drawn pose.
+    function showSeat(actor,anchor,action,time,blend=1){
+      const o=actor?.root;if(!o)return false;
+      const seat=action==='sit'&&diningAt(anchor.position);
+      if(!seat){
+        if(o.userData.atTable){o.matrixAutoUpdate=true;o.updateMatrix();delete o.userData.atTable;}
+        return false;
+      }
+      actor.loungePose(time,'sit',0,{seatHeight:.61,blend,stoneStool:true});
+      const t=blend*blend*(3-2*blend);
+      o.userData.atTable=true;o.matrixAutoUpdate=false;o.updateMatrix();
+      const dx=(seat.cx-anchor.position.x)*t,dz=(seat.cz-anchor.position.z)*t;
+      const yaw=o===anchor?0:anchor.rotation.y;
+      o.matrix.elements[12]+=dx*Math.cos(yaw)-dz*Math.sin(yaw);
+      o.matrix.elements[14]+=dx*Math.sin(yaw)+dz*Math.cos(yaw);
+      o.matrix.elements[13]+=.17*Math.sin(PI*t);
+      return true;
+    }
     function requestRest(kind){
       if(!player||inkDialog||!available.split(' ').includes(kind))return false;
       if(approach)return true;
@@ -9094,7 +9206,7 @@
       a.elapsed+=dt;
       if(a.elapsed>12){blockedApproach();return null;}
       const waypoint=a.route[0];
-      let facing=0,moved=false;
+      let facing=a.seat?.yaw??0,moved=false;
       if(waypoint){
         const dx=waypoint.x-p.x,dz=waypoint.z-p.z,distance=Math.hypot(dx,dz);
         const stride=Math.min(distance,nav.PLAYER_MOTION.walkSpeed*dt);
@@ -9115,14 +9227,16 @@
       root.rotation.y+=T.MathUtils.clamp(turn,-dt*9,dt*9);
       player.hideProps?.();player.pose?.(clock,moved);
       if(!waypoint&&Math.abs(turn)<=dt*9+1e-6){
-        root.rotation.y=0;
+        root.rotation.y=facing;
         cancelApproach();
+        if(a.seat){if(options.occupied?.(a.seat)||!options.motion?.('sit'))blockedApproach();return false;}
         if(!nav.templeRestFits(p.x,p.z,0,a.kind,nav)||!options.motion?.(a.kind))blockedApproach();
       }
       return moved;
     }
     function act(id){
       if(!player||!available.split(' ').includes(id)||inkDialog)return false;
+      if(id==='dine')return takeSeat();
       if(id==='ink'){drawScroll();return !!inkDialog;}
       if(id==='lie'||id==='sit')return approach?cancelApproach():requestRest(id);
       state[id]=!state[id];adjust();return true;
@@ -9140,7 +9254,7 @@
         return approach?.kind==='lie'||edgeDistance<=1.46?'lie curtains lights':'curtains lights';
       }
       if(x>5){
-        if(z>0)return z<8.81&&x>6.05?'dinner lights':'lights';
+        if(z>0)return approach?.seat||z>1.5&&x>5.1?'dine dinner lights':'lights';
         return approach?.kind==='sit'||z<-1.98?'sit lights':'lights';
       }
       if(z<-2.64)return screen?'film fire lights':'fire lights';
@@ -9176,8 +9290,8 @@
       }
     }
     adjust();update(0,0,{root:{position:{x:0,y:0,z:0}}},false);player=null;
-    return {root,cameraObstacles,update,act,state,stepApproach,cancelApproach,
-      requestBed:()=>requestRest('lie'),requestSoak:()=>requestRest('sit'),get approaching(){return !!approach;}};
+    return {root,cameraObstacles,update,act,state,showSeat,diningAt,stepApproach,cancelApproach,
+      requestBed:()=>requestRest('lie'),requestSoak:()=>available.split(' ').includes('dine')?takeSeat():requestRest('sit'),get approaching(){return !!approach;}};
   }
   window.TempleVilla={create};
 })();

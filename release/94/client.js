@@ -4077,6 +4077,7 @@ window.TempleAirspace = (() => {
       host:$('game'),notify:toast,motion:kind=>motion?.request(kind,true),
       findPath:(from,to)=>findPath(from,to),canMove:(x,z)=>!blocked(x,z),
       isAwaitingMovementAck:awaitingMovementAck,
+      occupied:s=>{for(const r of remotes.values())if(r.action==="sit"&&villa.diningAt(r.target)===s)return true;return false;},
       onApproachStart:()=>{keys.clear();releaseLook();setOverview(0);}
     });
     const initialView=new URLSearchParams(location.search).get('view');
@@ -5188,6 +5189,8 @@ window.TempleAirspace = (() => {
       wenchang.update(dt,clock,player,started&&!paused&&!overview);
     hallMusic.update(player,audioEnvironment.active&&!flight.active);
       villa.update(dt,clock,player,freeVisit&&!motion?.busy&&(!onlineMode||network?.canRoam)&&!$('temple-menu')?.open);
+      if(motion?.action==='sit'||player.root.userData.atTable)
+        villa.showSeat(player,player.root,motion?.action,clock,motion?.diagnostics?.().blend??1);
       if(started&&!paused){
         companions.update(dt,clock,flight.active?flight.origin:player.root.position);
         companions.updateRide(dt,clock,player,isMoving,isMoving,(x,z)=>(!onlineMode||network?.canRoam)&&!blocked(x,z));
@@ -5259,7 +5262,8 @@ window.TempleAirspace = (() => {
         }
         if(drawnDetail){
           actor.root.position.y=jumpHeight;actor.hideProps();
-          if(r.action==='woodfish'||r.action==='incense')actor.ritualPose(r.progress*(r.action==='woodfish'?7.2:5.8),r.action,r.progress);
+          if(villa.showSeat(actor,root,r.action,clock)){}
+          else if(r.action==='woodfish'||r.action==='incense')actor.ritualPose(r.progress*(r.action==='woodfish'?7.2:5.8),r.action,r.progress);
           else if(r.action==='shengbei')actor.throwPose(Math.min(1,r.progress+(clock-(r.receivedAt??clock))/1.62));
           else if(lounging)actor.loungePose(clock,r.action,r.progress,{seatHeight:seat?.seatHeight??.16});
           else if(r.lieBlend>0)window.TemplePlayerMotion.applySupinePose(actor,clock,r.lieBlend);
