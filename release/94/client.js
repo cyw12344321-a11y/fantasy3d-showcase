@@ -2023,7 +2023,7 @@ window.TempleAirspace = (() => {
    // movement around the budget boundary.
    // A scanned outfit can still be loading for a newly joined observer.
    // Keep a coloured passenger on the saddle until the real rig is drawable.
-   const waiting=window.TempleWardrobe&&!(actor.outfitRoot||root).userData.outfitAsset;
+   const waiting=window.TempleWardrobe&&!actor.adultReady&&!(actor.outfitRoot||root).userData.outfitAsset;
    if(waiting&&actor.pose&&now>=retryAt){retryAt=now+750;actor.pose(0,false);}
    const near=detailed&&!waiting&&distance<(crane?38*38:32*32);
    if(near){
@@ -2130,10 +2130,11 @@ window.TempleAirspace = (() => {
    }
    const actor=r.actor||r.detail;
    r.rider.outfitRoot=actor?.root;
-   if(actor&&window.TempleWardrobe&&!actor.root.userData.outfitAsset&&now>=(r.pendingRetryAt||0)){
+   r.rider.adultReady=!!(r.adult&&r.bodyState?.avatar);
+   if(actor&&!r.rider.adultReady&&window.TempleWardrobe&&!actor.root.userData.outfitAsset&&now>=(r.pendingRetryAt||0)){
     r.pendingRetryAt=now+750;actor.pose(0,false);
    }
-   const detailed=r.airDetail&&!!(r.actor||actor?.root.userData.outfitAsset);
+   const detailed=r.airDetail&&!!(r.actor||r.rider.adultReady||actor?.root.userData.outfitAsset);
    const d=r.ride.update(dt,now,r.rider,camera.position,detailed);
    if(now<r.airLabelAt)return;
    r.airLabelAt=now+(touch?100:65);
@@ -2684,9 +2685,12 @@ window.TempleAirspace = (() => {
             const s=sides[k];
             move(wings[k],i,base,.123*s*g,1.42*g+dy,-.37*g,0,s*(1-f)*1.40,s*stroke,g*(.4+.6*f));
           }
-          move(robe,i,rider,0,.38*(1-p.blend),0,0,0,0);
-          move(face,i,rider,0,.38*(1-p.blend),0,0,0,0);
-          const cloth=actor.appearance?.robe||0x939e98,skin=actor.appearance?.skin||0xd8a476;
+          const adult=actor.appearance?.adult,top=(actor.appearance?.adultStyle||0)%3;
+          const raise=.38*(1-p.blend);
+          move(robe,i,rider,0,raise,0,0,0,0,adult?.94:1);
+          move(face,i,rider,0,raise+(adult?.469:0),adult?.056:0,0,0,0,adult?.384:1);
+          const cloth=adult?(top===1?0x2a766a:top===2?0xd4b57f:0x343737):(actor.appearance?.robe||0x939e98);
+          const skin=adult?0xdaaa8a:(actor.appearance?.skin||0xd8a476);
           if(slot.cloth!==cloth)shade(robe,i,slot.cloth=cloth);
           if(slot.skin!==skin)shade(face,i,slot.skin=skin);
         },
@@ -3975,7 +3979,46 @@ window.TempleAirspace = (() => {
    controller may translate or turn the outer group. */
 (function(){
  'use strict';
- function create(T,gltf,sex){
+ const clipSets=new WeakMap();
+ // Keep one parsed, unposed template per sex. Object3D.clone on its own
+ // retains the source skeleton: build an independent palette and map it
+ // to this copy's bones so one guest can bow while another is flying.
+ function spawn(T,template,sex){
+  const scene=template.scene.clone(true),mapping=new Map();
+  function pair(a,b){
+   mapping.set(a,b);
+   for(let i=0;i<a.children.length;i++)pair(a.children[i],b.children[i]);
+  }
+  pair(template.scene,scene);
+  for(const [a,b] of mapping){
+   if(!a.isMesh)continue;
+   b.material=Array.isArray(a.material)?a.material.map(m=>m.clone()):a.material.clone();
+   if(a.isSkinnedMesh){
+    const bones=a.skeleton.bones.map(bone=>mapping.get(bone));
+    if(bones.some(b=>!b))throw new Error('Missing bone in adult copy');
+    b.skeleton=new T.Skeleton(bones,a.skeleton.boneInverses);
+   }
+  }
+  return create(T,{scene,animations:template.animations},sex,template);
+ }
+ function disposeResources(scene,keepShared){
+  const resources=new Set();
+  scene.traverse(o=>{
+   if(!o.isMesh)return;
+   if(!keepShared)resources.add(o.geometry);
+   if(o.skeleton)resources.add(o.skeleton);
+   for(const m of Array.isArray(o.material)?o.material:[o.material]){
+    resources.add(m);
+    if(!keepShared)for(const v of Object.values(m))if(v?.isTexture)resources.add(v);
+   }
+  });
+  for(const item of resources)item.dispose?.();
+ }
+ function disposeTemplate(template){
+  clipSets.delete(template);
+  disposeResources(template.scene,false);
+ }
+ function create(T,gltf,sex,template=null){
   const scene=gltf.scene,root=new T.Group(),female=sex==='woman';
   const V=T.Vector3,Q=T.Quaternion;
   const bone=name=>scene.getObjectByName(name);
@@ -4087,8 +4130,12 @@ window.TempleAirspace = (() => {
    return loop;
   }
   const mixer=new T.AnimationMixer(scene);
-  const actions={idle:mixer.clipAction(rest(false)),pray:mixer.clipAction(rest(true)),
-   walk:mixer.clipAction(cycle('walk')),run:mixer.clipAction(cycle('run'))};
+  const clips=(template&&clipSets.get(template))||{
+   idle:rest(false),pray:rest(true),walk:cycle('walk'),run:cycle('run')
+  };
+  if(template)clipSets.set(template,clips);
+  const actions={};
+  for(const name of Object.keys(clips))actions[name]=mixer.clipAction(clips[name]);
   const names=Object.keys(actions);
   for(const name of names)actions[name].setEffectiveWeight(name==='idle'?1:0).play();
   // Ground-contact velocity sampled from the metatarsal joints, m/s.
@@ -4119,15 +4166,21 @@ window.TempleAirspace = (() => {
     saddle:legPose(new V(s*.69,-.39,.62),new V(s*.19,-.84,-.51),.18),
     chair:legPose(new V(s*.095,-.08,1),new V(s*.016,-1,.10),0),
     high:legPose(new V(s*.08,-.16,.986),new V(s*.02,-1,-.19),.035),
+    ground:legPose(new V(s*.45,.68,.58),new V(-s*.37,female?-.579:-.605,.68),0),
+    jump:legPose(new V(s*.12,-.77,.62),new V(s*.06,-.80,-.60),.26),
     floor:legPose(new V(s*.32,.56,.77),new V(-s*.41,-.89,.16),-.04),
     thigh:position(lower).distanceTo(position(upper)),calf:position(foot).distanceTo(position(lower))});
    arms.push({bones:[a,f,hand],side:s,
+    cupTake:armPose(new V(s*.13,-.83,.46),new V(-s*.41,.09,.91),new V(-s*.14,.25,.96)),
+    cupHold:armPose(new V(s*.27,-.88,-.28),new V(-s*.50,.49,.79),new V(-s*.22,.79,.64)),
+    cupCast:armPose(new V(s*.19,-.46,.86),new V(-s*.16,.04,.987),new V(-s*.15,-.20,.96)),
     read:armPose(new V(s*.18,-.89,.43),new V(-s*.41,.34,.84),new V(-s*.46,.63,.54)),
-    drink:armPose(new V(s*.31,-.34,.83),new V(-s*.77,.65,-.13),new V(-s*.27,.95,-.13)),
-    strike:armPose(new V(s*.125,-.86,.50),new V(-s*.20,.40,.91),new V(-s*.27,.16,.91)),
-    lift:armPose(new V(s*.165,-.76,.63),new V(-s*.235,.90,.38),new V(-s*.28,.81,.56)),
+    drink:armPose(new V(s*.31,-.34,.83),new V(-s*.79,.61,.112),new V(-s*.27,.95,-.13)),
+    strike:armPose(new V(s*.025,-.36,.93),new V(-s*.16,.84,.52),new V(-s*.27,.42,.90)),
+    lift:armPose(new V(s*.14,-.38,.91),new V(-s*.21,.98,.12),new V(-s*.28,.81,.56)),
     offer:armPose(new V(-s*.27,-.63,.65),new V(-s*.34,.40,.84),new V(-s*.06,.84,.57)),
     animal:armPose(new V(-s*.11,-.59,.78),new V(-s*.23,-.33,.90),new V(-s*.12,-.14,.90)),
+    jump:armPose(new V(s*.74,-.55,.34),new V(s*.51,.32,.80),new V(s*.50,.36,.78)),
     saddle:armPose(new V(s*.22,-.92,.34),new V(-s*.38,.15,.91),new V(-s*.27,.055,.89)),
     chair:armPose(new V(s*.2,-.99,.12),new V(-s*.32,.04,.94),new V(-s*.19,-.31,.91))});
   }
@@ -4141,13 +4194,20 @@ window.TempleAirspace = (() => {
   function mixPose(segment,pose,k){
    for(let j=0;j<3;j++)segment.bones[j].quaternion.slerp(pose[j],k);
   }
+  // Residual ankle clearance in metres sampled from the skinned soles
+  // during descent. These corrections affect the mesh only, never the
+  // ground root or the multiplayer position.
+  const sitContact=female?[0,.008,.015,.017,.012,.001,-.012,-.024,-.027,-.019,0]
+   :[0,.007,.012,.013,.008,-.003,-.018,-.029,-.035,-.028,0];
+  const chairContact=female?[0,.006,.009,.012,.012,.010,.007,.003,0,0,0]
+   :[0,.006,.010,.012,.013,.013,.011,.008,.005,.002,0];
   function posture(type,b,seat,bow,flight,bank){
-   const down=type==='kneel',ride=type==='ride';
+   const down=type==='kneel',ride=type==='ride',ground=!down&&!ride&&seat===0;
    const high=saturate((seat-.42)/.19);
-   const lift=ride?(female?.144:.166):seat<.29?(female?.108:.111):.126+.018*high;
+   const lift=ride?(female?.144:.166):ground?(female?.104:.107):seat<.29?(female?.111:.114):.126+.004*high;
    let y=seat+lift;
    for(const leg of legs){
-    if(down||ride||seat<.29)mixPose(leg,down?leg.kneel:ride?leg.saddle:leg.floor,b);
+    if(down||ride||seat<.29)mixPose(leg,down?leg.kneel:ride?leg.saddle:ground?leg.ground:leg.floor,b);
     else for(let j=0;j<3;j++)leg.bones[j].quaternion.slerp(q1.copy(leg.chair[j]).slerp(leg.high[j],high),b);
    }
    if(down){
@@ -4171,6 +4231,10 @@ window.TempleAirspace = (() => {
     bend(neck,.11*bow);
    }else{
     scene.position.y+=(y-hipHeight)*(ride?b:Math.pow(b,1.58));
+    if(!ride&&(ground||seat>=.29)){
+     const h=ground?sitContact:chairContact,i=Math.min(9,Math.floor(b*10));
+     scene.position.y+=h[i]+(h[i+1]-h[i])*(b*10-i);
+    }
     for(const arm of arms)mixPose(arm,ride?arm.saddle:arm.chair,b);
     bend(low,b*(ride?.19+.034*flight:.075));
     bend(neck,b*(ride?-.12:.034));
@@ -4179,7 +4243,11 @@ window.TempleAirspace = (() => {
   }
   function activity(kind,options,p,b){
    const left=arms[1],right=arms[0];
-   if(kind==='read'){
+   if(kind==='jump'){
+    for(const leg of legs)mixPose(leg,leg.jump,b);
+    for(const arm of arms)mixPose(arm,arm.jump,b);
+    bend(low,.14*b);
+   }else if(kind==='read'){
     for(const arm of arms)mixPose(arm,arm.read,b);
     bend(neck,.31*b);
    }else if(kind==='tea'){
@@ -4190,6 +4258,15 @@ window.TempleAirspace = (() => {
     const bow=ease((p-.68)/.12)*(1-ease((p-.88)/.12));
     for(const arm of arms)mixPose(arm,arm.offer,offer);
     bend(low,.12*offer+.27*bow);
+   }else if(kind==='shengbei'){
+    // Reach, bring the blocks to the chest, release, and settle.
+    const recover=1-ease((p-.68)/.28);
+    const take=ease(p/.22)*recover,draw=ease((p-.20)/.28)*recover,cast=ease((p-.48)/.18)*recover;
+    for(const arm of arms){
+     mixPose(arm,arm.cupTake,take);mixPose(arm,arm.cupHold,draw);mixPose(arm,arm.cupCast,cast);
+    }
+    bend(low,.14*take-.18*draw+.15*cast);
+    bend(neck,.19*take-.13*cast);
    }else if(kind==='woodfish'){
     const t=Number.isFinite(options.time)?options.time:p*7.2;
     const hit=Math.sin(t*Math.PI/.8)**2;
@@ -4208,7 +4285,7 @@ window.TempleAirspace = (() => {
     bend(left.bones[1],reach*(.10*Math.sin(8*Math.PI*p)+.31*(y-(crane?1:.64))));
    }
   }
-  let disposed=false,last='idle';
+  let disposed=false,last='idle',jumpBlend=0;
   function update(dt,action='idle',speed,options={}){
    if(disposed)return;
    for(const {b,raw} of controlled)b.quaternion.copy(raw);
@@ -4220,7 +4297,7 @@ window.TempleAirspace = (() => {
    const ride=action==='ride',lie=action==='lie';
    const fold=action==='kneel'?blend:kneel?ease((p-.18)/.18)*(1-ease((p-.70)/.18)):0;
    const bow=action==='kneel'?saturate(options.bow??0):kneel?ease((p-.30)/.18)*(1-ease((p-.65)/.20)):0;
-   const join=kneel&&action==='pray'?ease(p/.16)*(1-ease((p-.87)/.13)):1;
+   const join=kneel&&action==='pray'?ease(p/.16)*(1-ease((p-.87)/.13)):action==='greet'?ease(blend):1;
    if(kneel||['greet','incense'].includes(action))action='pray';
    if(!names.includes(action))action='idle';
    const seconds=Number.isFinite(dt)?Math.min(.2,Math.max(0,dt)):0;
@@ -4250,7 +4327,9 @@ window.TempleAirspace = (() => {
    if(kneel&&fold>0)posture('kneel',fold,0,bow,0,0);
    if(ride||sit)posture(ride?'ride':'sit',blend,options.seatHeight??(ride?0:.42),0,
     options.flight??0,options.bank??0);
-   activity(kind,options,p??0,blend);
+   jumpBlend=saturate(jumpBlend+seconds*(kind==='jump'?6:-9));
+   if(jumpBlend&&(kind==='jump'||kind==='idle'||move))activity('jump',options,0,ease(jumpBlend));
+   if(kind!=='jump')activity(kind,options,p??0,blend);
    if(lie&&!options.parentLying){
     scene.rotation.x=-Math.PI*.5*blend;scene.position.y+=(female?.184:.197)*blend;
    }
@@ -4259,23 +4338,14 @@ window.TempleAirspace = (() => {
    if(disposed)return;
    disposed=true;
    mixer.stopAllAction();mixer.uncacheRoot(scene);root.removeFromParent();
-   const resources=new Set();
-   scene.traverse(o=>{
-    if(!o.isMesh)return;
-    resources.add(o.geometry);
-    if(o.skeleton)resources.add(o.skeleton);
-    for(const m of Array.isArray(o.material)?o.material:[o.material]){
-     resources.add(m);
-     for(const v of Object.values(m))if(v?.isTexture)resources.add(v);
-    }
-   });
-   for(const item of resources)item.dispose?.();
+   disposeResources(scene,!!template);
+   if(template)beads.geometry.dispose();
    beads.dispose();root.clear();
   }
   update(0);
-  return {root,head,leftPalm,rightPalm,update,dispose};
+  return {root,head,leftPalm,rightPalm,update,dispose,supineLift:female?.184:.197,sex};
  }
- window.TempleRebirthAvatar={create};
+ window.TempleRebirthAvatar={create,spawn,disposeTemplate};
 })();
 ;
 /* A travelling reliquary. Times are absolute seconds from play(), so the
@@ -4610,7 +4680,13 @@ window.TempleAirspace = (() => {
     book.rotation.x=-.24;
    }
    if(cup?.visible){cup.position.copy(a);cup.position.x-=.058;cup.position.z+=.01;}
-   if(mallet?.visible)mallet.position.copy(a);
+   if(mallet?.visible){
+    // Align the head of the original 44 cm mallet to the curved top of
+    // the instrument, including its small compression on the impact beat.
+    const hit=Math.sin(elapsed*Math.PI/.8)**2;
+    mallet.position.copy(a);
+    mallet.rotation.x=active.sex==='woman'?-1.16+.665*hit:-1.05+.72*hit;
+   }
    if(incense?.visible){incense.position.copy(mid);incense.rotation.x=0;}
   }
   function update(dt=0){
@@ -4634,13 +4710,18 @@ window.TempleAirspace = (() => {
    },
    freePose(t,kind,blend=1){
     if(kind==='lie'&&active)rememberLift();
-    set(kind,t,kind==='run'?5:0,{blend,seatHeight:kind==='sit'?.18:undefined,parentLying:kind==='lie'});
+    set(kind,t,kind==='run'?(window.TempleNavigation?.PLAYER_MOTION?.runSpeed??4.2):0,{blend,seatHeight:kind==='sit'?0:undefined,parentLying:kind==='lie'});
    },
    ritualPose(t,kind,progress){set(kind,t,0,{progress});},
    loungePose(t,kind,progress,o={}){
     set(kind,t,0,{...o,progress,lift:data.lounge?.lift??0});
    },
    cranePose(t,o={}){set('ride',t,0,{...o,seatHeight:0});},
+   throwPose(progress){
+    // Cup physics samples both hands immediately, before the render loop.
+    set('shengbei',progress*1.62,0,{progress});
+    if(active)update(0);
+   },
    petPose(t,progress,target,species){
     if(target)root.worldToLocal(aim.copy(target));
     set('pet',t,0,{progress,species,target:aim});
@@ -4667,7 +4748,7 @@ window.TempleAirspace = (() => {
    }
    if(next){
     active=next;savedLift=data.supineLift;
-    adultLift=next.supineLift??(next.root.name.includes("女身")?.184:.197);
+    adultLift=next.supineLift??(next.sex==="woman"?.184:.197);
     root.add(next.root);
     if(next.head)player.head=next.head;
     for(const o of props)tools.add(o);
@@ -4679,7 +4760,10 @@ window.TempleAirspace = (() => {
    }
    visibility();update(0);
   }
-  function setHidden(v){hidden=!!v;visibility();}
+  function setHidden(v,showOriginal=false){
+   hidden=!!v;visibility();
+   if(hidden&&showOriginal)monk.visible=true;
+  }
   function dispose(){
    if(disposed)return;
    use(null);disposed=true;
@@ -4722,6 +4806,7 @@ window.TempleAirspace = (() => {
  float qtCollar(vec3 p){
    float back=(1.-smoothstep(-.046,.044,p.z));
    float v=abs(p.x+.006)-.090+(1.506-p.y)*.46;
+   if(qtDress.x>1.5)v=length(vec2(p.x,(1.506-p.y)*.9))-.095;
    return mix(v,1.49-p.y,back);
  }
  float qtHem(){return qtDress.y<1.5?.146:.238;}
@@ -4779,6 +4864,53 @@ window.TempleAirspace = (() => {
  }
  `;
  const weave=`
+ uniform vec2 qtFace;
+ float qtBlush(vec2 delta,vec2 span){
+   vec2 v=delta/span;
+   return 1.-smoothstep(.0,1.,dot(v,v));
+ }
+ vec3 qtBeauty(vec3 q,vec3 under){
+   if(q.y<1.416)return under;
+   vec2 pos=q.xy-mix(vec2(.0,1.662),vec2(.004,1.536),qtDress.w);
+   float x=abs(pos.x),y=pos.y;
+   if(qtFace.x>.5){
+     // Only tint the scanned hair. Exclude eyebrows, ears and jaw.
+     float root=smoothstep(.047,.063,y)*smoothstep(.035,.060,x)+smoothstep(.059,.086,y);
+     float back=1.-smoothstep(-.044,-.010,q.z);
+     float temple=smoothstep(.071,.077,x)*smoothstep(-.004,.012,y);
+     float mask=max(temple,max(back,root))*(1.-smoothstep(.13,.29,under.r));
+     mask*=smoothstep(-.076,-.023,y);
+     vec3 tone=qtFace.x<1.5?vec3(.245,.39,.66):vec3(1.34,.74,.56);
+     under*=mix(vec3(1.),tone,clamp(mask,0.,1.));
+   }
+   if(qtFace.y<.5||q.z<.027||y<-.094||y>.070)return under;
+   bool cinnabar=qtFace.y>1.5;
+   float intensity=mix(.45,.78,qtDress.w);
+   vec2 mirrored=vec2(x,y);
+   float tint=qtBlush(mirrored-vec2(.046,-.024),vec2(.026,.017));
+   vec2 eye=mirrored-vec2(.036,.009);
+   eye.y-=eye.x*.125;
+   float shadow=qtBlush(eye,vec2(.023,.007));
+   float lipY=mix(-.069,-.068,qtDress.w);
+   float lipWidth=mix(.029,.027,qtDress.w);
+   float lips=qtBlush(vec2(pos.x,y-lipY-.0009*sin(218.*x)),vec2(lipWidth,mix(.0058,.009,qtDress.w)));
+   vec3 c=under;
+   c=mix(c,c*vec3(1.095,.43,.47),tint*intensity*(cinnabar?.50:.37));
+   c=mix(c,c*(cinnabar?vec3(.93,.38,.37):vec3(1.13,.60,.69)),shadow*intensity*.78);
+   c=mix(c,c*(cinnabar?vec3(1.49,.19,.16):vec3(1.33,.46,.58)),lips*intensity);
+   if(cinnabar){
+     // Three vermilion petals on the forehead with a gilt centre.
+     vec2 d=vec2(x,y-.035);
+     float mid=length(d/vec2(.0028,.0066));
+     d-=vec2(.0046,-.003);
+     float wing=length(vec2(d.x+d.y,d.x-d.y)/vec2(.0067,.0025));
+     float flower=min(mid,wing);
+     c=mix(c,vec3(.45,.019,.008),1.-smoothstep(.76,1.20,flower));
+     c=mix(c,vec3(1.,.58,.16),1.-smoothstep(.001,.002,length(vec2(x,y-.028))));
+   }
+   return c;
+ }
+
  float qtStripe(float d,float width){
    float blur=max(.00065,fwidth(d)*.62);
    return 1.-smoothstep(width-blur,width+blur,abs(d));
@@ -4790,7 +4922,7 @@ window.TempleAirspace = (() => {
    vec3 cloth=green?vec3(.021,.162,.137):vec3(.643,.495,.267);
    vec3 edge=green?vec3(.009,.047,.046):vec3(.235,.052,.016);
    vec3 silk=green?gold:ivory;
-   vec3 c=under;
+   vec3 c=qtBeauty(p/mix(vec3(1.),vec3(1.09,1.07143,1.07),qtDress.w),under);
    covered=0.;
    if(qtDress.y>.5&&y>qtHem()&&y<.987&&x<.244){
      // Trouser fronts, facing, narrow woven seam and ankle binding.
@@ -4823,6 +4955,10 @@ window.TempleAirspace = (() => {
      // Overlapping lapels with a diagonal return from heart to hip.
      float line=p.x+.006-(1.311-y)*.46;
      float lapel=mix(facing,abs(line),front*(1.-smoothstep(1.297,1.327,y)));
+     if(!green){
+       float frontSeam=abs(p.x);
+       lapel=mix(facing,min(facing,frontSeam),front);
+     }
      float border=min(min(lapel,cuff),1.514-y);
      float width=mix(.03,.046,qtSleeve(p));
      c=cloth*(.96+.041*sin(145.*p.x+50.*z+5.*y));
@@ -4832,6 +4968,13 @@ window.TempleAirspace = (() => {
      float grain=(x+z*.74+y*.21)*28.;
      float diamonds=abs(fract(grain)-.5)+abs((border-.018)*28.);
      c=mix(c,silk*.75,qtStripe(diamonds-.29,.054)*step(border,.028));
+     if(!green&&x<.072&&front>.5&&y>1.084&&y<1.375){
+       // The shorter jacket has a round collar and five knotted toggles.
+       float line=mod(y-1.083,.058)-.029;
+       float petal=length(vec2((x-.037)*.65,line));
+       c=mix(c,gold,max(qtStripe(petal-.008,.002),qtStripe(line,.003)*step(x,.029)));
+       c=mix(c,ivory,qtStripe(length(vec2(x-.003,line)),.0065));
+     }
      if(x<.233&&abs(y-1.022)<.044){
        float b=abs(y-1.022);
        c=mix(edge,edge*1.6,qtStripe(y-1.022,.031));
@@ -4848,15 +4991,104 @@ window.TempleAirspace = (() => {
    return c;
  }
  `;
+ // One rigid mesh per hairstyle. Assemble in the scan's bind pose, then
+ // compensate for the centimetre armature on the head just once.
+ function ornament(T,body,female,style){
+   const rig=body.skeleton,head=rig.getBoneByName('Head');
+   const position=[],color=[],normal=[],index=[],v=new T.Vector3(),n=new T.Vector3(),rgb=new T.Color();
+   const gold=0xefbc62,highlight=0xffe7a9,jade=0x187769,lightJade=0x75d3ae;
+   const dark=0x231e21,black=0x161523,ruby=0xa52112;
+   const center=female?.005:0,top=female?1.673:1.795;
+   function add(g,x,y,z,c,rz=0,rx=0){
+     g.rotateZ(rz);g.rotateX(rx);
+     rgb.setHex(c);
+     const a=g.attributes,offset=position.length/3;
+     for(let i=0;i<a.position.count;i++){
+       v.fromBufferAttribute(a.position,i);n.fromBufferAttribute(a.normal,i);
+       position.push(center+x+v.x,top+y+v.y,z+v.z);
+       normal.push(n.x,n.y,n.z);color.push(rgb.r,rgb.g,rgb.b);
+     }
+     for(const i of g.index.array)index.push(i+offset);
+     g.dispose();
+   }
+   function oval(x,y,z,rx,ry,rz,c,tilt=0,spin=0){
+     const big=rx>.03||ry>.03;
+     add(new T.SphereGeometry(1,big?16:9,big?10:6).scale(rx,ry,rz),x,y,z,c,tilt,spin);
+   }
+   function ring(y,z,radius,thick,c,tilt=0){
+     add(new T.TorusGeometry(radius,thick,6,24),0,y,z,c,0,Math.PI*.5+tilt);
+   }
+   if(style===1){
+     const back=female?-.082:-.050;
+     oval(0,-.013,back,.051,.056,.055,black);
+     oval(0,.026,back,.045,.043,.046,dark,.24);
+     for(let i=-2;i<=2;i++){
+       const z=back+i*.011;
+       oval(0,.034,z,.045-i*i*.0016,.038-i*i*.0018,.018,i%2?dark:black,-.52);
+     }
+     ring(.005,back,.048,.009,jade);
+     for(let i of [-1,1])ring(.005+i*.008,back,.049,.0024,gold);
+     oval(0,.030,back,.093,.0038,.0038,gold,.115);
+     oval(-.089,.020,back,.013,.008,.008,lightJade,.115);
+     for(let s of [-1,1]){
+       oval(s*.057,.030+s*.006,back,.006,.007,.007,highlight);
+       oval(s*.064,.030+s*.007,back,.005,.006,.006,jade);
+     }
+     // A small jade flower on the raised end of the horizontal hairpin.
+     for(let i=0;i<5;i++){
+       const a=i*Math.PI*.4;
+       oval(.092+.012*Math.sin(a),.040+.012*Math.cos(a),back,.006,.012,.006,lightJade,-a);
+     }
+     oval(.092,.04,back,.009,.009,.009,gold);
+   }else{
+     // Gold ribbon follows an elliptical path round the temples.
+     const y=female?-.069:-.072,z=female?.003:-.012;
+     function circlet(d,r,c){
+       add(new T.TorusGeometry(.098,r,6,40).scale(1,1.14,1),0,y+d,z,c,0,Math.PI*.5+.065);
+     }
+     circlet(0,.0065,ruby);circlet(-.006,.0025,gold);circlet(.006,.0025,highlight);
+     for(let s of [-1,1]){
+       for(let i=1;i<=3;i++){
+         let a=.39*i;
+         oval(s*.10*Math.sin(a),y-.005*Math.cos(a),z+.113*Math.cos(a),.005,.009,.005,gold,-s*.44);
+       }
+       oval(s*.097,y-.001,z+.027,.009,.012,.009,ruby);
+       for(let i=0;i<4;i++)oval(s*.098,y-.018-i*.009,z+.028,.003,.004,.003,highlight);
+       oval(s*.098,y-.062,z+.028,.006,.013,.006,ruby);
+     }
+     // Two ranks of pointed petals, a garnet centre, and a suspended drop.
+     for(let i=-2;i<=2;i++){
+       let a=i*.56;
+       const x=Math.sin(a)*.040,h=Math.cos(a)*.040;
+       oval(x,y+h,z+(female?.102:.116),.013,.039,.006,gold,-a,-.13);
+       oval(x,y+h,z+(female?.106:.120),.007,.032,.004,i%2?ruby:highlight,-a,-.13);
+     }
+     for(let i=-1;i<=1;i++)oval(i*.018,y+.011,z+(female?.114:.126),.009,.025,.006,highlight,-i*.93);
+     oval(0,y+.004,z+(female?.118:.130),.015,.017,.007,gold);
+     oval(0,y+.004,z+(female?.123:.135),.010,.012,.006,ruby);
+     oval(0,y-.016,z+(female?.115:.127),.004,.007,.004,highlight);
+   }
+   const g=new T.BufferGeometry();
+   for(const [key,data] of Object.entries({position,color,normal}))g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+   g.setIndex(index);
+   const item=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.43}));
+   item.name=style===1?'青玉束髻':'流金莲冠';
+   item.matrixAutoUpdate=false;
+   item.matrix.copy(rig.boneInverses[rig.bones.indexOf(head)]).multiply(body.bindMatrix);
+   head.add(item);
+   return item;
+ }
  function create(T,avatar,sex){
    let body;
    avatar.root.traverse(o=>{if(o.isSkinnedMesh&&!body)body=o;});
    if(!body)throw new Error('Missing adult wardrobe rig');
    const original=body.material,outer=original.clone();
    const style=new T.Vector4(0,0,0,sex==='woman'?1:0);
+   const face=new T.Vector2(),hairpieces=new Map();
    outer.name='行装 · 交领衫、束脚裤、布履';
    outer.customProgramCacheKey=()=> 'temple-dress-1';
    outer.onBeforeCompile=shader=>{
+     shader.uniforms.qtFace={value:face};
      shader.uniforms.qtDress={value:style};
      shader.vertexShader=fabric+shader.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+surface).replace('#include <begin_vertex>','#include <begin_vertex>\n'+shape);
      shader.fragmentShader=fabric+weave+shader.fragmentShader
@@ -4866,14 +5098,21 @@ window.TempleAirspace = (() => {
    };
    let disposed=false;
    const pick=x=>x===1||x===2?x:0;
-   function apply({top=0,bottom=0,shoes=0}={}){
+   function apply({top=0,bottom=0,shoes=0,hair=0,makeup=0}={}){
      if(disposed)return;
      style.set(pick(top),pick(bottom),pick(shoes),style.w);
-     body.material=style.x||style.y||style.z?outer:original;
+     face.set(pick(hair),pick(makeup));
+     if(face.x&&!hairpieces.has(face.x))hairpieces.set(face.x,ornament(T,body,sex==='woman',face.x));
+     for(const [id,piece] of hairpieces)piece.visible=id===face.x;
+     body.material=style.x||style.y||style.z||face.x||face.y?outer:original;
    }
    function dispose(){
      if(disposed)return;
      disposed=true;
+     for(const piece of hairpieces.values()){
+       piece.removeFromParent();piece.geometry.dispose();piece.material.dispose();
+     }
+     hairpieces.clear();
      body.material=original;outer.dispose();
    }
    return {apply,dispose};
@@ -4881,346 +5120,578 @@ window.TempleAirspace = (() => {
  window.TempleDress={create};
 })();
 ;
-/* Face and hair tints are evaluated in the rest pose. Existing face detail,
-   normal maps and facial proportions stay intact, including in moving poses.
-   Apply after TempleDress, dispose before TempleDress. */
-(function(){
+/* A private fitting mirror. Only the confirmed selection leaves this dialog. */
+(function () {
  'use strict';
- const palette=`
- uniform vec3 qtLook;
- varying vec3 qtRestFace;
- float qtOval(vec2 p,vec2 size){
-   vec2 d=p/size;
-   return 1.-smoothstep(.06,1.,dot(d,d));
+ const rows=[
+  ['set','套装','初见','松烟','照金'],
+  ['top','上衣','贴身背心','墨青交领','杏金短衫'],
+  ['bottom','下衣','运动短裤','青黛长裤','栗色束裤'],
+  ['shoes','鞋履','赤足','青缎履','绛金靴'],
+  ['hair','发型','原发','青玉束髻','流金莲冠'],
+  ['makeup','面妆','本色','桃花','朱砂']
+ ];
+ const palette=[
+  ['#dcc5a2,#75828a','#41867a,#233e42','#e2be7e,#974a2d'],
+  ['#dfcdb2','#387c73','#e5be7f'],['#687380','#25444a','#925838'],
+  ['#d4a681','#204849','#9d482e'],['#352923','#6caa91','#eebc5c'],['#d8a785','#e68e94','#b14032']
+ ];
+ const encode=parts=>parts.top+3*parts.bottom+9*parts.shoes+27*parts.hair+81*parts.makeup;
+ function unpack(code){
+  const out={};
+  for(const [key] of rows.slice(1)){out[key]=code%3;code=Math.floor(code/3);}
+  return out;
  }
- vec3 qtFinish(vec3 src){
-   vec3 p=qtRestFace;
-   float x=abs(p.x),y=p.y,z=p.z;
-   if(y<-.133||x>.13)return src;
-   vec3 c=src;
-   if(qtLook.x>.5){
-     // The crown and nape are dark in the scans. Exclude the eyebrows
-     // and eyelashes, even where individual strands meet the temples.
-     float crown=smoothstep(.031,.057,y);
-     float sides=smoothstep(.052,.067,x)*smoothstep(-.037,.018,y);
-     float nape=(1.-smoothstep(-.015,.031,z))*smoothstep(-.128,-.050,y);
-     float hair=max(max(crown,sides),nape)*(1.-smoothstep(.067,.234,src.g));
-     // The ear canal can be as dark as hair in the source photograph.
-     // Use the local red/green contrast to leave its skin uncoloured.
-     float auricle=qtOval(vec2(z+.012,y+.024),vec2(.042,.056))*smoothstep(.053,.072,x);
-     hair*=1.-auricle*smoothstep(.011,.052,src.r-1.38*src.g);
-     float l=dot(src,vec3(.29,.60,.11));
-     vec3 cool=vec3(.45,.58,.75)*l+vec3(.001,.002,.003);
-     vec3 brown=vec3(3.12,1.27,.53)*l+vec3(.017,.005,.002);
-     c=mix(c,qtLook.x<1.5?cool:brown,hair);
-   }
-   if(qtLook.y>.5&&z>.032&&y>-.121&&y<.059){
-     float warm=step(1.5,qtLook.y);
-     float face=smoothstep(.032,.068,z);
-     float blush=qtOval(vec2(x-.043,y+.030-(x-.043)*.24),vec2(.029,.024))*face;
-     float lip=qtOval(vec2(x,y+.072-.004*smoothstep(.010,.027,x)),vec2(.030,.012));
-     lip*=smoothstep(.081,.096,z)*(1.-smoothstep(.265,.443,src.g));
-     float brow=qtOval(vec2(x-.031,y-.014),vec2(.028,.008))*face;
-     float lid=qtOval(vec2(x-.035,y-.006),vec2(.022,.005))*face;
-     float strength=mix(.82,1.,qtLook.z);
-     vec3 cheek=mix(vec3(1.025,.917,.938),vec3(1.065,.763,.700),warm);
-     c*=mix(vec3(1.),cheek,blush*strength);
-     c*=1.-brow*mix(.09,.18,warm)*strength;
-     c*=mix(vec3(1.),vec3(.87,.75,.73),lid*strength*mix(.34,.86,warm));
-     vec3 rose=mix(vec3(1.024,.81,.855),vec3(1.072,.45,.384),warm);
-     c*=mix(vec3(1.),rose,lip*strength);
-   }
-   return c;
+ const css=`
+ #rebirth-ui{--line:#cfa96c50;--gold:#edcf91;--sub:#d6be96;--gap:clamp(10px,2.1vw,22px);box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;width:min(836px,calc(100vw - 24px));max-width:none;max-height:none;overflow:hidden;border:1px solid #cfac7091;border-radius:20px;box-shadow:0 24px 96px #10090894;background:linear-gradient(125deg,#403227,#30261f 56%,#28221d);color:#f9eacf;font:14px/1.45 "PingFang SC","Microsoft YaHei",sans-serif;user-select:none;-webkit-user-select:none;overscroll-behavior:contain}
+ #rebirth-ui *{box-sizing:border-box}
+ #rebirth-ui::backdrop{background:#160f0cb8;backdrop-filter:blur(4px)}
+ #rebirth-ui [hidden]{display:none!important}
+ #rebirth-ui button{position:relative;min-width:0;padding:0 4px;box-shadow:none;border:1px solid transparent;border-radius:9px;color:inherit;background:transparent;font:inherit;white-space:nowrap;touch-action:manipulation;cursor:pointer}
+ #rebirth-ui button:disabled{opacity:.54;cursor:default}
+ #rebirth-ui button:focus-visible,#rebirth-ui .mirror:focus-visible{outline:2px solid #f4d893;outline-offset:-3px}
+ #rebirth-ui .wr-panel{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;padding:18px var(--gap);height:min(554px,calc(100vh - 26px));height:min(554px,calc(100dvh - 26px))}
+ #rebirth-ui .wr-head,#rebirth-ui .wr-foot,#rebirth-ui .bodies,#rebirth-ui .poses{display:flex;align-items:center;gap:12px}
+ #rebirth-ui .wr-head h2{flex:1;margin:0;font:400 24px/1.35 "Songti SC",SimSun,serif;letter-spacing:3px;color:#ffebc1}
+ #rebirth-ui .bodies{gap:2px;padding:3px;border:1px solid var(--line);border-radius:24px;background:#1f171390}
+ #rebirth-ui .bodies button{font-size:14px;min-width:68px;min-height:32px;border-radius:20px;color:var(--sub)}
+ #rebirth-ui .bodies button[aria-pressed=true]{background:#e8c994;color:#322319}
+ #rebirth-ui .wr-x{width:37px;height:37px;border-color:var(--line);border-radius:50%;font:24px/1 sans-serif;color:var(--gold)}
+ #rebirth-ui .wr-main{display:grid;grid-template-columns: minmax(0,.82fr) minmax(0,1.18fr);gap:var(--gap);min-height:0}
+ #rebirth-ui .glass{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#251f19}
+ #rebirth-ui .mirror{position:relative;isolation:isolate;overflow:hidden;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 48% 34%,#fdf2d9,#e7d8ba 65%,#c9b991)}
+ #rebirth-ui .mirror:active{cursor:grabbing}
+ #rebirth-ui .mirror:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 20% 2.4% at 50% 91%,#64432b78,transparent)}
+ #rebirth-ui .mirror[data-near=true]:before{display:none}
+ #rebirth-ui .mirror svg{position:absolute;left:0;bottom:0;width:100%;height:100%;pointer-events:none}
+ #rebirth-ui .mirror canvas{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
+ #rebirth-ui .change-view,#rebirth-ui .reset-view{position:absolute;top:9px;min-width:42px;height:32px;line-height:1;font-size:12px;color:#4b3b29;background:#fffae8a6;border:1px solid #8874554a;border-radius:16px}
+ #rebirth-ui .change-view{right:9px}
+ #rebirth-ui .reset-view{left:9px}
+ #rebirth-ui .wr-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#503b26;font-size:13px}
+ #rebirth-ui .retry{background:#392820;color:#fff4db;min-width:80px;min-height:35px}
+ #rebirth-ui .poses{gap:3px;padding:4px 6px;justify-content:center}
+ #rebirth-ui .poses button{flex:1;font-size:13px;min-height:34px;color:#d4be9e}
+ #rebirth-ui .poses button[aria-pressed=true]{background:#574535;color:#ffe4ad}
+ #rebirth-ui .poses small{font-size:11px;color:#b29c7b;margin-right:4px;white-space:nowrap}
+ #rebirth-ui .closet{min-width:0;min-height:0;display:flex;flex-direction:column;gap:9px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b39562 transparent;padding:1px}
+ #rebirth-ui .wr-row{display:grid;grid-template-columns:38px repeat(3,minmax(0,1fr));align-items:stretch;gap:8px;flex:1 0 42px}
+ #rebirth-ui .wr-row>span{display:flex;align-items:center;font-size:13px;color:var(--sub)}
+ #rebirth-ui .wr-row button{display:flex;align-items:center;justify-content:center;gap:6px;border-color:#c8a57242;color:#efdfc3;background:#fff0c106}
+ #rebirth-ui .wr-row button i{display:block;width:12px;height:12px;border-radius:50%;border:1px solid #ffefca77}
+ #rebirth-ui .wr-row:first-child{padding-bottom:12px;border-bottom:1px solid var(--line);flex:1.13 0 57px}
+ #rebirth-ui .wr-row:first-child button{font-family:"Songti SC",SimSun,serif;font-size:18px;letter-spacing:2px}
+ #rebirth-ui .wr-row:first-child button i{width:19px;height:19px;border-radius:5px;transform:rotate(45deg);margin-right:5px}
+ #rebirth-ui .wr-row button[aria-pressed=true]{background:#34534b;border-color:#e4c58c;color:#fff1cf}
+ #rebirth-ui .wr-row button[aria-pressed=true]:after{content:"";position:absolute;right:4px;bottom:4px;width:4px;height:4px;border-radius:50%;background:#ffdf95}
+ #rebirth-ui .wr-foot{border-top:1px solid var(--line);padding-top:13px}
+ #rebirth-ui .wr-note{flex:1;min-width:0;margin:0;color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+ #rebirth-ui .wr-note[data-error=true]{color:#ffb994}
+ #rebirth-ui .wr-monk{border-color:var(--line);min-height:42px;padding:0 12px;color:#f0d7b1}
+ #rebirth-ui .wr-save{padding:0 24px;min-width:130px;min-height:44px;background:linear-gradient(#f4daa3,#dcad67);color:#39251a;font-weight:600;letter-spacing:2px}
+ @media (hover:hover){#rebirth-ui button:enabled:hover{border-color:#ffe1a2;filter:brightness(1.13)}}
+ @media(max-width:745px){
+  #rebirth-ui .wr-row{gap:5px;grid-template-columns:29px repeat(3,minmax(0,1fr))}
+  #rebirth-ui .wr-row button{font-size:13px;gap:4px}
+  #rebirth-ui .wr-row button i{width:9px;height:9px}
+  #rebirth-ui .wr-row:first-child button i{width:13px;height:13px}
+  #rebirth-ui .poses small{display:none}
+  #rebirth-ui .wr-save{min-width:104px;padding:0 12px}
+  #rebirth-ui .wr-foot{gap:7px}
+ }
+ @media(max-width:635px),(max-height:465px){
+  #rebirth-ui{--gap:10px;width:calc(100vw - 12px);max-width:780px;border-radius:14px}
+  #rebirth-ui .wr-panel{gap:8px;padding:9px var(--gap);height:calc(100vh - 14px);height:min(554px,calc(100dvh - 14px))}
+  #rebirth-ui .wr-head h2{font-size:20px;letter-spacing:1px}
+  #rebirth-ui .wr-head{gap:8px}
+  #rebirth-ui .bodies button{min-width:53px;min-height:29px;font-size:13px}
+  #rebirth-ui .wr-x{width:34px;height:34px}
+  #rebirth-ui .closet{gap:5px}
+  #rebirth-ui .wr-row{flex-basis:35px}
+  #rebirth-ui .wr-row:first-child{padding-bottom:5px;flex-basis:41px}
+  #rebirth-ui .wr-row:first-child button{font-size:15px}
+  #rebirth-ui .wr-foot{padding-top:7px}
+  #rebirth-ui .wr-note{font-size:12px}
+  #rebirth-ui .wr-monk,#rebirth-ui .wr-save{min-height:38px;font-size:13px;padding:0 9px;min-width:0;letter-spacing:1px}
+  #rebirth-ui .poses{padding:3px}
+  #rebirth-ui .poses button{min-height:30px;padding:0 1px;font-size:12px}
+ }
+ @media(max-height:465px) and (orientation:landscape){
+  #rebirth-ui{width:min(780px,calc(100vw - max(12px,env(safe-area-inset-left)*2,env(safe-area-inset-right)*2)))}
+  #rebirth-ui .wr-main{grid-template-columns:minmax(148px,.72fr) minmax(280px,1.28fr)}
+ }
+ @media(max-width:635px) and (min-height:466px),(max-width:475px){
+  #rebirth-ui .wr-panel{height:calc(100vh - 14px);height:min(802px,calc(100dvh - 14px))}
+  #rebirth-ui .wr-main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,min(41dvh,310px))}
+  #rebirth-ui .wr-foot{flex-wrap:wrap}
+  #rebirth-ui .wr-monk:not([hidden])~.wr-save{flex:1}
+  #rebirth-ui .wr-foot[data-return=true] .wr-note{flex-basis:100%}
+  #rebirth-ui .poses small{display:block;margin-left:10px}
+ }
+ @media(max-width:635px) and (max-height:565px) and (orientation:portrait),(max-width:475px) and (max-height:565px){
+  #rebirth-ui .wr-main{grid-template-rows:minmax(0,1.08fr) minmax(0,1fr)}
+ }
+ @media(max-width:370px),(max-width:587px) and (orientation:landscape){
+  #rebirth-ui .wr-row button{font-size:12px}
+  #rebirth-ui .wr-row:not(:first-child) button i{display:none}
  }
  `;
- function create(T,avatar,sex){
-   let body;
-   avatar.root.traverse(o=>{if(o.isSkinnedMesh&&!body)body=o;});
-   if(!body)throw new Error('Missing adult styling rig');
-   const look=new T.Vector3(0,0,sex==='woman'?1:0);
-   // One unshared material clone per wardrobe layer. Textures stay shared
-   // and read-only; the glTF owner remains responsible for their lifetime.
-   const overlays=new Map(),sources=new Map();
-   let done=false;
-   function overlay(base){
-     if(overlays.has(base))return overlays.get(base);
-     const m=base.clone();
-     const parentKey=base.customProgramCacheKey();
-     m.customProgramCacheKey=()=>parentKey+':qt-look-1';
-     m.onBeforeCompile=(shader,renderer)=>{
-       base.onBeforeCompile(shader,renderer);
-       shader.uniforms.qtLook={value:look};
-       shader.vertexShader='uniform vec3 qtLook; varying vec3 qtRestFace;\n'+shader.vertexShader
-         .replace('#include <begin_vertex>','#include <begin_vertex>\nqtRestFace=position-mix(vec3(.0001,1.665,0.),vec3(.0033,1.537,.010),qtLook.z);');
-       shader.fragmentShader=palette+shader.fragmentShader
-         .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=qtFinish(diffuseColor.rgb);');
-     };
-     overlays.set(base,m);sources.set(m,base);
-     return m;
-   }
-   const choice=x=>x===1||x===2?x:0;
-   function apply({hair=0,makeup=0}={}){
-     if(done)return;
-     look.set(choice(hair),choice(makeup),look.z);
-     const source=sources.get(body.material)||body.material;
-     body.material=look.x||look.y?overlay(source):source;
+ // A quiet painted screen behind the figure, independent of the island lighting.
+ const screen=`<svg aria-hidden="true" viewBox="0 0 300 360" preserveAspectRatio="xMidYMax slice">
+  <circle cx="150" cy="135" r="115" fill="#fffbed" fill-opacity=".4" stroke="#be995d" stroke-opacity=".44"/>
+  <circle cx="150" cy="135" r="110" fill="none" stroke="#be995d" stroke-opacity=".32"/>
+  <path fill="#688279" opacity=".16" d="M0 148l20 22 14 2 24 21 9-5 24 26 33 11 18 21 47-23 23-19 9 2 32-37 14 5 33-34v150H0Z"/>
+  <path fill="#506a62" opacity=".21" d="M0 197l23 13 22 24 18 8 16 15 38 14 24 4 25-18 25-12 27-1 35-24 13-1 34-28v108H0Z"/>
+  <path fill="#46635d" opacity=".32" d="M0 256l21 8 22 15 44 14 21 8H0ZM300 242l-19 15-15 4-21 17-44 13-7 6h106Z"/>
+  <g fill="none" stroke="#916d3e" stroke-width="1.2" stroke-linecap="round" opacity=".69">
+   <path d="M44 106q8-1 11 5q0-6 7-10M66 91q5 0 8 4q2-6 8-7M59 123q4 1 7 4q1-4 6-7"/>
+  </g></svg>`;
+ function create(T){
+  let current=null;
+  function close(){current?.close();}
+  function open(options){
+   if(current)return false;
+   const {adult,atWell,online}=options,merit=Math.max(0,Math.floor(+options.merit||0));
+   let sex=adult||'man',sequence=0,avatar,renderer,scene,camera,frame=0,last=0;
+   let lastWidth=0,lastHeight=0,yaw=-.13,near=false,motion='idle',bowTime=0,drag=null,returning=false,busy=false,error='',ready=false;
+   const initial=Number.isInteger(options.style)&&options.style>=0&&options.style<=242?options.style:121;
+   const draft={man:unpack(adult==='man'?initial:121),woman:unpack(adult==='woman'?initial:121)};
+   const dialog=document.createElement('dialog'),previous=document.activeElement;
+   dialog.id='rebirth-ui';
+   dialog.setAttribute('aria-labelledby','wr-title');
+   dialog.setAttribute('aria-modal','true');
+   dialog.innerHTML=`<style>${css}</style><div class="wr-panel">
+    <div class="wr-head"><h2 id="wr-title">${atWell?'古井转生':'云裳衣柜'}</h2>
+      <div class="bodies" role="group" aria-label="选择化身"><button data-body="man">男身</button><button data-body="woman">女身</button></div>
+      <button class="wr-x" aria-label="关闭" autofocus>×</button></div>
+    <div class="wr-main">
+     <div class="glass">
+      <div class="mirror" tabindex="0" role="group" aria-label="试衣镜，拖动或按左右键旋转，按下 Home 回正">
+       ${screen}<canvas aria-hidden="true"></canvas>
+       <button class="reset-view">回正</button><button class="change-view">近看</button>
+       <div class="wr-wait" role="status"><span>正在加载化身…</span><button class="retry" hidden>重试</button></div>
+      </div>
+      <div class="poses" role="group" aria-label="试演动作"><small>拖动旋转</small><button data-motion="idle">站立</button><button data-motion="walk">行走</button><button data-motion="pray">合掌</button><button data-motion="bow">跪拜</button></div>
+     </div>
+     <div class="closet">${rows.map(([key,title,...items],i)=>`<div class="wr-row" role="group" aria-label="${title}">
+      <span>${title}</span>${items.map((name,j)=>`<button data-part="${key}" data-index="${j}"><i style="background:${i?palette[i][j]:'linear-gradient(90deg,'+palette[i][j]+')'}"></i>${name}</button>`).join('')}</div>`).join('')}</div>
+    </div>
+    <div class="wr-foot"><p class="wr-note" role="status" aria-live="polite"></p><button class="wr-monk"></button><button class="wr-save"></button></div>
+   </div>`;
+   const get=s=>dialog.querySelector(s),all=s=>[...dialog.querySelectorAll(s)];
+   const mirror=get('.mirror'),canvas=get('canvas'),note=get('.wr-note'),save=get('.wr-save'),secondary=get('.wr-monk');
+   const wait=get('.wr-wait'),retry=get('.retry'),zoom=get('.change-view'),reset=get('.reset-view');
+   const slots=all('[data-part]'),bodies=all('[data-body]'),poses=all('[data-motion]');
+   const guide=!atWell&&typeof options.guide==='function';
+   get('.bodies').hidden=!!adult&&!atWell;
+   secondary.hidden=!guide&&!(adult&&atWell);
+   get('.wr-foot').dataset.return=String(!secondary.hidden);
+   function release(){
+    avatar?.dispose();avatar=null;ready=false;
    }
    function dispose(){
-     if(done)return;
-     done=true;
-     if(sources.has(body.material))body.material=sources.get(body.material);
-     for(const m of overlays.values())m.dispose();
-     overlays.clear();sources.clear();
+    if(current!==session)return;
+    current=null;sequence++;cancelAnimationFrame(frame);release();
+    if(renderer){renderer.dispose();renderer.forceContextLoss?.();renderer=null;}
+    if(dialog.open)dialog.close?.();
+    dialog.remove();
+    if(previous?.isConnected)previous.focus?.({preventScroll:true});
+    options.onClose?.();
    }
-   return {apply,dispose};
+   function center(){yaw=0;}
+   const session={close:dispose,reset:center};
+   current=session;
+   function refresh(){
+    const style=encode(draft[sex]),change=sex!==adult,locked=change&&(!atWell||merit<600);
+    const press=(b,value)=>b.setAttribute('aria-pressed',String(value));
+    for(const b of slots){
+     const {part,index}=b.dataset;
+     press(b,part==='set'?style===121*Number(index):draft[sex][part]===Number(index));
+    }
+    for(const b of bodies)press(b,b.dataset.body===sex);
+    for(const b of poses)press(b,b.dataset.motion===motion);
+    for(const b of [...slots,...bodies,...poses])b.disabled=busy||returning;
+    get('.wr-x').disabled=secondary.disabled=busy;
+    mirror.dataset.near=String(near);zoom.textContent=near?'全身':'近看';
+    reset.hidden=zoom.hidden=!ready;
+    secondary.textContent=guide?'古井引路':returning?'取消':'切回小沙弥';
+    save.hidden=!adult&&!atWell;
+    save.disabled=busy||(!returning&&(locked||!ready||(!change&&style===initial)));
+    save.textContent=busy?'保存中…':returning?'确认切回':change?'确认转生':style===initial?'已穿戴':'保存搭配';
+    note.dataset.error=String(!!error);
+    note.textContent=error||(returning?'切回小沙弥后，功德和僧衣都会保留。':
+     !atWell&&!adult?'可先试穿。大殿前沿石路直行，过草地到古井。':
+     locked?'功德 '+merit+' / 600，尚差 '+(600-merit)+' 点可转生。':
+     change?'功德 '+merit+' / 600　转生不消耗功德。':
+     online?'确认搭配后，同房玩家也能看见。':'搭配保存在本机。');
+   }
+   function fail(message){
+    cancelAnimationFrame(frame);frame=0;release();canvas.hidden=true;
+    wait.hidden=false;get('.wr-wait span').textContent=message;retry.hidden=false;refresh();
+   }
+   function paint(now){
+    if(current!==session||!avatar)return;
+    frame=requestAnimationFrame(paint);
+    if(document.hidden||now-last<1000/30)return;
+    const w=mirror.clientWidth,h=mirror.clientHeight;
+    if(!w||!h)return;
+    try{
+     if(lastWidth!==w||lastHeight!==h){
+      lastWidth=w;lastHeight=h;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8,Math.sqrt(420000/(w*h))));
+      renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+     }
+     const dt=Math.min(.09,(now-last)/1000);last=now;
+     const female=sex==='woman',height=female?1.68:1.8;
+     const visible=near?Math.max(.63,.42/camera.aspect):Math.max(height/.802,(motion==='bow'?1.26:.94)/camera.aspect);
+     const focus=near?height-.14:height*.507;
+     camera.position.set(0,focus+(near?.015:.075),visible/(2*Math.tan(camera.fov*Math.PI/360)));
+     camera.lookAt(0,focus,0);
+     avatar.root.rotation.y=yaw;
+     if(motion==='bow'){
+      // Use the same kneel, bow and rise phases as the temple mat.
+      bowTime=(bowTime+dt)%6.4;
+      avatar.update(dt,'pray',0,{progress:bowTime/6.4});
+     }else avatar.update(dt,motion,motion==='walk'?2.15:0);
+     renderer.render(scene,camera);
+     if(!ready){ready=true;wait.hidden=true;canvas.hidden=false;refresh();}
+    }catch{fail('试衣镜暂时不可用');}
+   }
+   async function load(next){
+    const tag=++sequence;
+    cancelAnimationFrame(frame);frame=0;release();sex=next;bowTime=0;
+    error='';returning=false;wait.hidden=false;retry.hidden=true;canvas.hidden=true;
+    get('.wr-wait span').textContent='正在加载化身…';refresh();
+    try{
+     const actor=await options.load(sex);
+     if(tag!==sequence){actor?.dispose();return;}
+     if(!actor)throw new Error('No actor');
+     avatar=actor;
+     if(!renderer){
+      renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'low-power'});
+      renderer.setClearColor(0,0);
+      scene=new T.Scene();camera=new T.PerspectiveCamera(29,1,.04,15);
+      const key=new T.DirectionalLight(0xffefd7,2.1),rim=new T.DirectionalLight(0xffe6bc,1.12);
+      key.position.set(-3,4,4);rim.position.set(2,2,-3);
+      scene.add(new T.HemisphereLight(0xfff8ec,0xc0c7c3,1.92),key,rim);
+     }
+     avatar.dress.apply(draft[sex]);scene.add(avatar.root);
+     last=0;frame=requestAnimationFrame(paint);
+    }catch{if(tag===sequence)fail('化身加载失败');}
+   }
+   for(const b of bodies)b.onclick=()=>{if(b.dataset.body!==sex)load(b.dataset.body);};
+   for(const b of slots)b.onclick=()=>{
+    const {part,index}=b.dataset;
+    if(part==='set')draft[sex]=unpack(121*Number(index));else draft[sex][part]=Number(index);
+    near=part==='hair'||part==='makeup';
+    if(near){center();motion='idle';}
+    error='';refresh();
+    try{avatar?.dress.apply(draft[sex]);}catch{fail('试穿失败');}
+   };
+   for(const b of poses)b.onclick=()=>{motion=b.dataset.motion;bowTime=0;near=false;refresh();};
+   secondary.onclick=()=>{
+    if(guide){dispose();options.guide();return;}
+    error='';returning=!returning;refresh();
+   };
+   save.onclick=async()=>{
+    if(save.disabled||busy)return;
+    const picked=returning?'':sex,style=returning?0:encode(draft[sex]);
+    busy=true;error='';refresh();
+    let ok=false;
+    try{ok=await options.save(picked,style);}catch{}
+    if(current!==session)return;
+    if(ok){dispose();return;}
+    busy=false;error=picked===adult?'搭配未保存，请稍后重试。':'未能切换，请在井边站稳后重试。';refresh();
+   };
+   function dismiss(){if(!busy)dispose();}
+   dialog.oncancel=e=>{e.preventDefault();dismiss();};
+   dialog.onkeydown=e=>{
+    e.stopPropagation();
+    if(e.key==='Escape'){e.preventDefault();dismiss();}
+    if(e.target!==mirror)return;
+    if(['ArrowLeft','ArrowRight','Home'].includes(e.key)){
+     e.preventDefault();
+     if(e.key==='Home')center();else yaw+=(e.key==='ArrowRight'?1:-1)*Math.PI/8;
+    }
+   };
+   get('.wr-x').onclick=dismiss;
+   retry.onclick=()=>load(sex);
+   zoom.onclick=()=>{near=!near;if(near)motion='idle';refresh();};
+   reset.onclick=center;
+   mirror.onpointerdown=e=>{
+    if(e.button!==0||!ready||e.target!==mirror)return;
+    drag={id:e.pointerId,x:e.clientX};mirror.setPointerCapture(e.pointerId);
+   };
+   mirror.onpointermove=e=>{
+    if(e.pointerId!==drag?.id)return;
+    yaw+=(e.clientX-drag.x)*.019;drag.x=e.clientX;
+   };
+   mirror.onpointerup=mirror.onpointercancel=mirror.onlostpointercapture=()=>{drag=null;};
+   canvas.addEventListener('webglcontextlost',e=>{
+    if(current!==session)return;
+    e.preventDefault();sequence++;lastWidth=lastHeight=0;fail('试衣镜已暂停');
+   });
+   canvas.addEventListener('webglcontextrestored',()=>{
+    if(current===session)load(sex);
+   });
+   (document.fullscreenElement||document.body).append(dialog);
+   if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');
+   load(sex);return true;
+  }
+  return {open,close,isOpen:()=>!!current,reset:()=>current?.reset()};
  }
- window.TempleStyling={create};
+ window.TempleRebirthUI={create};
 })();
 ;
-/* 古井转生 — two independently rigged adult avatars.
-   Source models CC0, Grab3D characters/man-base-character and woman-base-character.
-   Permanently dressed scans are loaded only for a selected character or a nearby visitor. */
+/* Rigged models from Grab3D, CC0, characters/man-base-character and woman-base-character.
+   The well changes the visible actor only. The original controller continues
+   to own position, activities, merit, movement acknowledgements and mounts. */
 (function(){
-'use strict';
-const known=s=>s==='man'||s==='woman';
-const styleNo=n=>Number.isSafeInteger(n)&&n>=0&&n<=242?n:0;
-const fields=['top','bottom','shoes','hair','makeup'];
-const unpack=n=>Object.fromEntries(fields.map((f,i)=>[f,Math.floor(styleNo(n)/3**i)%3]));
-const pack=v=>fields.reduce((n,f,i)=>n+v[f]*3**i,0);
-const names=[['上衣','背心','青碧交领','杏黄交领'],['下装','短裤','青黛长裤','赭色九分裤'],['鞋履','赤足','碧边布鞋','棕色短靴'],['发色','原色','墨黑','栗棕'],['面妆','素颜','清透','暖妆']];
-const catalog=new Map();
-async function prepare(T,sex){
- if(!known(sex))return null;
- if(!catalog.has(sex))catalog.set(sex,window.TempleGLB.load('assets/temple-'+sex+'-118.glb').catch(e=>{catalog.delete(sex);throw e}));
- const g=await catalog.get(sex),scene=window.TempleGLTFLoader.cloneScene(g.scene);
- const local=[];
- scene.traverse(m=>{if(!m.isMesh)return;const clone=mat=>{const c=mat.clone();local.push(c);return c};m.material=Array.isArray(m.material)?m.material.map(clone):clone(m.material)});
- const actor=window.TempleRebirthAvatar.create(T,{scene,animations:g.animations},sex);
- const dress=window.TempleDress.create(T,actor,sex),style=window.TempleStyling.create(T,actor,sex);
- let styled=-1;
- return {actor,sex,wear(n){
-   n=styleNo(n);if(n===styled)return;const set=unpack(n);
-   dress.apply(set);style.apply(set);styled=n
- },release(){
-   style.dispose();dress.dispose();actor.root.removeFromParent();
-   actor.root.traverse(m=>{if(m.skeleton)m.skeleton.dispose();if(m.isInstancedMesh){m.geometry.dispose();m.material.dispose();m.dispose?.()}});
-   for(const mat of local)mat.dispose();
-   actor.root.clear()
- }};
-}
-function create({T,game,scene,player,camera,can,clear,net,score,height,blocked,toast,offline,ring,bell,roomNow}){
- const peers=new WeakMap(),p=player.root.position;
- let bridge=null,form=null,style=0,mode='',turn=0,ritual=null,playing=null,draft=0,dirty=false;
- const isOffline=()=>!!offline?.();
- const localKey='quiet-temple-well-body-v1';
- const restore=()=>{try{return JSON.parse(localStorage.getItem(localKey)||'null')}catch{return null}};
- function adopt(next,n){
-   if(next||bridge){bridge??=window.TempleBodyBridge.create(T,player);bridge.use(next?.actor||null);bridge.setHidden(false)}
-   if(form!==next)form?.release();form=next;style=styleNo(n);form?.wear(style)
- }
- let desired=null,failure=0,restoring=false;
- function profile(q){
-  if(q&&['','man','woman'].includes(q.adult))desired={adult:q.adult,adultStyle:styleNo(q.adultStyle)};
- }
- function reinstate(){
-   if(!desired||mode||restoring||failure>performance.now())return;
-   const q=desired;desired=null;
-   if(q.adult===(form?.sex||'')){style=q.adultStyle;form?.wear(style);return}
-   if(!q.adult){adopt(null,0);return}
-   restoring=true;
-   prepare(T,q.adult).then(next=>{
-     if(mode||desired&&desired.adult!==q.adult)next.release();else adopt(next,q.adultStyle)
-   }).catch(()=>{failure=performance.now()+8000;desired??=q;toast('化身尚未载入，稍后自动重试')}).finally(()=>{restoring=false})
- }
- const near=()=>Math.hypot(p.x,p.z-118)<=3.3;
- const css=document.createElement('style');css.textContent=`
- #well-entry,#well-wardrobe{position:absolute;z-index:28;pointer-events:auto;font:600 15px/1.4 "Songti SC",serif;letter-spacing:.1em;cursor:pointer;background:linear-gradient(#28524a,#103a32);color:#fff0c8;border:1px solid #deb96d;border-radius:22px;padding:9px 16px;box-shadow:0 3px 14px #0003,inset 0 0 0 3px #153d36}
- #well-entry{bottom:28%;left:50%;transform:translateX(-50%);white-space:nowrap}#well-wardrobe{right:max(12px,env(safe-area-inset-right));top:31%;font-size:14px;padding:8px 13px}
- #well-dialog,#well-dialog *{box-sizing:border-box;font-family:"Songti SC","STSong",serif}
- #well-dialog{color:#fff2cf;background:linear-gradient(150deg,#244940fa,#0a2b27fc);padding:16px 21px;border-radius:19px;border:1px solid #cfb67d;box-shadow:0 18px 76px #03130d6b;width:min(410px,94vw);max-width:96vw;max-height:92dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;line-height:1.55;pointer-events:auto}
- #well-dialog::backdrop{background:#071d1877}
- #well-dialog[data-fit=yes]{margin:auto max(2vw,env(safe-area-inset-right)) auto auto;width:min(341px,44vw);padding:10px 13px}
- #well-dialog[data-fit=yes]::backdrop{background:#0000}
- #well-dialog h2{margin:0 0 6px;text-align:center;letter-spacing:.18em;color:#ffe9ac;font-weight:600;font-size:21px}
- #well-dialog p{font-size:14px;margin:6px auto 13px;color:#eddfbb;text-align:center}
- #well-dialog button{appearance:none;display:block;cursor:pointer;pointer-events:auto;font-size:15px;letter-spacing:.04em;border:1px solid #bda56aab;border-radius:10px;padding:10px 5px;background:#d1be8212;color:#fff4d2;min-height:34px;width:100%;margin:7px 0}
- #well-dialog button:disabled{opacity:.55}#well-dialog button:hover{border-color:#ffe6a5}
- #well-dialog .accept,#well-dialog [aria-pressed=true]{color:#1d3d34;background:#efd299}
- #well-dialog .pickline{display:flex;align-items:center;gap:4px;margin:6px 0}#well-dialog .pickline b{font-size:13px;font-weight:500;flex:0 0 2.4em}
- #well-dialog .pickline button{flex:1;font-size:13px;letter-spacing:0;padding:5px 0;white-space:nowrap;margin:0}
- #well-dialog .well-foot{display:flex;gap:9px}
- #well-dialog [data-wait]{padding:14px 0;text-align:center}
- #well-wardrobe[hidden],#well-entry[hidden],#well-dialog:not([open]){display:none!important}
- @media(max-width:610px) and (orientation:portrait){
- #well-dialog[data-fit=yes]{margin:auto auto max(8px,env(safe-area-inset-bottom)) auto;width:min(375px,96vw);max-height:50dvh;padding:8px 10px}
- #well-dialog h2{font-size:17px}#well-dialog .pickline{margin:4px 0}#well-dialog button{min-height:31px}}
- @media(max-height:460px){#well-dialog h2{font-size:16px}#well-dialog .pickline{margin:3px 0}#well-dialog button{font-size:13px;min-height:30px;padding:5px}#well-entry{bottom:22%}}
- `;document.head.appendChild(css);
- function button(label,fn,host=dialog){
-  const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=e=>{e.preventDefault();e.stopPropagation();fn()};host.appendChild(b);return b
- }
- const dialog=document.createElement('dialog');dialog.id='well-dialog';dialog.setAttribute('aria-label','古井转生与衣装');game.appendChild(dialog);
- const entry=button('秽土转生',openWell,game);entry.id='well-entry';entry.hidden=true;
- const gear=button('衣装',openFit,game);gear.id='well-wardrobe';gear.hidden=true;
- function renderSheet(title,sub){
-  dialog.dataset.fit=mode==='fit'?'yes':'no';dialog.replaceChildren();
-  const h=document.createElement('h2');h.textContent=title;dialog.appendChild(h);
-  if(sub){const label=document.createElement('p');label.textContent=sub;dialog.appendChild(label)}
-  if(!dialog.open)dialog.showModal()
- }
- function dismiss(){
-  if(mode==='waiting'||mode==='playing')return;
-  if(mode==='fit')form?.wear(style);
-  mode='';dirty=false;turn++;if(dialog.open)dialog.close();clear()
- }
- dialog.oncancel=e=>{e.preventDefault();dismiss()};
- dialog.onclose=()=>{if(!dialog.open&&(mode==='choose'||mode==='fit'))dismiss()};
- const available=()=>can()&&!mode&&!restoring&&!document.querySelector('dialog[open]');
- function openWell(){
-  if(!available()||!near())return;
-  clear();mode='choose';
-  const m=score(),remaining=Math.max(0,600-m);
-  renderSheet('古井 · 秽土转生',remaining?'当前功德 '+m+'，还差 '+remaining+' 功德':'累计 '+m+' 功德 · 转生不扣除功德');
-  if(!remaining){
-   if(form?.sex!=='man')button('转为男身',()=>change('man',0));
-   if(form?.sex!=='woman')button('转为女身',()=>change('woman',0))
+ 'use strict';
+ const forms=['','man','woman'],soloKey='quiet-temple-well-body-v1';
+ const valid=n=>Number.isInteger(n)&&n>=0&&n<=242;
+ const unpack=n=>({top:n%3,bottom:Math.floor(n/3)%3,shoes:Math.floor(n/9)%3,hair:Math.floor(n/27)%3,makeup:Math.floor(n/81)%3});
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
+ const turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
+ function create(T,{world,player,camera,network,merit,solo=false,ready,lock,notify,bell}){
+  const models=new Map(),templates=window.TempleRebirthAvatar;
+  const ui=window.TempleRebirthUI.create(T);
+  const local={actor:player,sex:'',style:0};
+  const pos=player.root.position;
+  const distance=()=>Math.hypot(pos.x,pos.z-118);
+  const near=()=>distance()<=3.25;
+  const localName='云裳衣柜';
+  // The familiar wardrobe shortcut follows the current form. The full
+  // profile still offers the original monk wardrobe at any time.
+  document.addEventListener?.('click',event=>{
+   if(local.sex&&event.target.closest?.('.wardrobe-shortcut')){
+    event.preventDefault();event.stopPropagation();open();
+   }
+  },true);
+  let pending=false,serverProfile=null,button=null,marker=null,nextHint=0,showHint=false;
+  const hold=e=>{if(local.fx){e.preventDefault();e.stopImmediatePropagation();}};
+  for(const name of ['pointerdown','click','touchstart','keydown'])window.addEventListener?.(name,hold,{capture:true,passive:false});
+  async function load(sex){
+   if(!sex||!forms.includes(sex))throw Error('Unknown adult');
+   if(!models.has(sex)){
+    const request=window.TempleGLB.load('assets/temple-'+sex+'-118.glb').catch(e=>{models.delete(sex);throw e;});
+    models.set(sex,request);
+   }
+   const source=await models.get(sex),avatar=templates.spawn(T,source,sex);
+   try{avatar.dress=window.TempleDress.create(T,avatar,sex);}
+   catch(e){avatar.dispose();throw e;}
+   const release=avatar.dispose;
+   let disposed=false;
+   avatar.dispose=()=>{if(disposed)return;disposed=true;avatar.dress.dispose();release();};
+   return avatar;
   }
-  if(form)button('还原小和尚',()=>change('',0));
-  button('离开古井',dismiss)
- }
- function openFit(){
-  if(!form||!available())return;
-  clear();mode='fit';draft=style;drawOptions()
- }
- function drawOptions(){
-  renderSheet('更衣梳妆','');
-  const items=unpack(draft);
-  for(const [i,[title,...choices]] of names.entries()){
-   const row=document.createElement('div');row.className='pickline';
-   const label=document.createElement('b');label.textContent=title;row.appendChild(label);dialog.appendChild(row);
-   for(const [k,name] of choices.entries()){
-    const b=button(name,()=>{items[fields[i]]=k;draft=pack(items);dirty=true;form.wear(draft);
-     for(const e of row.querySelectorAll('button'))e.setAttribute('aria-pressed',String(e===b))
-    },row);
-    b.setAttribute('aria-pressed',String(items[fields[i]]===k))
+  function finish(state){
+   const fx=state.fx;
+   if(!fx)return;
+   fx.model.dispose();state.fx=null;
+   if(state.avatar){state.avatar.root.position.set(0,0,0);state.avatar.root.rotation.set(0,0,0);}
+   state.bridge?.setHidden(false);
+   if(state===local){lock(false);notify('已化身，随时可在菜单里换装');}
+  }
+  function remove(r){
+   const state=r.bodyState;
+   if(!state)return;
+   state.dead=true;finish(state);
+   state.bridge?.dispose();state.avatar?.dispose();r.bodyState=null;
+  }
+  function change(state,sex,style,avatar){
+   if(state.fx)finish(state);
+   if(sex){
+    avatar.dress.apply(unpack(style));
+    state.bridge??=window.TempleBodyBridge.create(T,state.actor);
+    state.bridge.use(avatar);
+   }else{
+    state.bridge?.dispose();state.bridge=null;
+   }
+   if(state.avatar!==avatar)state.avatar?.dispose();
+   state.wasMonk=!state.sex;state.avatar=avatar;state.sex=sex;state.style=style;
+  }
+  function sync(state,sex,style,now){
+   if(!forms.includes(sex))return;
+   if(!valid(style))style=0;
+   state.desired=sex;state.choice=style;
+   if(sex===state.sex){
+    if(style!==state.style){state.style=style;state.avatar?.dress.apply(unpack(style));}
+    return;
+   }
+   if(!sex){change(state,'',0,null);return;}
+   if(state.loading||now<(state.retry||0))return;
+   state.loading=true;
+   load(sex).then(a=>{
+    if(state.dead||state.desired!==sex){a.dispose();return;}
+    change(state,sex,state.choice,a);
+   }).catch(()=>{
+    state.retry=performance.now()+8000;
+    if(state===local)notify('化身模型加载中断，将自动重试');
+   }).finally(()=>{state.loading=false;});
+  }
+  function profile(p){
+   if(!p||!forms.includes(p.adult))return;
+   serverProfile={adult:p.adult,adultStyle:valid(p.adultStyle)?p.adultStyle:0};
+   if(!pending)sync(local,serverProfile.adult,serverProfile.adultStyle,performance.now());
+  }
+  if(solo){try{profile(JSON.parse(localStorage.getItem(soloKey)));}catch{}}
+  function begin(state,root,start){
+   // Walk out tangentially to the rim. Animate in the actor's local space
+   // so the server and collisions never see a fictional step through the well.
+   const p=root.position,a=Math.atan2(p.x,p.z-118)+Math.PI*.5;
+   const model=window.TempleRebirthRitual.create(T,world.scene);
+   state.bridge.setHidden(true,state.wasMonk);
+   model.play(p.x-.71*Math.sin(a),p.y,p.z-.71*Math.cos(a),a);
+   state.fx={model,start,angle:a,position:p.clone(),chime:false};
+   if(state===local){lock(true);bell();}
+  }
+  function animate(state,root,dt,now){
+   const fx=state.fx;
+   if(!fx){state.bridge?.update(dt);return;}
+   const age=Math.max(0,(now-fx.start)/1000);
+   if(age>=5.85||fx.position.distanceToSquared(root.position)>1){
+    finish(state);state.bridge?.update(dt);return;
+   }
+   fx.model.update(age);state.bridge.setHidden(age<2.85,state.wasMonk&&age<1);
+   const body=state.avatar.root;
+   const offset=.71*(clamp((age-4.39)/.56)-1);
+   const a=turn(fx.angle-root.rotation.y);
+   body.position.set(offset*Math.sin(a),0,offset*Math.cos(a));
+   body.rotation.y=a*(1-ease((age-5.0)/.84));
+   state.avatar.update(dt,age>=4.37&&age<4.96?'walk':'idle',1.28);
+   if(state===local&&age>=3.2&&!fx.chime){fx.chime=true;bell();}
+  }
+  async function save(sex,style){
+   if(pending||!forms.includes(sex)||!valid(style))return false;
+   const transform=sex!==local.sex;
+   if(transform&&(!near()||(sex&&merit()<600)))return false;
+   if(!solo&&(!network()?.status.connected||network()?.status.rebirthProtocol!==1)){
+    notify('房间正在重连，请稍后保存');return false;
+   }
+   pending=true;
+   let fresh=null;
+   try{
+    if(sex&&transform)fresh=await load(sex);
+    if(solo){
+     localStorage.setItem(soloKey,JSON.stringify({adult:sex,adultStyle:style}));
+    }else if(!await network().rebirth(sex,style))return false;
+    serverProfile={adult:sex,adultStyle:style};
+    local.desired=sex;local.choice=style;
+    if(transform){
+     change(local,sex,style,fresh);fresh=null;
+     if(sex){
+      if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)notify('化身已保存');
+      else begin(local,player.root,performance.now());
+     }else notify('已恢复小沙弥，原有法衣已保留');
+    }else{local.avatar?.dress.apply(unpack(style));local.style=style;notify('已换上新装');}
+    return true;
+   }catch(e){notify('换装未完成，请稍后重试');return false;}
+   finally{
+    fresh?.dispose();pending=false;
+    if(serverProfile)profile(serverProfile);
    }
   }
-  const ends=document.createElement('div');ends.className='well-foot';dialog.appendChild(ends);
-  button('取消',dismiss,ends);button('恢复基础装',()=>{draft=0;dirty=true;form.wear(0);drawOptions()},ends);
-  button('穿好',()=>{if(!dirty||draft===style)dismiss();else change(form.sex,draft,true)},ends).className='accept'
- }
- function prompt(){
-   const ok=available();
-   entry.hidden=!(ok&&near());gear.hidden=!(ok&&form);
- }
- async function change(sex,n,clothes=false){
-  if(!['fit','choose'].includes(mode))return;
-  if(!clothes&&(!near()||sex&&score()<600)){dismiss();return}
-  const id=++turn;
-  mode='waiting';renderSheet(clothes?'整理衣装':'古井转生',clothes?'正在保存搭配…':'正在准备化身…');
-  let next=null;
-  try{
-   if(!clothes&&sex)next=await prepare(T,sex);
-   if(id!==turn){next?.release();return}
-   if(!clothes&&!near())throw Error('请回到古井旁再转生');
-   if(!isOffline()){
-     const server=net();
-     if(!server?.status?.rebirthProtocol)throw Error('房间暂未连接转生服务，请重新进入房间');
-     if(!await server.rebirth(sex,n))throw Error(clothes?'衣装未保存，请稍后重试':'请在井边站稳，距上次转生至少八秒再试')
-   }else{try{localStorage.setItem(localKey,JSON.stringify({adult:sex,adultStyle:n}))}catch{}}
-   if(id!==turn){next?.release();return}
-   desired=null;dialog.close();clear();
-   if(clothes){style=n;form.wear(style);mode='';toast('衣装已换好');return}
-   if(!sex){adopt(null,0);mode='';toast('已还原小和尚');return}
-   const yaw=Math.atan2(p.x,p.z-118);
-   ritual??=window.TempleRebirthRitual.create(T,scene);
-   bridge??=window.TempleBodyBridge.create(T,player);
-   playing={x:p.x,z:p.z,a:yaw,from:player.root.rotation.y,t:0,next,n,step:0};
-   mode='playing';ritual.play(p.x,height(p.x,p.z),p.z,yaw);if(ring)ring.visible=false;bell?.()
-  }catch(e){
-   next?.release();form?.wear(style);mode='';if(dialog.open)dialog.close();
-   toast(e.message?.startsWith('请')||e.message?.startsWith('房间')||e.message?.startsWith('衣装')?e.message:'化身载入失败，原形象和功德已保留')
+  function open(){
+   if(ui.isOpen()||local.fx||pending)return;
+   if(!ready()){notify('请先停下当前动作，再打开衣柜');return;}
+   document.getElementById('temple-menu')?.removeAttribute('open');
+   document.dispatchEvent(new Event('temple-ui-open'));
+   lock(true);
+   ui.open({atWell:near(),adult:local.sex,style:local.style,merit:merit(),online:!solo,load,save,
+    guide(){showHint=true;nextHint=0;},onClose(){if(!local.fx)lock(false);}});
   }
- }
- const clamp=x=>Math.min(1,Math.max(0,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x));
- function control(dt,time){
-  if(!mode)return false;
-  if(!playing){player.pose(time,false);return true}
-  const q=playing,t=q.t+=dt;
-  const delta=q.a-q.from;
-  player.root.rotation.y=q.from+Math.atan2(Math.sin(delta),Math.cos(delta))*smooth(t/.62);
-  ritual.update(t);
-  if(t>=1&&q.step===0){bridge.setHidden(true);q.step=1}
-  if(t>=2.85&&q.step===1){adopt(q.next,q.n);q.next=null;q.step=2}
-  const walk=t>=4.4&&t<5;
-  player.pose(time,walk,t<1?.16*smooth(t/.65):null);
-  if(t>=4.4&&t<=5.08){
-   const d=.72*clamp((t-4.4)/.6),x=q.x+d*Math.sin(q.a),z=q.z+d*Math.cos(q.a);
-   if(!blocked(x,z))p.set(x,height(x,z),z)
+  // Always keep the existing on-screen controls for touch players.
+  const host=document.getElementById('game');
+  function direct(id,title,css){
+   const b=document.createElement('button');b.type='button';b.id=id;b.textContent=title;
+   b.style.cssText='position:absolute;z-index:28;pointer-events:auto;font:600 14px/1.45 serif;letter-spacing:.08em;cursor:pointer;background:linear-gradient(#28524a,#103a32);color:#fff0c8;border:1px solid #deb96d;border-radius:22px;padding:8px 14px;box-shadow:0 3px 14px #0003,inset 0 0 0 3px #153d36;'+css;
+   b.hidden=true;b.addEventListener('click',open);host.appendChild(b);return b;
   }
-  if(t>=5.85){ritual.stop();playing=null;mode='';if(ring)ring.visible=true;clear();toast('转生完成 · 可点「衣装」更换搭配')}
-  return true
- }
- function view(){
-   if(mode!=='fit'&&!playing)return false;
-   const fit=mode==='fit',vertical=innerWidth<=610&&innerHeight>innerWidth;
-   const a=fit?player.root.rotation.y+.18:playing.a+.26;
-   const d=(fit?1.27:1.64)/Math.tan(camera.fov*Math.PI/360)*Math.max(1,.51/camera.aspect);
-   const shift=fit&&!vertical?d*camera.aspect*Math.tan(camera.fov*Math.PI/360)*.38:0;
-   const x=p.x+shift*Math.cos(a),z=p.z-shift*Math.sin(a);
-   const aim=fit?(vertical?.23:.91):.87+.22*smooth(playing.t/2);
-   camera.position.set(x+Math.sin(a)*d,p.y+aim+.58,z+Math.cos(a)*d);
-   camera.lookAt(x,p.y+aim,z);camera.updateMatrixWorld();return true
- }
- function update(dt){
-   reinstate();if(bridge)bridge.update(dt);
- }
- function peerPose(peer,q){
-   if(!peer||!q||!['man','woman',''].includes(q.adult))return;
-   peer.rebirthStyle=styleNo(q.adultStyle);peer.rebirthKind=q.adult;
-   if(q.rebirth)peer.rebirthStart=q.rebirth
- }
- function drop(actor){
-   const state=peers.get(actor);if(!state)return;
-   state.gone=true;state.bridge.dispose();state.outfit?.release();state.waiting?.release();state.ritual?.dispose();peers.delete(actor)
- }
- function peerTick(peer,actor,dt){
-   if(!actor?.root)return;
-   const sex=peer.rebirthKind;
-   if(!sex){if(sex==='')drop(actor);return}
-   let state=peers.get(actor);
-   if(!state){
-    if(!actor.root.visible||camera.position.distanceToSquared(peer.anchor?.position||actor.root.position)>42*42)return;
-    state={bridge:window.TempleBodyBridge.create(T,actor),pending:false,next:0};peers.set(actor,state)
+  const entry=direct('well-entry','古井转生','bottom:28%;left:50%;transform:translateX(-50%);white-space:nowrap');
+  const gear=direct('well-wardrobe','衣装','top:31%;right:max(12px,env(safe-area-inset-right))');
+  function menu(){
+   if(button?.isConnected)return;
+   const slot=document.querySelector('#temple-menu .clean-menu-utility')||document.querySelector('#temple-menu > div');
+   if(!slot)return;
+   button=document.createElement('button');button.id='well-closet-menu';button.type='button';button.textContent=localName;
+   button.style.cssText='color:#ffdc91;background:#3e3426;border:1px solid #a68a57;border-radius:6px;justify-content:center;cursor:pointer;padding:7px';
+   button.addEventListener('click',open);slot.prepend(button);
+  }
+  const direction=new T.Vector3();
+  function guide(now,enabled){
+   if(now<nextHint)return;
+   nextHint=now+120;menu();
+   const available=enabled&&!pending&&!local.fx&&!ui.isOpen()&&ready()&&!document.getElementById('temple-menu')?.open;
+   entry.hidden=!(available&&near());
+   gear.hidden=!(available&&local.sex&&!near());
+   if(near())showHint=false;
+   if(!showHint||!enabled){if(marker)marker.hidden=true;return;}
+   if(!marker){
+    marker=document.createElement('button');marker.type='button';marker.title='停止古井引路';
+    marker.style.cssText='position:absolute;top:21%;left:50%;transform:translateX(-50%);pointer-events:auto;color:#ffe9b7;background:#241d16db;border:1px solid #c6a06688;padding:7px 15px;border-radius:24px;z-index:16;font:14px serif;cursor:pointer';
+    marker.innerHTML='<b style="display:inline-block;margin-right:8px">↑</b><span></span>　×';
+    marker.onclick=()=>{showHint=false;marker.hidden=true;};
+    document.getElementById('game').appendChild(marker);
    }
-   if(state.waiting&&state.waiting.sex!==sex){state.waiting.release();state.waiting=null}
-   if(state.outfit?.sex!==sex&&!state.pending&&!state.waiting&&performance.now()>=state.next){
-    state.pending=true;
-    prepare(T,sex).then(next=>{
-     if(state.gone||peer.rebirthKind!==sex){next.release();return}
-     const age=(roomNow()-(peer.rebirthStart||0))/1000;
-     if(state.ritual&&age>=0&&age<2.85){
-      state.waiting=next;next.actor.root.visible=false;actor.root.add(next.actor.root)
-     }else{state.bridge.use(next.actor);state.outfit?.release();state.outfit=next;next.wear(peer.rebirthStyle)}
-    }).catch(()=>{state.next=performance.now()+12000}).finally(()=>state.pending=false)
+   camera.getWorldDirection(direction);
+   const a=Math.atan2(-pos.x,pos.z-118)-Math.atan2(direction.x,-direction.z);
+   marker.firstChild.style.transform='rotate('+a+'rad)';
+   marker.querySelector('span').textContent='古井 · '+Math.ceil(distance())+' 米';
+   marker.hidden=false;
+  }
+  function update(dt,now,enabled){
+   if(!pending&&serverProfile&&local.sex!==serverProfile.adult)sync(local,serverProfile.adult,serverProfile.adultStyle,now);
+   animate(local,player.root,dt,now);guide(now,enabled);
+  }
+  function cameraView(){
+   if(!local.fx)return false;
+   const f=local.fx,t=(performance.now()-f.start)/1000;
+   const angle=f.angle-.34+.17*Math.sin(Math.PI*t/5.85);
+   const d=(4.12-.54*ease((t-3.8)/1.85))*Math.max(1,.64/camera.aspect);
+   camera.position.set(pos.x+Math.sin(angle)*d,pos.y+1.6,pos.z+Math.cos(angle)*d);
+   camera.lookAt(pos.x-.34*Math.sin(f.angle),pos.y+1.03,pos.z-.34*Math.cos(f.angle));camera.updateMatrixWorld();
+   return true;
+  }
+  function peer(r,p,serverTime){
+   if(!r||!p)return;
+   if(forms.includes(p.adult))r.adult=p.adult;
+   if(valid(p.adultStyle))r.adultStyle=p.adultStyle;
+   if(r.appearance){r.appearance.adult=r.adult;r.appearance.adultStyle=r.adultStyle;}
+   if(p.rebirth&&p.rebirth!==r.lastBirth){
+    r.lastBirth=p.rebirth;
+    r.birthTime=performance.now()-Math.max(0,(serverTime||Date.now())-p.rebirth);
    }
-   const pos=peer.anchor?.position||actor.root.position,t=(roomNow()-(peer.rebirthStart||0))/1000;
-   if(t>=0&&t<5.85&&Math.hypot(pos.x,pos.z-118)<4.4&&!peer.ride&&camera.position.distanceToSquared(pos)<18*18){
-    if(!state.ritual){state.ritual=window.TempleRebirthRitual.create(T,scene);state.ritual.play(pos.x,height(pos.x,pos.z),pos.z,Math.atan2(pos.x,pos.z-118))}
-    state.ritual.update(t);state.bridge.setHidden(t>=1&&t<2.85)
-   }else if(state.ritual){state.ritual.dispose();state.ritual=null;state.bridge.setHidden(false)}
-   if(state.waiting&&(!state.ritual||t>=2.85)){
-    state.bridge.use(state.waiting.actor);state.outfit?.release();state.outfit=state.waiting;state.waiting=null
+  }
+  function drawPeer(r,dt,now){
+   const actor=r.detail||r.actor;
+   if(!actor)return;
+   const root=r.anchor||actor.root;
+   if(r.bodyState&&r.bodyState.actor!==actor)remove(r);
+   if(!r.adult){r.birthTime=null;if(r.bodyState)remove(r);return;}
+   const d=camera.position.distanceToSquared(root.position);
+   if(!root.visible||d>75*75){if(r.bodyState?.fx)finish(r.bodyState);return;}
+   const state=r.bodyState??={actor,sex:'',style:0};
+   if(state.avatar&&!state.poseReady){r.nextPoseAt=0;state.poseReady=true;}
+   sync(state,r.adult,r.adultStyle,now);
+   if(!state.avatar)return;
+   if(!r.ride&&r.birthTime!=null&&now-r.birthTime<5800&&d<38*38&&r.action==='idle'&&
+       Math.hypot(root.position.x,root.position.z-118)<3.35&&state.sex===r.adult){
+    begin(state,root,r.birthTime);r.birthTime=null;
    }
-   state.outfit?.wear(peer.rebirthStyle);if(actor.root.visible)state.bridge.update(dt)
+   if(state.fx&&(r.ride||r.action!=='idle'))finish(state);
+   state.elapsed=(state.elapsed||0)+dt;
+   if(d<18*18||state.fx||now>=(state.tick||0)){
+    animate(state,root,Math.min(.2,state.elapsed),now);
+    state.elapsed=0;state.tick=now+(d<32*32?50:115);
+   }
+  }
+  return {near,open,profile,update,peer,remove,drawPeer,cameraView,
+   get active(){return !!local.fx;},get busy(){return !!local.fx||ui.isOpen()||pending;},
+   get state(){return {adult:local.sex,style:local.style,ritual:!!local.fx,open:ui.isOpen(),near:near()};}};
  }
- // While the lid is moving no other gesture can start a mount or open a second activity.
- const hold=e=>{if(playing){e.preventDefault();e.stopImmediatePropagation()}};
- for(const k of ['pointerdown','click','touchstart','keydown'])window.addEventListener?.(k,hold,{capture:true,passive:false});
- if(isOffline())profile(restore());
- return{profile,prompt,openWell,near,control,view,update,peerPose,peerTick,drop,get busy(){return !!mode},get active(){return !!form}}
-}
-window.TempleRebirth={create,unpack,pack};
+ window.TempleRebirth={create,unpack};
 })();
 ;
 (function () {
@@ -5511,6 +5982,15 @@ window.TempleRebirth={create,unpack,pack};
       },onNotice:message=>toast(t(message)) });
     // Crowd figures share geometry and draw calls. The nearest visible guests keep their
     // original scanned outfits; the remaining figures keep their own colors, motion and gear.
+    const rebirth=window.TempleRebirth.create(T,{world,player,camera,network:()=>network,merit:()=>stats.merit,solo:!onlineMode,
+      ready:()=>readyToPet()&&!care.active&&!villa.approaching&&!companions.transitioning,
+      lock(value){
+        profileOpen=value;isMoving=false;keys.clear();releaseLook();
+        if(value){motion?.reset();setOverview(0);}
+        nextPromptUpdate=0;
+      },
+      notify:toast,bell:()=>audio?.bell('complete')
+    });
     function createRemoteCrowd() {
       const batches = new Map();
       const material = new T.MeshLambertMaterial({vertexColors: true});
@@ -5551,9 +6031,11 @@ window.TempleRebirth={create,unpack,pack};
         [new T.BoxGeometry(.091,.50,.033),white,.018,.374,.28,1,1,1,0,0,-.44]]);
       batch('sleeve',200,[[cylinder(.093,.105,1),white,0,0,0,1,1,1]]);
       batch('hands',100,[ball(white,0,0,0,1,1,1)]);
-      batch('legs',100,[[cylinder(.089,.084,1),white,0,0,0,1,1,1]]);
+      batch('legs',200,[[cylinder(.089,.084,1),white,0,0,0,1,1,1]]);
       batch('shoes',100,[ball(white,0,0,0,.103,.065,.17)]);
-      batch('round',160,[ball(white,0,0,0,1,1,1)]);
+      batch('hair',50,[ball(0x342527,0,.056,-.014,.125,.133,.119),
+        ball(0x342527,0,.008,-.064,.118,.139,.092)]);
+      batch('round',260,[ball(white,0,0,0,1,1,1)]);
       batch('box',100,[[new T.BoxGeometry(1,1,1),white,0,0,0,1,1,1]]);
       batch('stick',150,[[cylinder(1,1,1,6),white,0,0,0,1,1,1]]);
       const part=(key,color,matrix)=>{const mesh=batches.get(key),i=mesh.count++;mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);};
@@ -5568,6 +6050,9 @@ window.TempleRebirth={create,unpack,pack};
       }
       const skinDefault=new T.Color('#d8a476'),shoeBrown=new T.Color('#68594b'),shoeIndigo=new T.Color('#404764');
       const gold=new T.Color('#d8ad59'),wood=new T.Color('#8c603c'),jade=new T.Color('#648b72'),paper=new T.Color('#ded0a5');
+      const outfits=[0x4b5161,0x297363,0xd4b586].map(v=>new T.Color(v));
+      const pants=[0x343243,0x153941,0x733e27].map(v=>new T.Color(v));
+      const shoes=[0xd8a476,0x142526,0x6a3826].map(v=>new T.Color(v));
       const cloudTrim=new T.Color('#f5dfa0');
       const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);};
       let figures=0;
@@ -5575,6 +6060,11 @@ window.TempleRebirth={create,unpack,pack};
         begin(){figures=0;for(const mesh of batches.values())mesh.count=0;},
         draw(r,clock,seatHeight,jumpHeight){
           figures++;const a=r.action,c=r.colors,phase=r.phase,wave=Math.sin((clock+phase)*(a==='run'?13.2:8.8));
+          const adult=!!r.appearance.adult,style=r.appearance.adultStyle||0;
+          const top=adult?outfits[style%3]:c.robe;
+          const lower=adult?pants[Math.floor(style/3)%3]:c.robe;
+          const feet=adult?shoes[Math.floor(style/9)%3]:null;
+          const hair=adult?Math.floor(style/27)%3:0;
           const t=a==='pray'?r.progress:0;
           const throwP=a==='shengbei'?Math.min(1,r.progress+(clock-(r.receivedAt??clock))/1.62):0;
           const throwGather=smooth(throwP/.22),throwDraw=smooth((throwP-.20)/.28),throwRelease=smooth((throwP-.48)/.18),throwRecover=smooth((throwP-.68)/.28);
@@ -5582,19 +6072,29 @@ window.TempleRebirth={create,unpack,pack};
           const bow=smooth((t-.30)/.18)*(1-smooth((t-.65)/.20));
           const join=a==='greet'?1:a==='incense'?.9:smooth(t/.16)*(1-smooth((t-.87)/.13));
           const sitting=['sit','read','tea'].includes(a),stride=a==='walk'||a==='run'?wave:0;
-          const hip=sitting?seatHeight:.46-.215*kneel+Math.abs(stride)*.024;
+          const hip=sitting?seatHeight+(adult?.105:0):(adult?.845-.50*kneel:.46-.215*kneel)+Math.abs(stride)*.024;
           const lean=bow*1.18+(a==='run'?.12:a==='woodfish'?.10:join*.03)+(a==='shengbei'?.04*throwDraw-.10*throwRelease+.025*throwRecover:0);
           transform.position.copy(r.anchor.position);transform.position.y+=jumpHeight;transform.quaternion.copy(r.anchor.quaternion);
-          if(r.lieBlend){transform.rotateX(-Math.PI*.5*smooth(r.lieBlend));transform.position.y+=.34*smooth(r.lieBlend);}
+          if(r.lieBlend){transform.rotateX(-Math.PI*.5*smooth(r.lieBlend));transform.position.y+=(adult?.19:.34)*smooth(r.lieBlend);}
           transform.scale.setScalar(1);transform.updateMatrix();worldMatrix.copy(transform.matrix);
           transform.position.set(0,hip,0);transform.rotation.set(lean,0,stride*.025);transform.updateMatrix();
           torsoMatrix.multiplyMatrices(worldMatrix,transform.matrix);
+          if(adult){
+            const h=r.appearance.adult==='woman'?.712:.778;
+            put('robe',top,torsoMatrix,0,0,0,.66,.97,.56);
+            put('sash',gold,torsoMatrix,0,0,0,.66,.97,.56);
+            put('head',c.skin||skinDefault,torsoMatrix,0,h,0,.35,.44,.38,join*.07);
+            put('hair',paper,torsoMatrix,0,h,0);
+            if(hair)put('round',hair===1?jade:gold,torsoMatrix,0,h+.164,-.044,hair===1?.061:.106,.071,.074);
+            r.headWorld.set(0,h,0).applyMatrix4(torsoMatrix);
+          }else{
           put('robe',c.robe,torsoMatrix,0,0,0);put('sash',c.sash,torsoMatrix,0,0,0);
           if(r.appearance.outfitId==='cloud'||r.appearance.outfitId==='golden')put('box',cloudTrim,torsoMatrix,-.103,.38,.274,.035,.42,.038,0,0,-.44);
           put('head',c.skin||skinDefault,torsoMatrix,0,.974,0,1,1,1,join*.07);
           r.headWorld.set(0,.974,0).applyMatrix4(torsoMatrix);
-          const gear=r.appearance.gear||{};
-          if(gear.neck==='gold'||r.appearance.goldBeads||gear.neck==='sandal')put('round',gear.neck==='gold'||r.appearance.goldBeads?gold:wood,torsoMatrix,0,.54,.222,.21,.066,.048);
+          }
+          const gear=adult?{}:r.appearance.gear||{};
+          if(!adult&&(gear.neck==='gold'||r.appearance.goldBeads||gear.neck==='sandal'))put('round',gear.neck==='gold'||r.appearance.goldBeads?gold:wood,torsoMatrix,0,.54,.222,.21,.066,.048);
           if(gear.waist==='pouch'||gear.waist==='jade')put('round',gear.waist==='jade'?jade:wood,torsoMatrix,.20,.13,.220,.078,.10,.046);
           for(const side of [-1,1]){
             const swing=side*stride;
@@ -5609,7 +6109,9 @@ window.TempleRebirth={create,unpack,pack};
             if(sitting){elbow.set(side*.26,.29,.17);palm.set(side*(a==='sit'?.22:.15),a==='sit'?.14:.39,.32);}
             if(a==='tea'&&side===1){palm.y+=.13*(1+Math.sin(clock*1.8));}
             if(a==='woodfish'&&side===1){palm.set(.2,.50+.17*Math.cos(clock*7),.44);}
-            segment('sleeve',c.robe,torsoMatrix,armTop,elbow);segment('sleeve',c.robe,torsoMatrix,elbow,palm,.86);
+            if(adult){armTop.x*=.8;elbow.x*=.89;if(!sitting&&!join&&!throwP&&a!=='woodfish')palm.y-=.162;}
+            const sleeve=adult&&style%3===0?c.skin:top;
+            segment('sleeve',sleeve,torsoMatrix,armTop,elbow,adult?.68:1);segment('sleeve',sleeve,torsoMatrix,elbow,palm,adult?.56:.86);
             put('hands',c.skin,torsoMatrix,palm.x,palm.y,palm.z,.058-.026*join,.077,.049);
             if(a==='woodfish'&&side===1){put('stick',wood,torsoMatrix,palm.x,palm.y,palm.z+.17,.018,.34,.018,Math.PI/2);put('round',wood,torsoMatrix,palm.x,palm.y,palm.z+.33,.072,.065,.075);}
             if(a==='tea'&&side===1)put('round',jade,torsoMatrix,palm.x,palm.y+.032,palm.z+.035,.054,.058,.054);
@@ -5617,7 +6119,16 @@ window.TempleRebirth={create,unpack,pack};
             const angle=sitting?-1.04:kneel*1.05+swing*(a==='run'?.69:.42)-(a==='jump'?.28:0);
             armTop.set(side*.135,hip+.015,0);
             palm.set(side*.135,Math.max(.07,hip-.39*Math.cos(angle)),.045-.36*Math.sin(angle));
-            segment('legs',c.robe,worldMatrix,armTop,palm);put('shoes',gear.feet==='indigo'?shoeIndigo:shoeBrown,worldMatrix,palm.x,palm.y,palm.z+.032);
+            if(adult){
+              const pitch=sitting?1.46:kneel?1.03*kneel:-angle;
+              elbow.set(side*.132,Math.max(.09,hip-.381*Math.cos(pitch)),.396*Math.sin(pitch));
+              palm.set(side*.138,Math.max(.058,elbow.y-.395*(1-kneel)),elbow.z+(sitting?.01:kneel?-.402*kneel:.03-.376*Math.sin(angle)));
+              segment('legs',lower,worldMatrix,armTop,elbow,.98);
+              segment('legs',Math.floor(style/3)%3===0?c.skin:lower,worldMatrix,elbow,palm,.83);
+              put('shoes',feet,worldMatrix,palm.x,palm.y,palm.z+.042,.79,.90,.85);
+            }else{
+              segment('legs',lower,worldMatrix,armTop,palm);put('shoes',gear.feet==='indigo'?shoeIndigo:shoeBrown,worldMatrix,palm.x,palm.y,palm.z+.032);
+            }
           }
           if(a==='read')put('box',paper,torsoMatrix,0,.40,.38,.38,.028,.24,-.22);
         },
@@ -5637,8 +6148,11 @@ window.TempleRebirth={create,unpack,pack};
       if(detailed){
         r.detail=TempleActors.create(T,{...r.appearance,gear:{...r.appearance.gear}});
         r.anchor.add(r.detail.root);
+        // Keep the last snapshot on the anchor, independent of LOD churn.
+        rebirth.peer(r,r.appearance,roomClockOffset===null?Date.now():performance.now()+roomClockOffset);
       }else{
-        rebirth.drop(r.detail);r.detail.root.removeFromParent();r.detail.dispose?.();r.detail=null;
+        rebirth.remove(r);
+        r.detail.root.removeFromParent();r.detail.dispose?.();r.detail=null;
       }
     }
     function chooseRemoteDetail(now) {
@@ -5654,8 +6168,11 @@ window.TempleRebirth={create,unpack,pack};
       for(const r of people)setRemoteDetail(r,selected.has(r));
     }
     function updateRemoteAppearance(r,p){
-      rebirth.peerPose(r,p);
       const a=r.appearance,colors=r.colors;
+      if(p.adult!==undefined){
+        a.adult=p.adult;a.adultStyle=p.adultStyle??0;a.rebirth=p.rebirth;
+        rebirth.peer(r,p,roomClockOffset===null?Date.now():performance.now()+roomClockOffset);
+      }
       const changed=['outfitId','robe','sash','skin','goldBeads'].some(k=>p[k]!==a[k])||
         ['feet','neck','waist'].some(k=>p.gear?.[k]!==a.gear?.[k]);
       if(!changed)return;
@@ -5672,11 +6189,12 @@ window.TempleRebirth={create,unpack,pack};
       const colors={robe:new T.Color(p.robe||'#939e98'),sash:new T.Color(p.sash||'#d5b963'),skin:new T.Color(p.skin||'#d8a476')};
       const r={anchor,detail:null,appearance:{...p,gear:{...p.gear}},colors,headWorld:new T.Vector3(),phase:remotes.size*.71,
         label,from:new T.Vector3(x,y,z),fromYaw:p.yaw??Math.PI,motionStart:0,motionMs:0,missingSince:null,streamAt:0,target:new T.Vector3(x,y,z),yaw:p.yaw??Math.PI,action:p.action||'idle',progress:p.progress||0,speech:null,inserted:false};
-      remotes.set(p.id,r);rebirth.peerPose(r,p);nextDetailCheck=0;
+      remotes.set(p.id,r);rebirth.peer(r,p,roomClockOffset===null?Date.now():performance.now()+roomClockOffset);nextDetailCheck=0;
     }
     function removeRemote(id){
       const r=remotes.get(id);if(!r)return;
       peerFlights.clear(r);
+      if(!r.detail)rebirth.remove(r);
       setRemoteDetail(r,false);r.anchor.removeFromParent();r.label.remove();r.speech?.element.remove();remotes.delete(id);nextDetailCheck=0;
       if(!remotes.size&&crowd){crowd.dispose();crowd=null;}
     }
@@ -5822,12 +6340,6 @@ window.TempleRebirth={create,unpack,pack};
       }
       return result;
     }
-    const rebirth=window.TempleRebirth.create({T,game:$('game'),scene:world.scene,player,camera,
-      net:()=>network,score:()=>stats.merit,height:groundHeight,blocked,toast,ring:playerRing,offline:()=>!onlineMode,
-      roomNow:()=>roomClockOffset===null?Date.now():performance.now()+roomClockOffset,
-      can:()=>started&&!paused&&!overview&&!flight.active&&(!onlineMode||network?.canRoam)&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&!companions.mountSubject&&!companions.transitioning&&!care.active&&!guide.isOpen&&!wishes.isOpen&&!network?.status.pendingComplete&&!$('temple-menu')?.open,
-      clear:()=>{releaseLook();keys.clear();isMoving=false;nextPromptUpdate=0;},bell:()=>audio?.bell('complete')
-    });
     const wishes=TempleWishRibbon.create(T,world.scene,navigation,toast,uploadedProps?.treeReady);
     function atWishTree(){
       return started&&!paused&&!profileOpen&&!prayer&&!rituals.active&&!motion?.busy&&!roomActivities?.isBusy&&!chess?.isBusy&&!companions.mountSubject&&wishes.near(player.root.position);
@@ -5841,7 +6353,6 @@ window.TempleRebirth={create,unpack,pack};
       if(retry)decor.retry(context);else decor.request(context);
     }
     function updatePrompt() {
-      rebirth.prompt();
       if(flight.active||rebirth.busy){
         roomActivities?.setEnabled(false);
         $('interact').disabled=$('practice').disabled=$('offer-incense').disabled=true;
@@ -5859,7 +6370,7 @@ window.TempleRebirth={create,unpack,pack};
       nearest = locateMat();
       const busy=!!prayer||!!rituals.active||!!roomActivities?.isBusy||!!chess?.isBusy||!!shengbei?.isAnimating||!!network?.status.pendingComplete;
       roomActivities?.setEnabled(!chess?.isBusy&&!companions.mountSubject&&started&&!paused&&!profileOpen&&!motion?.busy&&!prayer&&!rituals.active&&!network?.status.pendingComplete&&(!nearest||roomActivities.isBusy));
-      profilePanel?.setStarted(started&&!paused);profilePanel?.setBusy(busy||!network?.status.connected);
+      profilePanel?.setStarted(started&&!paused);profilePanel?.setBusy(busy||rebirth.busy||!network?.status.connected);
       const disconnected=onlineMode&&!network?.status.connected;
       const animal=companions.mountSubject||(!nearest&&!motion?.busy?care.select(atWishTree()):null);
       const petText=animal?care.describe(animal):null;
@@ -5907,6 +6418,11 @@ window.TempleRebirth={create,unpack,pack};
         }else if(rituals.active?.site==='wenchang'){
           $('interaction-label').textContent=study.copy(13);
         }
+      }
+      if(rebirth.near()&&readyToPet()&&!care.active&&!villa.approaching){
+        $('interact').disabled=false;$('interact').dataset.label='转生';
+        $('interaction-label').textContent='古井转生';
+        $('interaction-note').textContent=stats.merit<600?'累计六百功德后可转生':'选择化身或更换衣装';
       }
       const prompt=$('interact');if(prompt.getAttribute('aria-label')!==prompt.dataset.label)prompt.setAttribute('aria-label',prompt.dataset.label);
       targetRing.visible = !!nearest && !nearest.npc && !rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy;
@@ -6033,6 +6549,7 @@ window.TempleRebirth={create,unpack,pack};
     }
     $('interact').addEventListener('click', () => {
       unlockAudio();
+      if(rebirth.near()&&readyToPet()){rebirth.open();return;}
       if(atFortuneGuide()){guide.open(player.root.position);return;}
       if(shengbei?.near(player.root.position)){shengbei.open();return;}
       if(!petNearby()){if(atWishTree())wishes.open();else startPrayer();}
@@ -6096,7 +6613,7 @@ window.TempleRebirth={create,unpack,pack};
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE'].includes(event.code)) event.preventDefault();
       if (event.repeat && ['KeyE','Space','KeyC','KeyZ','KeyG'].includes(event.code)) return;
       if(['Space','KeyC','KeyZ','KeyG'].includes(event.code)){event.preventDefault();motion.request({Space:'jump',KeyC:'sit',KeyZ:'lie',KeyG:'greet'}[event.code]);return;}
-      if (event.code === 'KeyE') { if(rebirth.near()&&!motion?.busy&&!flight.active&&!prayer){rebirth.openWell();return;}if(atFortuneGuide()){unlockAudio();guide.open(player.root.position);return;} if(shengbei?.near(player.root.position)){unlockAudio();shengbei.open();return;} if(motion?.busy){motion.stand();return;}unlockAudio();if(!companions.mountSubject&&locateMat()&&!roomActivities?.isBusy&&!chess?.isBusy){startPrayer();return;}if(petNearby())return;if(atWishTree()){wishes.open();return;}if(roomActivities?.interact())return; startPrayer(); return; }
+      if (event.code === 'KeyE') { if(rebirth.near()&&readyToPet()){unlockAudio();rebirth.open();return;}if(atFortuneGuide()){unlockAudio();guide.open(player.root.position);return;} if(shengbei?.near(player.root.position)){unlockAudio();shengbei.open();return;} if(motion?.busy){motion.stand();return;}unlockAudio();if(!companions.mountSubject&&locateMat()&&!roomActivities?.isBusy&&!chess?.isBusy){startPrayer();return;}if(petNearby())return;if(atWishTree()){wishes.open();return;}if(roomActivities?.interact())return; startPrayer(); return; }
       keys.add(event.code);
     });
     addEventListener('keyup', event => keys.delete(event.code));
@@ -6244,6 +6761,7 @@ window.TempleRebirth={create,unpack,pack};
       const fov=layout.camera.fov??65;
       if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix();}
       if(flight.active){flight.cameraView(camera,dt);return;}
+      if(rebirth.cameraView())return;
       if(!reviewCamera&&study.directCamera(dt,immediate))return;
       if(reviewCamera){camera.position.fromArray(reviewCamera.position);camera.lookAt(new T.Vector3().fromArray(reviewCamera.target));camera.updateMatrixWorld();return;}
       if(overview===5){herd.view(camera,dt);return;}
@@ -6344,7 +6862,6 @@ window.TempleRebirth={create,unpack,pack};
       }
     }
     function updatePlayer(dt) {
-      if(rebirth.control(dt,clock)){isMoving=false;return;}
       if(flight.active){isMoving=false;flight.update(dt,clock);return;}
       player.root.position.y=groundHeight(player.root.position.x,player.root.position.z);
       const stick = window.TempleTouchInput;
@@ -6510,8 +7027,11 @@ window.TempleRebirth={create,unpack,pack};
       playerRing.material.opacity = prayer ? .18 : .45;
       targetRing.material.opacity = .5 + Math.sin(clock * 2) * .14;
       chess?.update(started&&!paused?dt:0,clock,camera.position);
-      motion?.render();rebirth.update(started&&!paused?dt:0);
-      if(!rebirth.view())updateCamera(dt); updateLabels();
+      motion?.render();
+      rebirth.update(started&&!paused?dt:0,now,freeVisit);
+      if(!flight.active)playerRing.visible=!rebirth.active;
+      updateCamera(dt); updateLabels();
+      if(rebirth.active)$('player-label').style.display='none';
       if(now>=nextPromptUpdate){updatePrompt();nextPromptUpdate=now+100;}
       exterior?.focusShadows(camera.position);
       world.landscape?.updateView(camera.position);
@@ -6532,7 +7052,7 @@ window.TempleRebirth={create,unpack,pack};
       if(refreshRemoteLabels)nextRemoteLabels=now+100;
       crowd?.begin();
       for(const r of remotes.values()){
-        if(r.ride){if(r.pathQueue)r.pathQueue.length=0;peerFlights.draw(r,dt,now,exterior);rebirth.peerTick(r,r.detail,dt);continue;}
+        if(r.ride){if(r.pathQueue)r.pathQueue.length=0;peerFlights.draw(r,dt,now,exterior);rebirth.drawPeer(r,dt,now);continue;}
         const root=r.anchor,position=root.position;
         const q=r.pathQueue;
         if(q?.length){
@@ -6550,14 +7070,14 @@ window.TempleRebirth={create,unpack,pack};
         if(r.speech&&now>r.speech.expires){r.speech.element.remove();r.speech=null;}
         const visible=mayShowRemote(r), actor=r.detail;
         root.visible=visible;
-        if(!visible){r.label.hidden=true;if(r.speech)r.speech.element.hidden=true;continue;}
+        if(!visible){if(actor)rebirth.drawPeer(r,dt,now);r.label.hidden=true;if(r.speech)r.speech.element.hidden=true;continue;}
         const jumpHeight=r.action==='jump'?navigation.templeJumpHeight(Math.min(1,r.progress+(clock-(r.receivedAt??clock))/navigation.PLAYER_MOTION.jumpSeconds)):0;
         const lounging=r.action==='read'||r.action==='tea';
         const seat=lounging?layout.seats.find(s=>Math.hypot(s.position[0]-r.target.x,s.position[2]-r.target.z)<.56):r.action==='sit'?stoneChessProps?.nearest(r.target,.38):null;
         // A freshly created scanned actor deliberately hides its procedural
         // meshes until textures arrive. Keep a colored figure on screen until
         // its actual drawable outfit is ready, including after a reconnect.
-        const drawnDetail=actor&&!!actor.root.userData.outfitAsset;
+        const drawnDetail=actor&&!!(actor.root.userData.outfitAsset||(r.adult&&r.bodyState?.avatar));
         if(actor){
           actor.root.visible=!!drawnDetail;
           if(!drawnDetail&&now>=(r.pendingRetryAt??0)){r.pendingRetryAt=now+750;actor.pose(0,false);}
@@ -6572,9 +7092,11 @@ window.TempleRebirth={create,unpack,pack};
           else if(r.action==='sit'&&seat)actor.loungePose(clock,'sit',0,{seatHeight:seat.seatHeight,blend:1,stoneStool:true});
           else if(['run','jump','sit','greet'].includes(r.action))actor.freePose(clock,r.action);
           else actor.pose(clock,r.action==='walk',r.action==='pray'?r.progress:null);
-          rebirth.peerTick(r,actor,dt);actor.head.getWorldPosition(r.headWorld);
+          rebirth.drawPeer(r,dt,now);
+          actor.head.getWorldPosition(r.headWorld);
         }else{
           if(!crowd){crowd=createRemoteCrowd();crowd.begin();}
+          if(actor)rebirth.drawPeer(r,dt,now);
           crowd.draw(r,clock,seat?.seatHeight??.18,jumpHeight);
         }
         if(!refreshRemoteLabels)continue;
@@ -6623,11 +7145,12 @@ window.TempleRebirth={create,unpack,pack};
       requestHallDecor();
     }).catch(()=>{});
     addEventListener('online',()=>requestHallDecor(true));
-    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();herd.dispose();study.dispose();flight.dispose();for(const r of remotes.values()){rebirth.drop(r.detail);peerFlights.clear(r);}care.dispose();voyage.dispose();pets.dispose();}});
+    addEventListener('pagehide',event=>{if(!event.persisted){chess?.dispose();uploadedProps?.dispose();world.architecture?.decor?.dispose();rituals.dispose?.();shengbei?.dispose?.();replacementStatue?.disposeBlessing?.();herd.dispose();study.dispose();flight.dispose();for(const r of remotes.values()){rebirth.remove(r);peerFlights.clear(r);}care.dispose();voyage.dispose();pets.dispose();}});
     // Read-only diagnostics for reproducible acceptance checks; never alters game state.
     window.templeDiagnostics = () => ({
       guide:guide.diagnostics?.()??null,shengbei:shengbei?.diagnostics?.()??null,motion:motion?.diagnostics(),version:layout.version,groundSource:"shared-mesh-and-structure",
       ready: true, started, paused, identity: { ...identity },floorY:world.floorY??0,
+      rebirth:rebirth.state,
       player: { x: +player.root.position.x.toFixed(3), y:+player.root.position.y.toFixed(3), z: +player.root.position.z.toFixed(3), facing: +player.root.rotation.y.toFixed(3) },
       statue:replacementStatue?{...replacementStatue.state}:null,
       uploadedProps:uploadedProps?{...uploadedProps.state}:null,

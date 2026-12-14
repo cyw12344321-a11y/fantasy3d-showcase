@@ -1883,7 +1883,23 @@
         this._emit('onFlight',{id,flight:null});
       }
     }
-    // Keep motionProtocol unchanged. Each poll carries the latest flight sample.
+    // Storage and landing proof stay on /api/sync. Relay interpolated
+    // visual frames only after an explicit v2 handshake; a legacy room
+    // continues to receive normal HTTP checkpoints without extra packets.
+    _streamRide(sample){
+      const socket=this._poseSocket;
+      if(!this._poseReady||!this._rideV2||!socket||socket.readyState!==1||document.hidden)return;
+      const now=performance.now();
+      if(sample){
+        if(now-this._rideTime<95||socket.bufferedAmount>16384)return;
+      }else if(!this._rideActive)return;
+      try{
+        const message=JSON.stringify({type:'flight',seq:++this._rideSeq,ride:sample||null});
+        if(message.length>512)return;
+        socket.send(message);
+        this._rideTime=now;this._rideActive=!!sample;
+      }catch(_){this._rideV2=false;}
+    }
     sendFlight(sample){
       if(this._manual||!this._session||!this._flightProtocol)return false;
       if(this._landing||this._touchdown&&sample?.stage==='exit')return false;
@@ -1891,6 +1907,7 @@
       if(!sample&&this._flying)this._landPending=true;
       if(sample)this._landPending=false;
       this._flying=sample;
+      this._streamRide(sample);
       return true;
     }
     // Drain the pending ground sync before changing its movement sequence.
@@ -1923,6 +1940,7 @@
           this._uncertainStates=[];this._inFlightState=null;this._poseLastState=null;
           this._actionStates.clear();this._lastAcknowledged=performance.now();
           this._touchdown=true;this._flying=null;this._landPending=true;
+          this._streamRide(null);
           return true;
         }
         return false;
@@ -2058,7 +2076,7 @@
           socket.close(1000, 'Session changed'); return;
         }
         try {
-          socket.send(JSON.stringify({type:'auth', id:this._session.id, token:this._session.token, motionProtocol:1}));
+          socket.send(JSON.stringify({type:'auth', id:this._session.id, token:this._session.token, motionProtocol:1,flightProtocol:2}));
         } catch (_) { socket.close(); }
       });
       socket.addEventListener('message', event => {
@@ -2069,9 +2087,15 @@
         if (data.type === 'ready') {
           if (data.motionProtocol !== 1) { socket.close(1008, 'Unsupported motion protocol'); return; }
           this._poseReady = true; this._poseRetry = 0;
+          this._rideV2=data.flightProtocol===2&&this._flightProtocol;
+          this._rideSeq=0;this._rideTime=-Infinity;this._rideActive=false;
           if (Number.isSafeInteger(data.minSeq)) this._poseSeq = Math.max(this._poseSeq, data.minSeq);
           this._status.transport = 'websocket+http'; this._statusChanged();
           this._sendPose(true);
+          return;
+        }
+        if(data.type==='flight'&&this._rideV2&&Number.isSafeInteger(data.stamp)&&Number.isSafeInteger(data.serverTime)){
+          this._readFlight(data.id,{at:Math.floor(data.stamp/64),flight:data.ride},data.serverTime);
           return;
         }
         if (data.type === 'motion') {
