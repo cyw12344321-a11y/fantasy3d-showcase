@@ -7308,6 +7308,10 @@
     const privatePane=silkPane.clone();privatePane.opacity=.71;privatePane.color.setHex(0xf2dbaf);
     for(const mat of [silkPane,privatePane])mat.forceSinglePass=true;
     paper.name='花窗 · 绢纸横披';silkPane.name='花窗 · 透景纱';privatePane.name='花窗 · 内室素绢';
+    const entranceSilk=privatePane.clone();
+    entranceSilk.name='行馆大门 · 暖白绢纸';
+    entranceSilk.color.setHex(0xfff8ea);entranceSilk.opacity=.84;
+    entranceSilk.forceSinglePass=true;entranceSilk.roughness=.72;
     const muntin=new T.BoxGeometry(1,1,1);
     // Ends run into the framing, so only the four long faces are needed.
     muntin.setIndex(Array.from(muntin.index.array).slice(12));muntin.clearGroups();
@@ -7912,9 +7916,8 @@
         for(const i of [0,2,1,0,3,2,1,2,4,2,3,4])leafFaces.push(index+i);
       }
 
-      for(let i=0;i<16;i++){
-        if(x<0?i%8>=6:i%8<2)continue;
-        const xx=x+((i%8)-3.5)*.381,zz=z+(i<8?-.209:.209)+.052*Math.sin(i*2.7);
+      for(let i=0;i<12;i++){
+        const xx=x+((i%6)-2.5)*.515,zz=z+(i<6?-.209:.209)+.052*Math.sin(i*2.7);
         const h=.805+.112*Math.sin(7.6*i+.48)+.041*Math.cos(i*1.72);
         part(core,0x304d38,xx,(h+.54)*.5,zz,.275,(h-.44)*.56,.242);
         for(let k=0;k<25;k++){
@@ -7972,12 +7975,20 @@
         azaleas(x,z);
       }
     }
-    // Small stone guardians stand on the inner ends of the existing planters.
-    for(const s of [-1,1]){
-      const x=s*3.93,z=11.35,stone=0x9c9b8b,light=0xc6c2ab,shadow=0x62685f;
+    // Freestanding plinths flank the path inside the first pair of posts.
+    for(const o of plan.obstacles){
+      if(o.type!=='guardian')continue;
+      const x=o.x-plan.x,z=o.z-plan.z,s=Math.sign(x),stone=0x9c9b8b,light=0xc6c2ab,shadow=0x62685f;
+      box(shadow,x,.03,z,o.hx*2,.098,o.hz*2);
+      box(light,x,.116,z,.554,.077,.52);
+      box(stone,x,.35,z,.47,.408,.448);
+      box(shadow,x,.527,z,.502,.05,.478);
+      box(shadow,x,.34,z+.225,.342,.246,.017);
+      box(stone,x,.34,z+.233,.312,.216,.013);
+      box(light,x,.34,z+.245,.116,.116,.018,0,0,PI/4);
       const lump=(a,b,c,u,v,w,color=stone)=>orb(color,x+s*a,b,z+c,u,v,w);
-      box(shadow,x,.616,z,.59,.14,.62);box(stone,x,.724,z,.52,.11,.56);
-      box(light,x,.806,z,.608,.066,.619);
+      box(shadow,x,.616,z,.535,.14,.512);box(stone,x,.724,z,.483,.11,.462);
+      box(light,x,.806,z,.576,.066,.54);
       lump(0,1.083,-.085,.211,.292,.191);
       for(const k of [-1,1]){
         lump(.153*k,.985,-.114,.106,.143,.162);
@@ -8053,6 +8064,34 @@
         }
       }
       parent=originalParent;
+      // A single draw for both sheets. The paper sits between the two
+      // faces of the wooden lattice and travels with the actual leaves.
+      const cloth=document.createElement('canvas');cloth.width=192;cloth.height=224;
+      const ink=cloth.getContext('2d');
+      if(ink){
+        const shade=ink.createLinearGradient(0,0,0,224);
+        for(const [at,c] of [[0,'#cab393'],[.15,'#fdf5e5'],[.58,'#fff9ec'],[.88,'#f4e7cd'],[1,'#c9b18a']])shade.addColorStop(at,c);
+        ink.fillStyle=shade;ink.fillRect(0,0,192,224);
+        ink.fillStyle='#885c3114';
+        for(let i=2;i<224;i+=3)ink.fillRect(0,i,192,1);
+        ink.fillStyle='#fffef436';
+        for(let i=1;i<192;i+=4)ink.fillRect(i,0,1,224);
+        entranceSilk.map=new T.CanvasTexture(cloth);
+        entranceSilk.map.colorSpace=T.SRGBColorSpace;
+      }
+      const sheets=new T.InstancedMesh(pane,entranceSilk,2);
+      sheets.name='行馆大门 · 双面绢芯';sheets.receiveShadow=true;
+      sheets.boundingSphere=new T.Sphere(new T.Vector3(0,2.74,planeZ),4.4);
+      shell.add(sheets);
+      function syncSilk(){
+        dummy.rotation.set(0,0,0);dummy.scale.set(1.74,2.01,1);
+        for(const [i,{panel}] of panels.entries()){
+          dummy.position.set(panel.position.x,2.74,planeZ);dummy.updateMatrix();
+          sheets.setMatrixAt(i,dummy.matrix);
+        }
+        sheets.instanceMatrix.needsUpdate=true;
+      }
+      syncSilk();
       for(const item of panels){
         item.bounds={x:plan.x+item.panel.position.x,y:plan.y+1.97,z:cz,hx:half,hy:1.95,hz:.14,dynamic:true,label:'villa-door'};
         cameraObstacles.push(item.bounds);
@@ -8088,6 +8127,7 @@
             panel.position.x=side*(half+.003+offset);
             bounds.x=plan.x+panel.position.x;
           }
+          syncSilk();
         }
       };
       world.architecture?.pavilionDoors?.push(doorway);
@@ -9114,6 +9154,7 @@
       paper.emissive.setHex(state.lights?0x9b582d:0x110e0a);
       silkPane.emissive.setHex(state.lights?0x754322:0x090d12);
       privatePane.emissive.setHex(state.lights?0x92502c:0x100e0b);
+      entranceSilk.emissive.setHex(state.lights?0x885632:0x110e0b);
       refresh();
     }
     function cancelApproach(){

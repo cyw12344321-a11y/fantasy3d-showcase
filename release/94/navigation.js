@@ -19,6 +19,7 @@ const villaLayout=(()=>{
     }
     for(const u of [2.55,8.1,13.65])solid('post-'+suffix+u,u*side,11.12,.44,.44,5.2,'post');
     solid('azalea-'+suffix,side*5.3,11.08,3.4,1.3,1.36,'planter');
+    solid('guardian-'+suffix,side*2.15,11.665,.58,.54,1.70,'guardian');
   }
   solid('bed-head',-9.5,-8.95,4.6,.42,1.76);
   for(const u of [-12.3,-6.7])solid('nightstand'+u,u,-8.43,.96,1.02,1.38);

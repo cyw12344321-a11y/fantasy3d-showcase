@@ -1622,7 +1622,16 @@ window.TempleAirspace = (() => {
      const x=Math.round((pos.x+radius*sin(a))*1000)/1000,z=Math.round((pos.z+radius*cos(a))*1000)/1000;
      if(!air.launch(x,z,ship)||!companions.canOccupy(x,z,null))continue;
      base.set(x,nav.templeGroundHeight(x,z),z);
-     foot.copy(base);launchYaw=heading;
+     // The player owns the selected anchor. Find room next to it for
+     // the bird, trying other headings before considering another pad.
+     const yaw=[0,1,-1,2,-2,3,-3,4].map(k=>heading+k*PI/4).find(a=>{
+      const bx=x+cos(a)*stepAside,bz=z-sin(a)*stepAside;
+      return nav.templeCanStand(bx,bz,'')&&companions.canOccupy(bx,bz,null)
+       &&nav.templeCanTravel?.(x,z,bx,bz,'')!==false
+       &&Math.abs(nav.templeGroundHeight(bx,bz)-base.y)<.38;
+     });
+     if(yaw===undefined)continue;
+     foot.copy(base);launchYaw=yaw;
      direct('ground');note(radius?'shifted':'');return true;
     }
    }
@@ -1701,8 +1710,7 @@ window.TempleAirspace = (() => {
    if(stage==='deck'){reboard(true);return;}
    if(stage!=='fly'&&stage!=='return')return;
    base.copy(departure);launchYaw=entryYaw;
-   foot.set(base.x+cos(launchYaw)*1.19,base.y,base.z-sin(launchYaw)*1.19);
-   foot.y=nav.templeGroundHeight(foot.x,foot.z);
+   foot.copy(base);
    note('');direct('home');
   }
   function free(){if(auto){auto=false;throttle=max(8,speed);}}
@@ -1774,6 +1782,7 @@ window.TempleAirspace = (() => {
    host.classList.remove('crane-flight');ui.reset();keys.clear();
    player.root.position.copy(origin);player.root.rotation.set(0,home.yaw,0,'YXZ');
    player.pose(age,false);player.root.userData.craneBlend=0;
+   pets.afterLanding?.(player.root);
    onEnd();
   }
   const dir=(a,b)=>Number(keys.has(a)||keys.has(b));
@@ -1887,6 +1896,9 @@ window.TempleAirspace = (() => {
    }else fly(dt);
    ui.fade.style.opacity=String(fade);
    rig.rotation.set(nose,heading,roll,'YXZ');
+   // Do not move pos: it is also the coordinate checked by the room.
+   const dx=birdStep(stage,age,blend,destination==='ship');
+   crane.model.position.set(dx,dx?nav.templeGroundHeight(pos.x+dx*cos(heading),pos.z-dx*sin(heading))-pos.y:0,0);
    crane.update(dt,{flight:f,time:age,growth,speed:0});
    crane.getSeat(seat);
    // Lift before crossing the saddle rim, then settle both feet. The
@@ -1927,6 +1939,14 @@ window.TempleAirspace = (() => {
   return {begin,update,sample,cameraView,drag,back,land,toShip,hold,tour,reset,finish,home,
    get origin(){return origin;},get active(){return !!stage;},state:()=>({active:!!stage,stage,x:pos.x,y:pos.y,z:pos.z,speed,auto,hover,heading,clearance,destination,notice}),
    dispose(){finish();crane?.dispose();ui.dispose();}};
+ }
+ // The crane steps to the side as the saddle empties. A rejected
+ // landing reverses this movement when boarding again. The first
+ // boarding starts with the player already beside the bird.
+ const stepAside=1.19;
+ function birdStep(stage,age,blend,ship){
+  return !ship&&(stage==='exit'||stage==='board'&&age>1.76)
+   ?stepAside*(1-smooth((blend-.20)/.8)):0;
  }
  // Both riders use the same moving saddle, including the step up from the
  // departure pad. Only the local controller can move the ground avatar.
@@ -1984,6 +2004,12 @@ window.TempleAirspace = (() => {
    interpolate(now);
    const p=draw,root=actor.root;
    rig.position.set(p.x,p.y,p.z);rig.rotation.set(p.nose,p.heading,p.roll,'YXZ');
+   const dx=birdStep(p.stage,p.age,p.blend,p.ship);
+   if(dx){
+    rig.position.x+=dx*cos(p.heading);rig.position.z-=dx*sin(p.heading);
+    const y=window.TempleNavigation?.templeGroundHeight(rig.position.x,rig.position.z);
+    if(Number.isFinite(y))rig.position.y=y;
+   }
    const distance=cameraPosition?.distanceToSquared(rig.position)??0;
    if(p.stage==='deck'){
     if(proxy){proxy.release();proxy=null;}
@@ -2016,7 +2042,7 @@ window.TempleAirspace = (() => {
    if(p.blend<1){
     foot.set(p.x+cos(p.heading)*1.19,p.y,p.z-sin(p.heading)*1.19);
     const y=window.TempleNavigation?.templeGroundHeight(foot.x,foot.z);
-    if(p.ship)foot.copy(rig.position);
+    if(p.ship||p.stage==='exit'||dx)foot.set(p.x,p.y,p.z);
     else if(Number.isFinite(y))foot.y=y;
    }
    seatRider(root,rig,foot,seat,p.blend);
@@ -3351,6 +3377,19 @@ window.TempleAirspace = (() => {
       play(slot, false);
       notify();
     }
+    function afterLanding(player) {
+      // The pre-flight trail may end right beneath the dismount. A pet
+      // asked to stay should retain its spot unless that spot is occupied.
+      trail.length=0;
+      for(const slot of slots){
+        if(!slot.enabled||!slot.actor)continue;
+        const anchor=slot.actor.anchor;
+        const gap=distance(anchor.position,player.position);
+        if(anchor.parent&&gap>=(slot.id==='crane'?1.15:.85)&&(stay||gap<=3.3))continue;
+        hide(slot);
+        place(slot,player);
+      }
+    }
     function openSky(nav,p){
       // Leave room to land before door frames, the chess canopy and trees.
       if(p.z<30&&Math.abs(p.x)<71&&p.z>-24)return false;
@@ -3475,7 +3514,7 @@ window.TempleAirspace = (() => {
       }
       listeners.clear();
     }
-    return {setActive, update, status, dispose, wait,name:idName,
+    return {setActive, update, afterLanding, status, dispose, wait,name:idName,
       get companion(){return slots.find(s=>s.enabled&&s.actor?.anchor.parent)?.actor;},
       get staying(){return stay;},
       get activeId() { return slots.find(slot => slot.enabled)?.id || ''; },

@@ -1972,7 +1972,9 @@
     }
     async _request(route, data, generation) {
       const controller = new AbortController(); this._controller = controller;
-      const timeout = setTimeout(() => controller.abort(), 8000);
+      // Landing already retries the same operation three times. Bound
+      // each attempt so a lost response does not hold the rider for 24s.
+      const timeout = setTimeout(() => controller.abort(), route==='/api/crane-land'?2200:8000);
       try {
         const response = await fetch(new URL(route, window.TEMPLE_CONFIG.roomOrigin), { method: 'POST', credentials: 'include', cache: 'no-store',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), signal: controller.signal });
