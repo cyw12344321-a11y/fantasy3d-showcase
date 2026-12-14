@@ -705,7 +705,16 @@
   function slab(axis,fixed,a,b,side,role,lower,upper,mat,name,portalEdge){const points=wallProfile(axis,fixed,a,b),bottom=points.map(([u,h])=>[u,typeof lower==='function'?lower(h):lower]),top=points.map(([u,h])=>[u,typeof upper==='function'?upper(h):upper]);if(top.some((p,i)=>p[1]-bottom[i][1]<.00001))throw Error('Invalid interior wall band '+name);
    const shape=new T.Shape();shape.moveTo(bottom[0][0],bottom[0][1]);for(const p of bottom.slice(1))shape.lineTo(...p);for(const p of top.slice().reverse())shape.lineTo(...p);shape.closePath();const geometry=new T.ExtrudeGeometry(shape,{depth:spec.wallThickness,bevelEnabled:false,steps:1,curveSegments:1}),p=geometry.attributes.position;
    for(let i=0;i<p.count;i++){const u=p.getX(i),y=p.getY(i),depth=p.getZ(i);if(axis==='z')p.setXYZ(i,u,y,fixed+side*depth);else p.setXYZ(i,fixed+side*depth,y,u);}
-   if((axis==='z'&&side<0)||(axis==='x'&&side>0)){for(let i=0;i<p.count;i+=3)for(let k=0;k<3;k++){const t=p.array[(i+1)*3+k];p.array[(i+1)*3+k]=p.array[(i+2)*3+k];p.array[(i+2)*3+k]=t;}}
+   // Mirroring the wall reverses its winding. Move the texture coordinates
+   // with the corners so both triangles agree along every shared diagonal.
+   if((axis==='z'&&side<0)||(axis==='x'&&side>0)){
+    for(const {array,itemSize} of [p,geometry.attributes.uv]){
+     for(let i=0;i<p.count;i+=3)for(let k=0;k<itemSize;k++){
+      const a=(i+1)*itemSize+k,b=a+itemSize,t=array[a];
+      array[a]=array[b];array[b]=t;
+     }
+    }
+   }
    const materials=portalEdge===undefined?mat:[mat,redwood];
    if(portalEdge!==undefined){
     geometry.clearGroups();
@@ -794,16 +803,20 @@
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 templeP=vTempleFinishPosition;
       vec3 templeN=abs(normalize(vTempleFinishNormal));
-      vec2 templeGrain=templeN.y>.55?templeP.xz:(templeN.x>.55?templeP.zy:templeP.xy);
+      // Blend the three grain samples, never the positions. Round posts
+      // turn continuously and flat faces keep their original projection.
+      vec3 templeWeights=templeN*templeN;
+      vec3 templeAcross=templeP.zxx;
+      vec3 templeAlong=templeP.yzy;
       float templeTimber=${wooden?'1.0':'0.0'};
       ${banded?`if(templeP.y<1.25){diffuseColor.rgb=templeWoodColour;templeTimber=1.0;}
       else if(templeP.y>14.1){diffuseColor.rgb=templeRoofColour;templeTimber=1.0;}`:''}
-      float templeFine=sin(templeGrain.x*42.0+sin(templeGrain.y*1.7)*.7);
-      float templeBroad=sin(templeGrain.x*7.0+sin(templeGrain.y*.43)*.6);
+      float templeFine=dot(templeWeights,sin(templeAcross*42.0+sin(templeAlong*1.7)*.7));
+      float templeBroad=dot(templeWeights,sin(templeAcross*7.0+sin(templeAlong*.43)*.6));
       float templePlaster=sin(templeP.x*4.7+sin(templeP.y*3.1))*sin(templeP.z*4.1+templeP.y*2.9);
       diffuseColor.rgb*=mix(1.0+templePlaster*.009,1.0+templeFine*.018+templeBroad*.022,templeTimber);`);
    };
-   material.customProgramCacheKey=()=>`temple-clean-finish-v1-${role}-${wooden?1:0}-${banded?1:0}`;
+   material.customProgramCacheKey=()=>`temple-clean-finish-v2-${role}-${wooden?1:0}-${banded?1:0}`;
    return material;
   }
   // The attached source walls include carved relief. Treat the entire relief as
@@ -2122,6 +2135,15 @@
   const box=(w,h,d,material,x,y,z,parent=fixtureRoot,batch=true)=>{const o=mesh(unitBox,material,x,y,z,parent);o.scale.set(w,h,d);if(batch)batchBoxes.push(o);return o;};
   const sphere=(rx,ry,rz,material,x,y,z,parent=fixtureRoot,seg=16)=>{const o=mesh(new T.SphereGeometry(1,seg,12),material,x,y,z,parent);o.scale.set(rx,ry,rz);return o;};
   const cylinder=(rt,rb,h,material,x,y,z,parent=fixtureRoot,seg=20)=>mesh(new T.CylinderGeometry(rt,rb,h,seg),material,x,y,z,parent);
+  function timberColumn(rt,rb,h,x,y,z,parent){
+   const post=cylinder(rt,rb,h,redwood,x,y,z,parent,20);
+   const {uv,normal}=post.geometry.attributes;
+   // Reverse the timber once on the far side. Both rims of the UV cut
+   // sample the same texel even when the small wood map is in use.
+   for(let i=0;i<uv.count;i++)if(Math.abs(normal.getY(i))<.5)
+    uv.setX(i,1-Math.abs(2*uv.getX(i)-1));
+   return post;
+  }
   const torus=(r,t,material,x,y,z,parent=fixtureRoot)=>mesh(new T.TorusGeometry(r,t,6,32),material,x,y,z,parent);
   const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
   const texture=c=>{const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;};
@@ -2463,7 +2485,7 @@
    for(const side of[-1,1]){
     const x=cx+side*facadeWidth/2,z=d+1.25;
     const postHeight=facadeTop-1.22,postCentre=1.22+postHeight/2;
-    cylinder(.22,.22,postHeight,redwood,x,postCentre,z,fixtureRoot,20).name=h.id+' connected facade column '+side;
+    timberColumn(.22,.22,postHeight,x,postCentre,z,fixtureRoot).name=h.id+' connected facade column '+side;
     cylinder(.28,.30,.12,bronze,x,1.16,z,fixtureRoot,20);
     obstacle(x,z,.22,.22,'小殿外柱');cameraBox(.44,postHeight+.12,.44,x,postCentre-.06,z,'Pavilion facade column');
     // Both pavilions use the same original-platform section under the post.
@@ -2655,7 +2677,7 @@
   for(const side of[-1,1])for(const z of frameStations){
    // The open altar sightline omits the nearest pair of columns.
    if(Math.abs(z-statueFrontStation)<.001)continue;
-   const x=side*10.4,h=16.0;const p=cylinder(.34,.39,h,redwood,x,h/2,z,interiorRoot,20);p.name='Main hall full-height timber column';columns.push({x,z,height:h});obstacle(x,z,.40,.40,'正殿木柱');cameraBox(.8,h,.8,x,h/2,z,'Main hall column');
+   const x=side*10.4,h=16.0;const p=timberColumn(.34,.39,h,x,h/2,z,interiorRoot);p.name='Main hall full-height timber column';columns.push({x,z,height:h});obstacle(x,z,.40,.40,'正殿木柱');cameraBox(.8,h,.8,x,h/2,z,'Main hall column');
    cylinder(.48,.5,.18,bronze,x,.09,z);cylinder(.46,.38,.22,darkwood,x,15.89,z);
   }
   const caissonBay=window.TempleCeiling?.beamBay;
@@ -4860,6 +4882,23 @@
      }
      continue;
     }
+    if(front&&main){
+     // The old sill was fused to the foot of the fractured entrance post.
+     // Tuck its replacement behind the lattice and into the new lacquer.
+     for(const sign of [-1,1]){
+      const bay=sign*14.9;
+      box(bay,6.35,15.64,10.43,9.95,.25,0xe3c7a1);
+      box(bay,2.50,15.766,10.42,2.28,.136,0x762d20);
+      for(const y of [1.50,3.54]){
+       box(bay,y,15.82,10.45,.205,.168,dark);
+       box(bay,y+.011,15.908,10.43,.046,.023,edge);
+      }
+      for(const shift of [-3.35,0,3.35]){
+       box(bay+shift,2.52,15.84,3.18,1.66,.044,0x4b231c);
+       box(bay+shift,2.52,15.867,3.03,1.51,.036,0x833927);
+      }
+     }
+    }
     const centers=side?[-6.43,7.54]:[-14.44,14.44];
     for(const a of centers){
      const bx=wall===3?-a:a;
@@ -5087,25 +5126,152 @@
    section.setIndex(indices);section.computeBoundingSphere();
    return section;
   }
-  function restoreMainLanternTassel(source,material){
-   // The original right scan stops at the cap. Copy the left tassel below
-   // its cap and align its neck with the underside of the right fixture.
-   const tassel=extractScanSection(source,[-8.12,-7.26,5.2,7.76,19.3,20.22],1,layout.assetOffsetY-.009);
-   if(!tassel)return;
-   const fixture=new T.Mesh(tassel,material.clone());
-   fixture.name='Main hall right entrance lantern tassel';
-   fixture.position.set(.10,-.009,0);
-   fixture.scale.x=-1;
-   fixture.layers.set(1);fixture.castShadow=fixture.receiveShadow=true;
-   group.add(fixture);
-   state.triangles+=tassel.index.count/3;
+  // Rebuild fractured shafts in the coordinate system of the original scan.
+  // A single continuous, capped profile spans the stone foot, the bronze
+  // collars and the lacquer. Keep the inner edge behind the room lining.
+  function sealColumns(h){
+   const main=h.id==='main',p=[],c=[],idx=[],tint=new T.Color(),count=32;
+   let shafts=0;
+   function pillar(x,z,wall){
+    const first=p.length/3,outer=wall==='corner',side=wall==='side';
+    const stone=0x93806a,dark=0x4a2016,brass=0xc08a49,edge=0xf0c47b,red=0x9c3420;
+    const profile=[
+     [1.32,1.3,stone,.68],[1.68,1.30,stone,1.0],[1.73,1.33,stone,1.18],
+     [1.84,1.33,stone,.97],[1.91,1.24,stone,.76],[1.98,1.225,dark,.72],
+     [2.04,1.265,brass,.86],[2.12,1.265,edge,1],[2.19,1.225,brass,.82],
+     [2.25,1.276,dark,.8],[2.64,1.275,red,.82],[2.68,1.29,brass,.91],
+     [2.73,1.29,brass,1],[2.77,1.247,red,.93],[3.32,1.121,red,1.02],
+     [9.44,1.094,red,.97],[10.61,1.102,red,.68],[10.67,1.14,brass,.83],
+     [10.735,1.14,brass,1.15],[10.79,1.12,dark,.81],[11.28,1.16,red,.73],
+     [11.36,1.23,dark,.7],[11.50,1.23,brass,.79],[11.6,1.17,dark,.8],[12.32,1.14,dark,.57]
+    ];
+    // Return the corners under the plaster instead of crossing the interior.
+    const inset=main?.61:.45,sideLimit=main?20.21:20.33;
+    for(const [j,[height,radius,colour,lum]] of profile.entries()){
+     for(let k=0;k<count;k++){
+      const a=k*Math.PI*2/count,dx=radius*Math.sin(a),dz=radius*Math.cos(a);
+      let u=x+dx,v=z+dz;
+      if(side)u=Math.sign(x)*Math.max(Math.abs(u),sideLimit);
+      else if(outer){
+       if(Math.abs(x)>19)u=Math.sign(x)*Math.max(Math.abs(u),sideLimit);
+      }else if(z>0)v=Math.max(z-inset,v);
+      else v=Math.min(z+inset,v);
+      const shade=lum*(1+.038*Math.cos(9*a+.08*height)+.026*Math.sin(13*a-.22*height));
+      p.push(u,height,v);tint.setHex(colour).multiplyScalar(shade);
+      c.push(tint.r,tint.g,tint.b);
+      if(j){
+       const lo=first+(j-1)*count+k,hi=first+(j-1)*count+(k+1)%count;
+       idx.push(lo,hi,hi+count,lo,hi+count,lo+count);
+      }
+     }
+    }
+    for(const j of [0,profile.length-1]){
+     const mid=p.length/3;
+     p.push(x,profile[j][0],z);tint.setHex(profile[j][2]).multiplyScalar(.62);
+     c.push(tint.r,tint.g,tint.b);
+     for(let k=0;k<count;k++){
+      const a=first+j*count+k,b=first+j*count+(k+1)%count;
+      if(j)idx.push(mid,a,b);else idx.push(mid,b,a);
+     }
+    }
+    shafts++;
+   }
+   for(const x of [-20.53,-9.12,9.23,20.66]){
+    const corner=Math.abs(x)>19;
+    // The raised front of a pavilion has its own new solid posts.
+    if(main)pillar(x,15.405,corner?'corner':'front');
+    else if(corner)pillar(x,15.405,'corner');
+    pillar(x,-16.46,corner?'corner':'back');
+   }
+   pillar(-20.54,-1.96,'side');pillar(20.68,-1.96,'side');
+   const geometry=new T.BufferGeometry();
+   geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));
+   geometry.setAttribute('color',new T.Float32BufferAttribute(c,3));
+   geometry.setIndex(idx);geometry.computeVertexNormals();geometry.computeBoundingSphere();
+   const lacquer=new T.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.09});
+   const posts=new T.Mesh(geometry,lacquer);
+   posts.name=h.id+' · 封合檐柱';posts.layers.set(1);
+   posts.position.set(h.x,(h.y??0)-layout.assetOffsetY,h.z);posts.scale.setScalar(h.scale);
+   posts.receiveShadow=posts.castShadow=true;posts.userData.shafts=shafts;
+   group.add(posts);
+   state.sealedColumns=(state.sealedColumns||0)+shafts;state.triangles+=idx.length/3;
+  }
+  // Scan-space sockets, in full-size metres measured from the walking plane.
+  // The left entrance fixture is mirrored for the pavilions, but their four
+  // side fixtures still use the original (slightly asymmetric) eave positions.
+  let silkGeometry,silkFinish;
+  function restoreSilkTassels(h){
+   const {x,z,scale}=h,base=h.y??0;
+   const sockets=[[-7.68,19.74],[h.id==='main'?7.77:7.68,19.74],
+    [-23.43,15.58],[23.56,15.58],[-23.45,-1.98],[23.58,-1.98]];
+   if(!silkGeometry){
+    const positions=[],indices=[],colours=[],colour=new T.Color();
+    // A stitched, closed profile including the socket, red cord knot, gold
+    // collar and alternating pleats. Shared seam vertices all the way around.
+    function turned(rings,n,fringe=false){
+     const first=positions.length/3,vertex=(x,y,z,tint,k=1)=>{
+      positions.push(x,y,z);colour.setHex(tint).multiplyScalar(k);
+      colours.push(colour.r,colour.g,colour.b);
+     };
+     for(const [j,[height,radius,tint]] of rings.entries()){
+      for(let i=0;i<n;i++){
+       const a=2*Math.PI*i/n,fold=fringe&&i%2;
+       const r=radius*(fold?.905:1),y=height+(fringe&&!j?.014*Math.sin(7*a):0);
+       vertex(Math.sin(a)*r,y,Math.cos(a)*r,tint,fold?.46:1);
+       if(j){
+        const u=first+(j-1)*n+i,v=first+(j-1)*n+(i+1)%n;
+        indices.push(u,v,v+n,u,v+n,u+n);
+       }
+      }
+     }
+     for(const j of [0,rings.length-1]){
+      const mid=positions.length/3;
+      vertex(0,rings[j][0],0,rings[j][2],.72);
+      for(let i=0;i<n;i++){
+       const u=first+j*n+i,v=first+j*n+(i+1)%n;
+       if(j)indices.push(mid,u,v);else indices.push(mid,v,u);
+      }
+     }
+    }
+    turned([[6.73,.201,0x743011],[6.79,.234,0xe09b32],[6.86,.24,0xffd26b],
+     [6.91,.191,0xb36a24],[6.96,.171,0x70231d],[7.04,.205,0xcd231a],
+     [7.15,.22,0xde3721],[7.26,.134,0xa31710],[7.29,.092,0x921512],
+     [7.43,.087,0xc72d1b],[7.46,.182,0x9e5216],[7.52,.244,0xf5c969],
+     [7.59,.257,0xa86420],[7.67,.393,0xd78b30],[7.78,.482,0xf4c26c],
+     [7.95,.275,0x784118]],12);
+    turned([[5.21,.363,0x9c1313],[5.29,.365,0xda2817],[6.33,.259,0xce2416],
+     [6.71,.224,0x9e1611],[6.82,.191,0x5c0d0e]],32,true);
+    silkGeometry=new T.BufferGeometry();
+    silkGeometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    silkGeometry.setAttribute('color',new T.Float32BufferAttribute(colours,3));
+    silkGeometry.setIndex(indices);silkGeometry.computeVertexNormals();silkGeometry.computeBoundingSphere();
+    silkFinish=new T.MeshStandardMaterial({vertexColors:true,metalness:.1,roughness:.55,emissive:0x240600});
+   }
+   const tassels=new T.InstancedMesh(silkGeometry,silkFinish,sockets.length);
+   tassels.name=h.id+' · 檐灯盘扣与流苏';tassels.layers.set(1);
+   tassels.position.set(x,base-layout.assetOffsetY,z);tassels.scale.setScalar(scale);
+   const cutouts=[],matrix=new T.Matrix4();
+   sockets.forEach(([u,v],i)=>{
+    tassels.setMatrixAt(i,matrix.makeTranslation(u,0,v));
+    // The hem begins at 5.17 and the original bottom fittings start at 7.54.
+    // Only the four side lamps need a second mask on the half-size buildings.
+    if(i>1||h.id==='main')cutouts.push([x+(u-.57)*scale,x+(u+.57)*scale,
+      base+4.99*scale,base+7.47*scale,z+(v-.57)*scale,z+(v+.57)*scale]);
+   });
+   tassels.computeBoundingSphere();tassels.receiveShadow=true;
+   // These pendants sit above head height. Keep the instances out of the
+   // static single-transform BVH used to avoid walls with the camera.
+   const fittings=new T.Group();fittings.name=h.id+' · 檐下灯饰';fittings.add(tassels);group.add(fittings);
+   state.triangles+=silkGeometry.index.count/3*sockets.length;
+   state.lanternTassels=(state.lanternTassels||0)+sockets.length;
+   return cutouts;
   }
   function pavilionLanternPair(source,material,h){
    // The left scan includes its entire tassel. Take only the two fixtures
    // below the eave attachment and reuse that complete fixture on both sides.
    const xmin=3.04,xmax=4.74,ymin=2.45,ymax=6.14,zmin=8.64,zmax=10.69;
    const scale=h.scale,offset=layout.assetOffsetY*scale-.0045;
-   const lamp=extractScanSection(source,[-xmax,-xmin,ymin,ymax,zmin,zmax],scale,offset);
+   const lamp=extractScanSection(source,[-xmax,-xmin,3.735,ymax,zmin,zmax],scale,offset);
    if(!lamp)return [];
    const finish=material.clone();
    finish.customProgramCacheKey=()=>'qt-pavilion-lantern-v2';
@@ -5155,7 +5321,10 @@
     return [x0,x1,layout.floorY-.6,cutoff,z0,z1+.24];
    });
    const cutouts=[...doorCutouts,...drumRecesses];
-   if(file==='temple-shell-lowered.json')restoreMainLanternTassel(geometry,material);
+   if(file==='temple-shell-lowered.json'){
+    const main={id:'main',x:0,z:0,y:0,scale:1};
+    sealColumns(main);cutouts.push(...restoreSilkTassels(main));
+   }
    if(file==='temple-shell-lowered.json'&&window.TempleInteriorFinish){const finish=window.TempleInteriorFinish.create(T);finished=finish.applySourceShell(geometry,material,{assetOffsetY:layout.assetOffsetY-.009,floorCutoff:layout.foundations[0].cutoff,cutouts});renderedMaterial=finished.materials;state.interiorFinish=finished.report;}
    porcelain(T,material,'main',grain,lampLight);
    landscape.coatRoofSnow(material,5.8);
@@ -5173,6 +5342,7 @@
       xProfile:[[a-.13,edge],[a+1.45,edge],[a+4.25,ridge],[b-4.25,ridge],[b-1.45,edge],[b+.13,edge]],
       zProfile:[[c-.13,edge],[c+.75,edge],[c+3.25,ridge],[d-3.25,ridge],[d-.85,edge],[d+.13,edge],[d+1.2,base+6.83]],roofOffset:0};
      const pavilionCutouts=pavilionLanternPair(geometry,material,h);
+     sealColumns(h);pavilionCutouts.push(...restoreSilkTassels(h));
      const foundation=layout.foundations.find(f=>f.id===(h.id==='wenchang'?'scripture':h.id));
      const floorCutoff=base+foundation.cutoff;
      const f=window.TempleInteriorFinish.create(T).applySourceShell(g,m,{envelope,cutouts:pavilionCutouts,floorCutoff});
@@ -5898,15 +6068,18 @@
     function egg(c,x,y,z,w,h,d,ax=0,ay=0,az=0){
       const size=Math.max(w,h,d);add(c===light ? spark : size<.083 ? pin : size<.18 ? bead : oval,c,x,y,z,w,h,d,ax,ay,az);
     }
-    function cyl(c,x,y,z,r,h,ax=0,az=0){add(barrel,c,x,y,z,r,h,r,ax,0,az);}
+    // Spend the fine tessellation on the hands and face. Small fittings,
+    // hem cords and the narrow halo are seen at only a few pixels across.
+    const narrow=new T.CylinderGeometry(1,1,1,8);
+    function cyl(c,x,y,z,r,h,ax=0,az=0){add(r<.13?narrow:barrel,c,x,y,z,r,h,r,ax,0,az);}
     function ring(c,x,y,z,r,t,ax=0){
-      add(new T.TorusGeometry(r,t,c===light?3:5,r>1 ? 72 : 22),c,x,y,z,1,1,1,ax);
+      add(new T.TorusGeometry(r,t,c===light?3:4,r>1 ? 72 : 18),c,x,y,z,1,1,1,ax);
     }
     function thread(c,r,points,steps=9,taper){
       const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
       path.arcLengthDivisions=steps*2;
       // Taper brush strokes along the curve without creating more batches.
-      const sides=r<=.016 ? 3 : r<.03 ? 4 : 6;
+      const sides=r<=.019 ? 3 : r<.03 ? 4 : 6;
       const geom=new T.TubeGeometry(path,steps,r,sides,false);
       if(taper){
         const {position,normal}=geom.attributes;
@@ -5963,23 +6136,41 @@
     // Lacquer screen, celestial circle and six inlaid stars. The two outer
     // vertical inscriptions are flat hangings within the rear wall lining.
     box(ink,0,3.56,-1.905,6.84,7.12,.096);
-    box(azure,0,3.88,-1.84,6.44,6.02,.04);
+    // Indigo lacquer darkens near the frame. The warm reflected rim of
+    // the aureole is baked into this panel, without another lamp or pass.
+    const enamel=new T.PlaneGeometry(6.44,6.02,18,16);
+    const enamelP=enamel.attributes.position, enamelShade=[];
+    for(let i=0;i<enamelP.count;i++){
+      const x=enamelP.getX(i), y=enamelP.getY(i);
+      const r=Math.hypot(x,y-1.28);
+      const edge=Math.min(1,(3.22-Math.abs(x))/.65,(3.01-Math.abs(y))/.44);
+      enamelShade.push((.35+.65*edge)*(.58+1.48*spot((r-1.65)/.59,0)
+        +.55*spot(x/2.5,(y-1.45)/1.92)));
+    }
+    enamel.setAttribute('shade',new T.Float32BufferAttribute(enamelShade,1));
+    add(enamel,0x123850,0,3.88,-1.818);
     for(const s of sides){
       for(const x of [2.97,3.14,3.34])box(x===3.14?lacquer:gold,s*x,3.56,-1.76,x===3.14?.25:.048,6.86,.12);
+      box(timber,s*2.888,3.96,-1.775,.104,5.83,.112);
+      box(bronze,s*2.832,3.96,-1.748,.019,5.83,.042);
       for(const y of [1.02,6.91]){
         box(bronze,s*1.61,y,-1.705,3.21,.075,.09);
         for(let j=0;j<3;j++)box(gold,s*(2.94-j*.13),y+(y>3?-1:1)*(.13+j*.07),-1.675,.13,.13,.035,0,0,PI/4);
       }
-      for(let j=0;j<4;j++){
-        const y=2.84+j*.86;
-        cloud(s*2.35,y,-1.70,s,1.35);
-        cloud(s*2.35,y-.12,-1.70,-s,.83);
+      // Alternating bands of swept clouds, finer than the robe embroidery.
+      for(let j=0;j<3;j++){
+        const y=2.79+j*1.04, h=j===1?-.82:1;
+        thread(bronze,.016,[[1.65,-.29],[2.12,-.20],[2.42,-.055],
+          [2.63,-.044],[2.74,.083],[2.68,.22],[2.53,.237],[2.45,.138],[2.54,.087],[2.6,.137]]
+          .map(([u,v])=>[s*u,y+h*v,-1.749]),18,a=>.3+.7*sin(PI*a));
+        thread(gold,.013,[[2.04,-.085],[2.22,.018],[2.27,.14],[2.18,.207],[2.11,.14],[2.17,.109]]
+          .map(([u,v])=>[s*u,y+h*v,-1.746]),11,a=>1-.51*a);
       }
     }
     box(timber,0,7.055,-1.69,6.96,.19,.33);
     box(gold,0,6.974,-1.508,6.85,.032,.033);
     for(const [r,t,c] of [[1.69,.05,bronze],[1.63,.02,light],[1.48,.016,gold],[1.27,.036,pale]]){
-      ring(c,0,5.16,-1.405,r,t);
+      add(new T.TorusGeometry(r,t,c===light?3:4,48),c,0,5.16,-1.405);
     }
     for(let i=0;i<48;i++){
       const a=i*PI/24,x=sin(a),y=cos(a);
@@ -6006,14 +6197,51 @@
       [2.05,3.86,.12,2.48,.07,gold],[2.16,3.80,.16,2.41,.04,shadow],
       [3.15,3.58,3.86,.22,-1.09,lacquer],[3.31,3.27,3.36,.16,-.93,jade]
     ])box(c,0,y,z,w,h,d);
+    // Recessed, clipped-corner panels carved into either side of the seat.
+    // Each profile starts at the outer rail and returns to a shaded field.
+    function thronePanel(s,y,h){
+      const pts=[],indices=[],values=[];
+      for(const [inset,rise,shade] of [[0,.003,.48],[.022,.025,1.17],
+        [.054,.025,1.35],[.072,.043,2.15],[.088,.043,1.82],
+        [.117,.010,.37],[.182,.011,.75],[.274,.013,1.02]]){
+        const a=h-inset,b=1.006-inset,d=.147-inset*.37,k=pts.length/3;
+        const corners=[[-b,-a+d],[-b+d,-a],[b-d,-a],[b,-a+d],
+          [b,a-d],[b-d,a],[-b+d,a],[-b,a-d]];
+        for(const [u,v] of corners){
+          pts.push(s*(1.9+rise),y+v,.18-s*u);
+          values.push(shade*(.91+.14*v/h));
+        }
+        if(k)for(let j=0;j<8;j++){
+          const i=k+j,q=k+(j+1)%8;
+          indices.push(i-8,q-8,q, i-8,q,i);
+        }
+      }
+      const k=pts.length/3;
+      pts.push(1.917*s,y,.18);values.push(1.19);
+      for(let j=0;j<8;j++)indices.push(k-8+j,k-8+(j+1)%8,k);
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+      g.setAttribute('shade',new T.Float32BufferAttribute(values,1));
+      g.setIndex(indices);g.computeVertexNormals();
+      add(g,0x823329);
+    }
     for(const s of sides){
       const x=s*1.78;
       box(lacquer,x,2.26,.18,.24,2.85,2.21);
+      thronePanel(s,1.45,.526);
+      thronePanel(s,2.912,.645);
+      for(const z of [-.898,1.257])box(bronze,s*1.905,2.26,z,.023,2.75,.024);
+      for(const a of sides)box(timber,x+.092*a,2.26,1.292,.038,2.77,.04);
       box(bronze,x,3.7,.24,.39,.145,2.51);
-      box(timber,x,3.83,.24,.44,.135,2.55);
+      box(timber,x,3.816,.24,.39,.102,2.55);
+      add(barrel,0x86372a,x,3.857,.24,.222,2.55,.088,PI/2);
+      box(gold,x,3.775,.24,.414,.022,2.533);
       cyl(gold,x,4.51,-.99,.135,1.5);
       egg(pale,x,5.29,-.99,.19,.23,.19);
-      for(const y of [1.15,1.75,2.38,2.93,3.48])box(gold,x,y,1.33,.19,.19,.11,0,0,PI/4);
+      for(const y of [1.15,1.75,2.38,2.93,3.48]){
+        box(bronze,x,y,1.305,.148,.148,.048,0,0,PI/4);
+        add(spark,gold,x,y,1.326,.092,.092,.047);
+      }
       ring(bronze,x,3.73,1.52,.219,.059);
       egg(jade,x,3.73,1.52,.156,.156,.118);
       thread(gold,.082,[[x,4.97,-.98],[s*1.34,5.16,-1.03],[s*.75,5.04,-.99],[0,5.28,-1.02]]);
@@ -6293,42 +6521,125 @@
     section='';
     // A scroll, writing brushes, ink, inkstone and bound books are laid
     // beside the censer. All candles and incense are anchored in their cups.
-    box(lacquer,0,1.178,3.846,6.35,.17,1.40);
+    // The upper slab carries the contact shadows of the stationary objects.
+    // Sample the timber along its grain in the same vertex batch as the legs.
+    const altarTop=new T.PlaneGeometry(6.52,1.47,26,7);
+    const topShade=[];
+    for(let i=0;i<altarTop.attributes.position.count;i++){
+      const x=altarTop.attributes.position.getX(i),z=3.846-altarTop.attributes.position.getY(i);
+      topShade.push(.99+.068*sin(28*z+sin(2*x))-.70*spot(x/.376,(z-4.143)/.34)
+        -.71*spot((Math.abs(x)-2.44)/.28,(z-3.804)/.30)-.74*spot((x-2.051)/.205,(z-3.885)/.225)
+        -.64*spot((x+1.62)/.54,(z-3.95)/.43)-.68*spot((x-1.27)/.54,(z-3.88)/.48)
+        -.46*spot((x+.86)/.21,(z-3.91)/.31));
+    }
+    altarTop.setAttribute('shade',new T.Float32BufferAttribute(topShade,1));
+    add(altarTop,lacquer,0,1.421,3.846,1,1,1,-PI/2);
+    box(0x441d18,0,1.178,3.846,6.35,.17,1.30);
     box(timber,0,1.313,3.846,6.63,.10,1.55);
-    box(gold,0,1.369,3.846,6.64,.024,1.56);
-    box(lacquer,0,1.399,3.846,6.52,.044,1.47);
-    box(timber,0,.986,4.38,5.96,.31,.16);
-    box(bronze,0,.859,4.47,5.79,.036,.019);
+    box(gold,0,1.365,3.846,6.64,.018,1.56);
+    box(lacquer,0,1.396,3.846,6.52,.048,1.47);
+    box(0x9d5032,0,1.291,3.846,6.65,.018,1.562);
+    box(0x56251c,0,1.096,3.846,6.44,.05,1.32);
+    // A continuous swept apron turns down into the front posts. Thin facets
+    // catch the light above and below the recessed field, with no centre sign.
+    const edge=[[0,.925],[.86,.923],[1.54,.9],[1.76,.895],[1.9,.84],[1.99,.836],
+      [2.11,.868],[2.25,.871],[2.36,.846],[2.46,.773],[2.55,.65],[2.63,.591],[2.82,.581]];
+    const contour=[...edge.slice(1).reverse().map(([x,y])=>[-x,y]),...edge];
+    function moulding(c,shape){
+      const ps=[],is=[],shade=[];
+      for(const [x,base] of contour){
+        const id=ps.length/3,m=shape.length;
+        shape.forEach(([h,z,tint],k)=>{
+          ps.push(x,h===null?1.103:base+h,z);
+          shade.push(tint*(1+.07*sin(3*x+k*.8)));
+          if(id&&k)is.push(id+k-m-1,id+k-1,id+k,id+k-m-1,id+k,id+k-m);
+        });
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(ps,3));
+      geo.setAttribute('shade',new T.Float32BufferAttribute(shade,1));
+      geo.setIndex(is);geo.computeVertexNormals();add(geo,c);
+    }
+    moulding(0x5d231b,[[.008,4.307,.46],[0,4.447,.63],[.018,4.475,1.27],[.052,4.475,.86],[.069,4.46,1.17],[null,4.46,.44]]);
+    moulding(bronze,[[.025,4.477,.85],[.043,4.477,1.28]]);
+    // Low-relief grain follows the long rail, tapering at its ends.
+    for(let k=0;k<6;k++){
+      const pts=[];
+      for(let j=0;j<=9;j++){
+        const x=-3.03+j*.643+.19*sin(7*k);
+        pts.push([x,1.122+.022*k+.009*sin(2*x+2*k)+.005*cos(x*5+.6*k),4.497]);
+      }
+      thread(k%2?0x652921:0x321613,.0045,pts,10,t=>sin(PI*t));
+    }
+    const ferrule=new T.CylinderGeometry(1,1,1,10,1,true);
     for(const s of sides){
       for(const z of [3.40,4.34]){
         cyl(timber,2.90*s,.576,z,.142,1.15);
-        for(const y of [.068,.199,.924])cyl(bronze,2.90*s,y,z,.159,.092);
+        for(const y of [.068,.199,.924])add(ferrule,bronze,2.9*s,y,z,.144,y>.9?.082:.046,.144);
+        cyl(0x54231c,2.9*s,.125,z,.158,.09);
       }
       box(lacquer,s*2.90,.37,3.875,.128,.144,.94);
-      cloud(2.77*s,.889,4.488,-s,.76);
-      const x=s*2.635;
+      cloud(2.747*s,.86,4.49,-s,.70);
+      const x=s*2.44;
       for(const [y,r,h,c] of [[1.479,.239,.116,bronze],[1.688,.068,.328,gold],
         [1.826,.167,.079,bronze],[1.889,.265,.052,gold],[2.103,.084,.406,red],
         [2.342,.015,.078,timber]])cyl(c,x,y,3.804,r,h);
       egg(gold,x,1.66,3.804,.102,.114,.102);
       // Side chests at the base carry rolls of cloth and academic petitions.
-      box(lacquer,s*2.595,1.031,.13,.91,.602,.95);
-      box(gold,s*2.595,1.339,.13,.953,.044,.994);
+      const cx=s*2.595;
+      box(timber,cx,1.024,.13,.91,.588,.95);
+      box(0x7d3023,cx,.983,.13,.918,.382,.958);
+      box(0x49211c,cx,.759,.13,.951,.058,.984);
+      box(lacquer,cx,1.261,.13,.952,.129,.99);
+      box(gold,cx,1.337,.13,.961,.023,.998);
+      box(0x983f2c,cx,1.354,.13,.902,.012,.941);
+      for(const sign of sides){
+        box(bronze,cx+sign*.451,.984,.587,.037,.39,.066);
+        for(const y of [.845,1.116,1.257])
+          box(0xc09557,cx+sign*.418,y,.614,.094,.048,.034);
+      }
+      box(bronze,cx,1.178,.636,.146,.146,.022,0,0,PI/4);
+      box(timber,cx,1.17,.65,.073,.11,.015);
+      box(gold,cx,1.135,.671,.044,.127,.035);
+      box(gold,cx,1.17,.68,.092,.032,.036);
       for(let i=0;i<3;i++){
-        cyl(ivory,s*(2.43+i*.169),1.445,.116,.084,.907,PI/2);
-        cyl(silk,s*(2.43+i*.169),1.445,.116,.092,.147,PI/2);
+        const sx=s*(2.43+i*.169),sz=.116+.022*sin(4*i);
+        cyl(ivory,sx,1.445,sz,.084,.907,PI/2);
+        cyl(silk,sx,1.445,sz,.092,.147,PI/2);
+        for(const [rad,colour] of [[.055,0xc09863],[.039,ivory],[.018,timber]])
+          add(new T.CircleGeometry(rad,8),colour,sx,1.445,sz+.458-rad*.065);
       }
     }
     for(let i=0;i<3;i++){
-      const y=1.465+i*.113, x=-1.646+i*.035, z=3.95-i*.018;
-      box(ivory,x,y,z,.832,.085,.593,0,.094*i);
-      for(const f of sides)box(i===1?jade:azure,x,y+f*.047,z,.864,.012,.613,0,.094*i);
+      const y=1.473+i*.107, x=-1.646+i*.035, z=3.95-i*.018, angle=.094*i;
+      box(ivory,x,y,z,.832,.085,.593,0,angle);
+      for(const f of sides){
+        box(i===1?jade:azure,x,y+f*.047,z,.864,.012,.613,0,angle);
+        box(0xcda77a,x,y+f*.014,z,.831,.005,.596,0,angle);
+      }
+      // Four stitches around the long spine, with a folded silk bookmark.
+      for(const u of [-.337,-.118,.118,.337])
+        box(0xae8052,x+u*cos(angle)+.307*sin(angle),y,z+.307*cos(angle)-u*sin(angle),.015,.113,.025,0,angle);
     }
+    box(silk,-1.778,1.531,4.247,.054,.009,.197,0,.094);
+    box(0xf1d598,-1.444,1.742,3.871,.295,.006,.087,0,.188);
     box(ink,-.864,1.457,3.914,.311,.071,.488);
     box(hair,-.877,1.536,3.89,.148,.09,.278,0,.29);
     box(ivory,1.268,1.44,3.878,.882,.036,.79);
     for(const s of sides)cyl(0xdbad63,1.268+s*.442,1.495,3.878,.074,.904,PI/2);
+    for(const s of sides){
+      const tip=1.268+s*.442;
+      cyl(0xffe2a2,tip,1.495,4.331,.054,.011,PI/2);
+      cyl(timber,tip,1.495,4.35,.031,.042,PI/2);
+      box(0xbd844e,1.268,1.46,3.878+s*.337,.792,.004,.014);
+    }
+    box(silk,1.494,1.461,4.106,.084,.004,.084);
     cyl(jade,2.051,1.61,3.885,.141,.38);
+    cyl(timber,2.051,1.45,3.885,.157,.058);
+    for(const y of [1.489,1.728])add(ferrule,bronze,2.051,y,3.885,.144,.014,.144);
+    cyl(ink,2.051,1.808,3.885,.119,.007);
+    box(0xe4bc73,2.051,1.608,4.024,.092,.092,.008,0,0,PI/4);
+    box(jade,2.051,1.608,4.03,.054,.054,.008,0,0,PI/4);
     cyl(gold,2.051,1.79,3.885,.149,.034);
     for(let i=-1;i<=1;i++){
       const angle=i*.25;
@@ -6425,7 +6736,7 @@
     }
     effect(0,0,5.16,-1.49,3.79,3.79);
     effect(1,0,3.078,incenseZ,1.16,1.44);
-    for(const s of sides)effect(s*3,s*2.635,2.512,3.805,.84,.928);
+    for(const s of sides)effect(s*3,s*2.44,2.512,3.805,.84,.928);
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(p,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
@@ -7441,11 +7752,19 @@
         const a=side?0:w*.5,b=side?w*.5:0;
         quad(tile,x-a,y-h*.5,z+b,x+a,z-b,h);
       }
+      const shafts=[];
       function shaft(x,z){
+        // A welded loop follows the sixteen sides of the timber core.
+        // Reflect the atlas inside its own tile, away from the adjacent beam.
+        const start=positions.length/3, r=.228, [u,v,w,d]=tiles.post;
+        shafts.push(start);
         for(let i=0;i<16;i++){
-          const a=i*TAU/16,b=(i+1)*TAU/16,r=.224;
-          quad('post',x+r*Math.sin(a),.395,z+r*Math.cos(a),
-            x+r*Math.sin(b),z+r*Math.cos(b),4.08,i/16,(i+1)/16);
+          const a=i*TAU/16,px=x+r*Math.sin(a),pz=z+r*Math.cos(a);
+          const s=(u+4+(w-8)*(1-Math.abs(i/8-1)))/1024;
+          positions.push(px,.395,pz,px,4.475,pz);
+          uv.push(s,1-(v+d-2)/1024,s,1-(v+2)/1024);
+          const l=start+2*i,n=start+2*((i+1)%16);
+          indices.push(l,n,n+1,l,n+1,l+1);
         }
       }
       function finish(){
@@ -7453,6 +7772,10 @@
         g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
         g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
         g.setIndex(indices);g.computeVertexNormals();
+        for(const start of shafts)for(let i=0;i<16;i++){
+          const a=i*TAU/16;
+          for(let j=0;j<2;j++)g.attributes.normal.setXYZ(start+2*i+j,Math.sin(a),0,Math.cos(a));
+        }
         const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
         const mat=new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.54,metalness:.1,alphaTest:.45});
         const trim=new T.Mesh(g,mat);trim.name='山海行馆 · 盘长花心与旋子彩画';trim.receiveShadow=true;shell.add(trim);
@@ -7684,6 +8007,10 @@
         }
       }
       parent=originalParent;
+      for(const item of panels){
+        item.bounds={x:plan.x+item.panel.position.x,y:plan.y+1.97,z:cz,hx:half,hy:1.95,hz:.14,dynamic:true,label:'villa-door'};
+        cameraObstacles.push(item.bounds);
+      }
       let progress=0,offset=0,hold=0;
       const vicinity=[];
       function sense(p){
@@ -7711,10 +8038,123 @@
           const slide=travel*T.MathUtils.smoothstep(next,0,1);
           for(const p of vicinity)if(contact(p.x,p.z,slide)&&!contact(p.x,p.z,offset))return;
           progress=next;offset=slide;
-          for(const {panel,side} of panels)panel.position.x=side*(half+.003+offset);
+          for(const {panel,side,bounds} of panels){
+            panel.position.x=side*(half+.003+offset);
+            bounds.x=plan.x+panel.position.x;
+          }
         }
       };
       world.architecture?.pavilionDoors?.push(doorway);
+    }
+    // Four paired pocket doors retract into the 20 cm partitions. Both faces
+    // have the same raised frame and brass pulls. No floor track or threshold.
+    {
+      const silk=document.createElement('canvas');silk.width=384;silk.height=992;
+      const p=silk.getContext('2d');
+      if(p){
+        const border=(x,y,w,h,t,c)=>{p.lineWidth=t;p.strokeStyle=c;p.strokeRect(x,y,w,h);};
+        const line=(path,t,c)=>{
+          p.lineWidth=t;p.strokeStyle=c;p.beginPath();
+          path.forEach(([x,y],i)=>i?p.lineTo(x,y):p.moveTo(x,y));p.stroke();
+        };
+        p.fillStyle='#65301e';p.fillRect(0,0,384,992);
+        for(let i=0;i<130;i++){
+          const x=(i*157)%384;
+          line([[x,0],[x+3*Math.sin(i),365],[x+Math.cos(i)*4,732],[x,992]],1.8,i%2?'#eea26128':'#33140f50');
+        }
+        // Warm opaque silk, interlocking diamonds, and a recessed lower panel.
+        const shade=p.createLinearGradient(0,60,0,561);
+        shade.addColorStop(0,'#b08654');shade.addColorStop(.28,'#ffedc5');shade.addColorStop(.86,'#ead2a2');shade.addColorStop(1,'#bd935b');
+        p.fillStyle=shade;p.fillRect(38,51,308,498);
+        for(let j=60;j<549;j+=6){p.fillStyle='#98633421';p.fillRect(38,j,308,1);}
+        for(const [width,col] of [[13,'#45211a'],[6,'#935636']]){
+          for(const x of [90,294])line([[x,51],[x,549]],width,col);
+          for(const y of [106,494])line([[38,y],[346,y]],width,col);
+          for(const y of [203,397]){
+            line([[192,y-95],[291,y],[192,y+95],[93,y],[192,y-95]],width,col);
+            line([[192,y-58],[251,y],[192,y+58],[133,y],[192,y-58]],width,col);
+            for(const x of [38,294])line([[x,y],[x+52,y]],width,col);
+          }
+        }
+        border(38,51,308,498,18,'#3b1a14');border(34,47,316,506,3,'#d59d57');
+        for(const y of [203,397,787]){
+          p.save();p.translate(192,y);p.rotate(PI/4);
+          const r=y===787?67:20;
+          p.fillStyle='#214d4b';p.fillRect(-r,-r,r*2,r*2);
+          border(-r,-r,2*r,2*r,5,'#c28b49');border(-r*.7,-r*.7,r*1.4,r*1.4,2,'#e1b574');
+          p.restore();
+        }
+        for(const [pad,t,c] of [[0,14,'#351712'],[7,4,'#ba8144'],[18,4,'#9b5031']])border(46+pad,634+pad,292-2*pad,307-2*pad,t,c);
+        for(const y of [25,570,613,967])line([[0,y],[384,y]],4,'#cc9050');
+      }
+      const map=p?new T.CanvasTexture(silk):null;
+      if(map){map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;}
+      const board=new T.MeshStandardMaterial({map,color:p?0xffffff:wood,roughness:.65});
+      const hinges=new T.MeshStandardMaterial({color:0xd19c56,metalness:.48,roughness:.33});
+      function leaves(name,shape,finish,count){
+        const mesh=new T.InstancedMesh(shape,finish,count);
+        mesh.name='山海行馆 · 内门'+name;mesh.receiveShadow=true;rooms.add(mesh);
+        // Fixed bounds enclose the entire travel of all eight leaves.
+        mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1.96,0),9.65);
+        return mesh;
+      }
+      const surface=leaves('绢格',cube,board,8);
+      const frame=leaves('边梃',cube,new T.MeshStandardMaterial({color:0x49221a,roughness:.54}),32);
+      const handle=leaves('铜环',new T.TorusGeometry(.095,.017,4,10),hinges,16);
+      const catchPlate=leaves('铜座',cube,hinges,16);
+      const radius=nav.templeSceneLayout?.character?.radius??.34;
+      const set=(mesh,i,x,y,z,w,h,d,ry=0,rx=0)=>{
+        dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(rx,ry,0);
+        dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+      };
+      let first=0;
+      for(const wing of [-1,1])for(const end of [-1,1]){
+        const index=first;first+=2;
+        const x=5*wing,z=4.5*end,cx=plan.x+x,cz=plan.z+z;
+        const room=wing<0?(end<0?'卧室':'书房'):(end<0?'温泉间':'餐厅');
+        const pair=[-1,1].map((sign,i)=>{
+          const box={x:cx,y:plan.y+1.96,z:cz,hx:.10,hy:1.94,hz:.75,dynamic:true,label:'villa-door'};
+          cameraObstacles.push(box);return {box,sign,i:i+index};
+        });
+        let progress=0,hold=0,travel=0;
+        function place(){
+          travel=1.51*T.MathUtils.smoothstep(progress,0,1);
+          for(const {box,sign,i} of pair){
+            const u=z+sign*(.75+travel);
+            box.z=plan.z+u;
+            set(surface,i,x,1.961,u,.094,3.892,1.5);
+            for(let k=0;k<2;k++){
+              const dir=k?1:-1;
+              set(frame,4*i+k,x,1.96,u+dir*.697,.137,3.89,.103);
+              set(frame,4*i+k+2,x,k?3.84:1.59,u,.123,.092,1.31);
+              set(handle,i*2+k,x+dir*.081,1.464,u-sign*.534,1,1,1,PI/2);
+              set(catchPlate,i*2+k,x+dir*.067,1.551,u-sign*.534,.057,.127,.127,0,PI/4);
+            }
+          }
+          for(const mesh of [surface,frame,handle,catchPlate])mesh.instanceMatrix.needsUpdate=true;
+        }
+        function sense(pos){
+          if(!pos||Math.abs(pos.y-plan.y)>2)return;
+          if(Math.abs(pos.x-cx)<2.42&&Math.abs(pos.z-cz)<2.02)hold=1.18;
+        }
+        place();
+        world.architecture?.pavilionDoors?.push({
+          room,get progress(){return progress;},
+          blocksStep(px,pz){
+            const dx=Math.abs(px-cx),dz=Math.abs(pz-cz);
+            if(dx>=.10+radius||dz>1.5+radius||travel>=1.5)return false;
+            return Math.hypot(Math.max(0,dx-.10),Math.max(0,travel-dz))<radius;
+          },
+          update(dt,pos,peers=[]){
+            hold=Math.max(0,hold-dt);sense(pos);
+            for(const peer of peers){
+              sense(peer?.target);sense(peer?.anchor?.position??peer?.detail?.root?.position??peer?.actor?.root?.position);
+            }
+            const next=reduced?Number(hold>0):T.MathUtils.clamp(progress+(hold>0?dt/.39:-dt/.72),0,1);
+            if(next!==progress){progress=next;place();}
+          }
+        });
+      }
     }
     for(const side of [-1,1]){
       box(wood,1.98*side,2.15,10,.19,4.3,.44);
@@ -7907,14 +8347,62 @@
     // Swept rosewood rails, curved splats and soft upholstery share one
     // vertex-coloured mesh. The panel furniture uses the existing batches.
     const huang=0x78462e,rose=0x48291f,edge=0xa36538,reed=0xba8a53;
-    const joinery=new T.MeshStandardMaterial({roughness:.52,vertexColors:true});
-    const carving={p:[],n:[],c:[],i:[]};
-    function inlay(shape,tint,x=0,y=0,z=0,rx=0,ry=0,rz=0){
+    // Wood, cane and brocade share a small local atlas. The white patch
+    // leaves porcelain, bedding and fittings in the same furniture batch.
+    function furnitureMap(){
+      const canvas=document.createElement('canvas');
+      canvas.width=1024;canvas.height=512;
+      const p=canvas.getContext('2d');
+      if(!p)return null;
+      p.fillStyle='#fff';p.fillRect(0,0,1024,512);
+      p.fillStyle='#fff5ed';p.fillRect(0,0,1024,256);
+      for(let j=0;j<157;j++){
+        const a=j*1.63;
+        p.beginPath();
+        for(let x=0;x<=1024;x+=8){
+          const y=a+2.7*Math.sin(x*.012+a*.086)+1.2*Math.cos(x*.023+a*.04)
+            +Math.sin(x*.009+j*.56)*1.3+6*Math.exp(-((x-608)**2)/10500)*Math.sin(a*.12);
+          p.lineTo(x,y);
+        }
+        p.strokeStyle=j%4?'#5c322313':'#7e412c26';p.lineWidth=j%4?.95:2.4;p.stroke();
+      }
+      // A framed centre board with two slender stringing lines.
+      for(const [d,w,color] of [[15,5,'#824b32a0'],[18,1.8,'#fff6d5'],[23,1.2,'#ac6548']]){
+        p.lineWidth=w;p.strokeStyle=color;p.strokeRect(d,d*.59,1024-2*d,256-1.18*d);
+      }
+      p.fillStyle='#946035';p.fillRect(8,264,340,240);
+      // Alternate the top strand at every crossing of the split cane.
+      for(let i=0;i<32;i++)for(let j=0;j<22;j++){
+        const a=18+i*10,b=274+j*10,warp=(i+j)%2;
+        p.fillStyle=warp?'#efcb8d':'#d7a866';
+        p.fillRect(a+warp,b+1-warp,warp?8:10,warp?10:8);
+        p.fillStyle='#ffe2a193';p.fillRect(a+2,b+2,warp?2:7,warp?7:2);
+      }
+      p.fillStyle='#527b71';p.fillRect(368,264,264,240);
+      p.lineWidth=1.5;p.strokeStyle='#c1deb239';
+      for(let i=0;i<28;i++)for(let j=0;j<23;j++){
+        const x=378+i*9,y=276+j*9;
+        p.beginPath();p.moveTo(x,y);p.lineTo(x+4,y+(i%2?3:-3));p.lineTo(x+9,y);p.stroke();
+      }
+      for(const [x,w] of [[8,340],[368,264]]){
+        for(const [d,size,color] of [[7,8,'#34261b70'],[7,3,'#e1ba7d'],[13,1.5,'#eed294']]){
+          p.strokeStyle=color;p.lineWidth=size;p.strokeRect(x+d,264+d,w-2*d,240-2*d);
+        }
+      }
+      const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+      return map;
+    }
+    const joinery=new T.MeshStandardMaterial({roughness:.52,vertexColors:true,map:furnitureMap()});
+    const carving={p:[],n:[],c:[],i:[],uv:[]};
+    function inlay(shape,tint,x=0,y=0,z=0,rx=0,ry=0,rz=0,uv=null){
       const offset=carving.p.length/3,colour=new T.Color(tint);
       const {position,normal}=shape.attributes;
       const transform=new T.Euler(rx,ry,rz),v=new T.Vector3();
       for(let j=0;j<position.count;j++){
-        v.fromBufferAttribute(position,j).applyEuler(transform);
+        v.fromBufferAttribute(position,j);
+        const [u,t]=uv?uv(v,j):[850,384];
+        carving.uv.push(u/1024,1-t/512);
+        v.applyEuler(transform);
         carving.p.push(v.x+x,v.y+y,v.z+z);
         v.fromBufferAttribute(normal,j).applyEuler(transform);
         carving.n.push(v.x,v.y,v.z);
@@ -7926,10 +8414,14 @@
     function rail(tint,radius,points,steps=6,sides=6){
       const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
       path.arcLengthDivisions=steps*3;
-      inlay(new T.TubeGeometry(path,steps,radius,sides,false),tint);
+      const tube=new T.TubeGeometry(path,steps,radius,sides,false);
+      // On the curved crest the wood grain follows arc length.
+      const grain=tint===huang||tint===rose;
+      const coords=tube.attributes.uv;
+      inlay(tube,tint,0,0,0,0,0,0,grain?(_,j)=>[48+coords.getX(j)*920,48+coords.getY(j)*106]:null);
     }
     // Project the outer rings of a segmented cuboid onto a rounded edge.
-    function eased(tint,x,y,z,w,h,d,r,rx=0,ry=0,rz=0){
+    function eased(tint,x,y,z,w,h,d,r,rx=0,ry=0,rz=0,uv=null){
       const g=new T.BoxGeometry(w,h,d,3,3,3),v=new T.Vector3(),a=new T.Vector3();
       const p=g.attributes.position,n=g.attributes.normal,half=new T.Vector3(w/2,h/2,d/2);
       for(let i=0;i<p.count;i++){
@@ -7942,7 +8434,7 @@
         v.sub(a).normalize();n.setXYZ(i,v.x,v.y,v.z);
         v.multiplyScalar(r).add(a);p.setXYZ(i,v.x,v.y,v.z);
       }
-      inlay(g,tint,x,y,z,rx,ry,rz);
+      inlay(g,tint,x,y,z,rx,ry,rz,uv);
     }
     // The base and mouth of each vessel are a single turned profile.
     // Narrow bands in the glaze follow the curve, including its inner lip.
@@ -7954,12 +8446,33 @@
       const hues=sections.map(p=>new T.Color(p[2]??glaze));
       for(let j=0;j<shape.attributes.position.count;j++)hues[j%n].toArray(carving.c,first+j*3);
     }
+    // All contact shadows use one translucent mesh, including on mobile
+    // when dynamic shadow maps are disabled. Plank tops sit at y = -.012.
+    const softP=[],softC=[],softI=[];
+    function contactShade(x,z,w,d,opacity,y=-.008){
+      const offset=softP.length/3;
+      softP.push(x,y,z);softC.push(.034,.009,.002,opacity);
+      for(let i=0;i<12;i++){
+        const a=i*TAU/12;
+        softP.push(x+w*Math.sin(a),y,z+d*Math.cos(a));softC.push(.034,.009,.002,0);
+        softI.push(offset,offset+1+i,offset+1+(i+1)%12);
+      }
+    }
     function mingSeat(x,z,s,stool=false){
       const w=stool?1.06:.86,d=stool?.77:.79,h=stool?.56:.61;
       const dx=w*.5-.087,dz=d*.5-.109;
       eased(rose,x,h-.074,z,w,.083,d,.018);
       box(edge,x,h-.043,z,w-.016,.028,d-.016);
-      eased(stool?reed:0x54776c,x,h-.022,z,w-.117,.044,d-.117,.021);
+      const pw=w-.117,pd=d-.117;
+      contactShade(x,z,w*.94,d*.95,.30);
+      const tx=stool?8:368,tw=stool?340:264;
+      eased(0xffffff,x,h-.022,z,pw,.044,pd,.021,0,0,0,
+        v=>[tx+tw*.5+(tw-4)*v.x/pw,384+236*v.z/pd]);
+      // Narrow piping around each of the four padded edges.
+      for(const a of [-1,1]){
+        box(stool?edge:0xc9a465,x+a*(pw/2-.003),h-.022,z,.011,.009,pd-.035);
+        box(stool?edge:0xc9a465,x,h-.022,z+a*(pd/2-.003),pw-.035,.009,.011);
+      }
       for(const u of [-1,1]){
         // Stepped stretchers and subtly splayed legs beneath the seat.
         box(huang,x,.19+u*s*.042,z+u*(dz+.012),2*dx+.033,.053,.045);
@@ -7968,14 +8481,12 @@
         box(huang,x+u*dx,h-.135,z,.05,.075,2*dz);
         for(const v of [-1,1]){
           const ax=x+u*dx,az=z+v*dz;
-          rail(rose,.039,[[ax+u*.026,-.01,az+v*.025],[ax,h-.074,az]],1,8);
+          contactShade(ax+u*.026,az+v*.025,.18,.16,.51);
+          rail(rose,.039,[[ax+u*.026,-.013,az+v*.025],[ax,h-.074,az]],1,8);
           cyl(gold,ax+u*.022,.069,az+v*.021,.041,.024);
         }
       }
-      if(stool){
-        for(let i=-9;i<=9;i++)box(0xba8649,x+i*.046,h-.001,z,.013,.004,.58);
-        return;
-      }
+      if(stool)return;
       // A continuous crest drops from the back into both arm rests.
       // Coordinates are relative to the seat; positive depth faces away
       // from the table. The forward tips stop short of the table apron.
@@ -8005,7 +8516,8 @@
       }
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(p,3));
-      g.setIndex(idx);g.computeVertexNormals();inlay(g,huang);
+      g.setIndex(idx);g.computeVertexNormals();
+      inlay(g,huang,0,0,0,0,0,0,v=>[62+(v.y-.54)*1110,125+(v.x-x)*515]);
       for(const u of [-1,1]){
         rail(rose,.016,profile.map(([b,c,a])=>at(u*a,b,c)),9);
         // Gold-edged jade lozenge on the front and back of the splat.
@@ -8016,7 +8528,12 @@
     }
     function table(x,z,w,d,h){
       const dx=w/2-.157,dz=d/2-.155;
-      eased(huang,x,h-.046,z,w,.092,d,.024);
+      // Only the two large tables stand on the floorboards. Preserve the
+      // lower tea table and the carpet underneath it.
+      const tall=h>.8;
+      if(tall)contactShade(x,z,w*.72,d*.85,.37);
+      eased(tall?0x8e5739:huang,x,h-.046,z,w,.092,d,.024,0,0,0,
+        tall?v=>[512+1018*v.x/w,128+252*v.z/d]:null);
       box(rose,x,h-.109,z,w-.106,.047,d-.106);
       box(edge,x,h-.132,z,w-.079,.019,d-.079);
       for(const u of [-1,1]){
@@ -8025,8 +8542,16 @@
         box(huang,x+u*dx,h*.293,z,.067,.067,dz*2);
         for(const v of [-1,1]){
           const ax=x+u*dx,az=z+v*dz;
-          eased(rose,ax,(h-.114)*.5,az,.121,h-.092,.121,.023);
-          box(huang,ax,.058,az,.14,.116,.14);
+          eased(rose,ax,(h-.114)*.5,az,.121,h-.092,.121,.023,0,0,0,
+            tall?v=>[512+880*v.y,120+490*(v.x+v.z)]:null);
+          if(tall){
+            contactShade(ax,az,.29,.26,.56);
+            // Pierced corner spandrels echo the paired scrolls on the windows.
+            const curl=[[.04,.301],[.095,.294],[.166,.24],[.24,.209],[.295,.228],[.289,.269],[.256,.259]];
+            rail(edge,.014,curl.map(([r,b])=>[ax-u*r,h-b,az+v*.031]),9,5);
+            rail(huang,.023,[[ax,h-.355,az],[ax,h-.244,az-v*.082],[ax,h-.18,az-v*.26]],5,6);
+          }
+          box(huang,ax,tall?.051:.058,az,.14,tall?.13:.116,.14);
           box(gold,ax,.111,az,.144,.021,.144);
           rail(huang,.029,[[ax,h-.343,az],[ax-u*.12,h-.246,az],[ax-u*.34,h-.186,az]],5);
         }
@@ -8299,6 +8824,8 @@
     },rooms,'书房 · 线装书签',-9.62,1.95,.914,7.3,3.9);
     if(books)books.m.material.alphaTest=.5;
     table(-9.48,4.65,4.08,1.46,.94);mingSeat(-9.48,6.03,1,true);
+    contactShade(-10.92,4.49,.32,.28,.66,.943);
+    contactShade(-8.03,4.56,.52,.56,.64,.943);
     box(silk,-9.48,.958,4.65,1.82,.035,.936);
     const print=painting(512,256,(p,w,h)=>{p.fillStyle='#f3e1bd';p.fillRect(0,0,w,h);},rooms,'Handwritten scroll',-9.48,.979,4.65,1.795,.9);
     if(print)print.m.rotation.x=-PI/2;
@@ -8369,6 +8896,7 @@
       for(const x of [8.46,10.64]){
         const z=6.05+s*.527;
         mingSeat(x,6.05+s*1.48,s);
+        contactShade(x,z,.426,.426,.65,.923);
         // A foot ring and raised, double-banded rim leave the centre flat
         // enough for a bowl. Each diner gets a right-handed chopstick rest.
         porcelain(x,.92,z,[[.168,0,celadon],[.168,.017],[.257,.029],[.342,.068],
@@ -8405,9 +8933,16 @@
     const woodwork=new T.BufferGeometry();
     for(const [name,values] of [['position',carving.p],['normal',carving.n],['color',carving.c]])
       woodwork.setAttribute(name,new T.Float32BufferAttribute(values,3));
+    woodwork.setAttribute('uv',new T.Float32BufferAttribute(carving.uv,2));
     woodwork.setIndex(carving.i);
     moving(rooms,'圈椅 · 书案 · 罗汉榻',woodwork,joinery,0,0,0,1,1,1);
-    carving.p.length=carving.n.length=carving.c.length=carving.i.length=0;
+    carving.p.length=carving.n.length=carving.c.length=carving.i.length=carving.uv.length=0;
+    const contacts=new T.BufferGeometry();
+    contacts.setAttribute('position',new T.Float32BufferAttribute(softP,3));
+    contacts.setAttribute('color',new T.Float32BufferAttribute(softC,4));
+    contacts.setIndex(softI);
+    moving(rooms,'书案与餐桌 · 桌椅落影',contacts,new T.MeshBasicMaterial({
+      vertexColors:true,transparent:true,depthWrite:false,toneMapped:false}),0,0,0,1,1,1);
     flush();
 
     // Approaches are opt-in. The shared motion controller owns rest and stand-up.

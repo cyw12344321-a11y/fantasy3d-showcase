@@ -1,3 +1,45 @@
+/* A room-local loop. No third-party player, overlay or extra interaction.
+   Until the recording is supplied, leave the existing ambient mix alone. */
+(function(){
+ 'use strict';
+ function create(audio,nav){
+  const path='assets/wenchang-chant.mp3';
+  const available=Object.keys(window.TEMPLE_ASSET_REVISIONS||{}).some(key=>key===path||key.endsWith('/'+path));
+  if(!available||!audio)return {update(){}};
+  let source=null,context=null,gain=null,loading=false,wanted=false,level=0,retryAt=0;
+  function fade(){
+   const value=wanted?.53:0;
+   if(!gain||value===level)return;
+   level=value;gain.gain.setTargetAtTime(value,context.currentTime,value?.26:.08);
+  }
+  async function start(ctx){
+   loading=true;
+   try{
+    const response=await window.TempleAssets.fetch(path);
+    if(!response.ok)throw Error('Room recording unavailable');
+    const buffer=await ctx.decodeAudioData(await response.arrayBuffer());
+    if(ctx!==audio.context||ctx.state==='closed'||!wanted)return;
+    const node=ctx.createBufferSource(),mix=ctx.createGain();
+    mix.gain.value=0;mix.connect(audio.master);
+    node.buffer=buffer;node.loop=true;node.connect(mix);node.start();
+    source=node;gain=mix;context=ctx;level=0;fade();
+   }catch(_){retryAt=performance.now()+30000;}
+   finally{loading=false;}
+  }
+  return {update(player,active){
+   if(context&&context!==audio.context){
+    source.disconnect();gain.disconnect();source=gain=context=null;
+   }
+   const p=player.root.position;
+   wanted=!!active&&audio.enabled&&nav.templeIndoorArea(p.x,p.z)==='wenchang';
+   if(wanted&&!source&&!loading&&performance.now()>=retryAt)void start(audio.context);
+   fade();
+  }};
+ }
+ window.TempleHallMusic={create};
+})();
+
+;
 (function(){
 'use strict';
 window.createTempleWellArt=function(T,well){
@@ -4029,6 +4071,7 @@ window.TempleAirspace = (() => {
       onEnd(){if(network?.status.flightProtocol===1)network.sendFlight?.(null);playerRing.visible=true;isMoving=false;releaseLook();nextPromptUpdate=0;}});
     window.TempleTerrace.create(T,world,navigation);
     const wenchang=window.TempleWenchang.create(T,world,navigation);
+    const hallMusic=window.TempleHallMusic.create(audio,navigation);
     const villa=window.TempleVilla.create(T,world,navigation,{
       host:$('game'),notify:toast,motion:kind=>motion?.request(kind,true),
       findPath:(from,to)=>findPath(from,to),canMove:(x,z)=>!blocked(x,z),
@@ -4821,7 +4864,30 @@ window.TempleAirspace = (() => {
     let exteriorCameraReady=false;
     const roomCameraRay=new T.Ray(),roomCameraHit=new T.Vector3();
     // The garden references the live room, coastal trunks and furniture list.
-    const roomCameraBoxes=(garden?.cameraObstacles ?? navigation.roomColliders.cameraObstacles).concat(villa.cameraObstacles).map(b=>new T.Box3(new T.Vector3(b.x-b.hx,b.y-b.hy,b.z-b.hz),new T.Vector3(b.x+b.hx,b.y+b.hy,b.z+b.hz)));
+    const villaPlan=navigation.villaLayout, movingBoxes=[];
+    let villaReach=null;
+    function placeCameraBox(box,b){
+      box.min.set(b.x-b.hx,b.y-b.hy,b.z-b.hz);
+      box.max.set(b.x+b.hx,b.y+b.hy,b.z+b.hz);
+      return box;
+    }
+    const roomCameraBoxes=(garden?.cameraObstacles ?? navigation.roomColliders.cameraObstacles)
+      .concat(villaPlan?villa.cameraObstacles:[]).map(b=>{
+        const box=placeCameraBox(new T.Box3(),b);
+        if(b.dynamic)movingBoxes.push({box,b});
+        return box;
+      });
+    function updateCameraDoors(){
+      let changed=false;
+      for(const {box,b} of movingBoxes){
+        if(box.min.x===b.x-b.hx&&box.min.y===b.y-b.hy&&box.min.z===b.z-b.hz)continue;
+        placeCameraBox(box,b);changed=true;
+      }
+      if(changed){
+        predictedView.valid=renderedView.valid=false;
+        for(const view of avoidanceViews.values())view.valid=false;
+      }
+    }
     const cameraSweep=new T.Box3(),nearbyCameraBoxes=[];
     function roomClearDistance(from,to){const d=roomDirection.subVectors(to,from),length=d.length();if(length<.001)return length;roomCameraRay.set(from,d.divideScalar(length));let safe=length;for(const box of nearbyCameraBoxes){const hit=roomCameraRay.intersectBox(box,roomCameraHit);if(hit){const distance=from.distanceTo(hit);if(distance>.03&&distance<safe)safe=Math.max(.12,distance-.22);}}return safe;}
 
@@ -4901,8 +4967,15 @@ window.TempleAirspace = (() => {
       if(!exteriorCameraReady&&exterior?.state.ready){
        exteriorCameraReady=true;predictedView.valid=false;renderedView.valid=false;
       }
+      updateCameraDoors();
       protectCamera(eye,desiredCamera,predictedView);
-      if(exteriorCameraReady){
+      // The villa has narrow aisles on both sides of the entrance. A side
+      // orbit there can reverse the on-screen direction of a held thumbstick.
+      const bounds=villaPlan?.bounds;
+      const villaFollow=bounds&&p.x>=bounds[0]-4&&p.x<=bounds[1]+4&&
+        p.z>=bounds[2]-4&&p.z<=bounds[3]+4&&care.zoom<=.001;
+      if(villaFollow)cameraAvoidAngle=0;
+      else if(exteriorCameraReady){
        if(eye.distanceTo(desiredCamera)<3.1){
         let best=null,bestScore=-Infinity;
         for(const angle of [cameraAvoidAngle,...avoidanceAngles]){
@@ -4918,11 +4991,24 @@ window.TempleAirspace = (() => {
         if(best&&best.length>eye.distanceTo(desiredCamera)+.4){desiredCamera.copy(best.candidate);cameraAvoidAngle=best.angle;}
        }else cameraAvoidAngle=0;
       }
-      if(immediate||snapAfterVisit){camera.position.copy(desiredCamera);snapAfterVisit=false;} else camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
+      if(!villaFollow) villaReach=null;
+      if(immediate||snapAfterVisit){camera.position.copy(desiredCamera);snapAfterVisit=false;villaReach=null;}
+      else if(!villaFollow)camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 7));
+      let closeView=0;
+      if(villaFollow){
+        // Compress immediately against a wall, but ease back as doors open.
+        // Damp only the radius, never the heading selected by mouse or touch.
+        const reach=eye.distanceTo(desiredCamera);
+        villaReach=villaReach===null?reach:Math.min(reach,T.MathUtils.lerp(villaReach,reach,1-Math.exp(-dt*7)));
+        camera.position.lerpVectors(eye,desiredCamera,villaReach/Math.max(.001,reach));
+        closeView=1-T.MathUtils.smoothstep(villaReach,.4,2.4);
+        camera.position.y+=closeView*.94;
+      }
       protectCamera(eye,camera.position,renderedView);
-      if(eye.distanceTo(camera.position)<2.2&&eye.distanceTo(desiredCamera)>3.2)camera.position.copy(desiredCamera);
+      if(!villaFollow&&eye.distanceTo(camera.position)<2.2&&eye.distanceTo(desiredCamera)>3.2)camera.position.copy(desiredCamera);
       const finalFloor=groundHeight(camera.position.x,camera.position.z);if(Number.isFinite(finalFloor))camera.position.y=Math.max(camera.position.y,finalFloor+.5);
-      target.set(p.x - Math.sin(yaw) * .8, p.y+aimHeight, p.z - Math.cos(yaw) * .8); if(care.zoom>.001)target.lerp(care.focus,care.zoom);camera.lookAt(target);
+      const ahead=.8+closeView*1.65;
+      target.set(p.x - Math.sin(yaw) * ahead, p.y+aimHeight, p.z - Math.cos(yaw) * ahead); if(care.zoom>.001)target.lerp(care.focus,care.zoom);camera.lookAt(target);
       camera.updateMatrixWorld();
     }
     function updateLabels() {
@@ -5085,6 +5171,7 @@ window.TempleAirspace = (() => {
       garden?.update(dt,clock,player.root.position);
       const freeVisit=started&&!paused&&!flight.active&&!overview&&!profileOpen&&!prayer&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!guide.isOpen&&!wishes.isOpen&&!companions.mountSubject&&!shengbei?.isOpen&&!shengbei?.isAnimating;
       wenchang.update(dt,clock,player,started&&!paused&&!overview);
+    hallMusic.update(player,audioEnvironment.active&&!flight.active);
       villa.update(dt,clock,player,freeVisit&&!motion?.busy&&(!onlineMode||network?.canRoam)&&!$('temple-menu')?.open);
       if(started&&!paused){
         companions.update(dt,clock,flight.active?flight.origin:player.root.position);
