@@ -6346,15 +6346,15 @@
       egg(light,.107*i,2.36,incenseZ,.018,.028,.018);
     }
 
-    // One texture atlas for the two hanging scrolls and the low altar plaque.
+    // Keep the calligraphy on the two wall scrolls only.
     const inscriptions=[['满庭星斗照书窗',-4.49,3.958,-1.798,1.13,5.45],
-      ['一卷清风开慧眼',4.49,3.958,-1.798,1.13,5.45],['文昌帝君',0,.845,4.616,2.13,.779]];
-    for(const [title,x,y,z,w,h] of inscriptions){
+      ['一卷清风开慧眼',4.49,3.958,-1.798,1.13,5.45]];
+    for(const [,x,y,z,w,h] of inscriptions){
       box(timber,x,y,z-.051,w+.092,h+.092,.087);
       for(const s of sides){
         box(gold,x+s*(w+.01)/2,y,z,.032,h+.08,.026);
         box(gold,x,y+s*(h+.01)/2,z,w+.07,.023,.026);
-        if(h>w)cyl(bronze,x,y+s*(h+.092)/2,z,.047,w+.235,0,PI/2);
+        cyl(bronze,x,y+s*(h+.092)/2,z,.047,w+.235,0,PI/2);
       }
     }
     function calligraphy(){
@@ -6364,11 +6364,11 @@
       const ctx=canvas.getContext?.('2d');
       if(!ctx)return;
       const p=[],uv=[],idx=[];
-      const rects=[[0,0,256,838],[256,0,256,838],[0,838,512,186]];
+      const rects=[[0,0,256,838],[256,0,256,838]];
       ctx.textAlign='center';ctx.textBaseline='middle';
       inscriptions.forEach(([title,x,y,z,w,h],i)=>{
-        const [l,t,width,height]=rects[i], tall=h>w;
-        ctx.fillStyle=tall?'#571d23':'#0a2636';ctx.fillRect(l,t,width,height);
+        const [l,t,width,height]=rects[i];
+        ctx.fillStyle='#571d23';ctx.fillRect(l,t,width,height);
         ctx.strokeStyle='#b88743';ctx.lineWidth=3;
         ctx.strokeRect(l+14,t+13,width-28,height-26);
         ctx.strokeRect(l+20,t+19,width-40,height-38);
@@ -6376,7 +6376,7 @@
         ctx.font='bold 87px STKaiti,KaiTi,"Noto Serif CJK SC",serif';
         [...title].forEach((ch,j)=>{
           const f=(j+.5)/title.length-.5;
-          ctx.fillText(ch,l+width*(.5+(tall?0:f*.9)),t+height*(.5+(tall?f*.91:0)));
+          ctx.fillText(ch,l+width*.5,t+height*(.5+f*.91));
         });
         const base=p.length/3;
         for(const [a,b] of [[0,0],[1,0],[1,1],[0,1]]){
