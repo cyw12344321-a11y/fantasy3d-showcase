@@ -323,7 +323,7 @@
       }
       const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
       const mix = THREE.MathUtils.lerp;
-      let joinedPalms=0,groundSitBlend=0,kneelingHemBlend=0,stoneStoolHemBlend=0;
+      let incenseClasp=0,incenseAngle=0,joinedPalms=0,groundSitBlend=0,kneelingHemBlend=0,stoneStoolHemBlend=0,groundRideBlend=0;
       // The rig faces +Z. Each passing foot clears the floor while its partner
       // rolls from heel to toe. Keep a separate knee and shoe pose under the robe.
       const steps=legs.map(()=>({lift:0,pitch:0,z:0,inset:0}));
@@ -355,11 +355,12 @@
         liner.position.addScaledVector(calfDirection,-.19);
       }
       function pose(t, walking, prayerProgress = null, running = false) {
-        joinedPalms=0;groundSitBlend=0;stoneStoolHemBlend=0;
-        if(root.userData.craneBlend>0){
+        heldBook.visible=false;
+        incenseClasp=0;joinedPalms=0;groundSitBlend=0;stoneStoolHemBlend=0;
+        if(root.userData.craneBlend>0||groundRideBlend>0){
           for(const limb of loungeLimbs)if(limb.kneeCover){limb.kneeCover.visible=false;limb.calf.visible=false;limb.calf.material=robe;limb.calf.scale.x=limb.calf.scale.z=1;}
         }
-        root.userData.loungeBlend=0;root.userData.craneBlend=0;
+        root.userData.loungeBlend=0;root.userData.craneBlend=0;groundRideBlend=0;
         root.rotation.x=0;root.rotation.z=0;
         legs.forEach(leg=>leg.visible=true);
         if(typeof loungeLegs!=='undefined')loungeLegs.visible=false;
@@ -428,18 +429,22 @@
           }
           if (walking && !join) { hand.z += wave * side * .16; elbow.z += wave * side * .07; }
           armPose(a,shoulder,elbow,hand);
-          a.palm.rotation.x = -bow * .7+deep*.7;
+          a.palm.rotation.set(-bow * .7+deep*.7,0,0);
           a.palm.scale.set(.063,.087,.05);
         });
         head.rotation.x = join * .07 + (1.93-tilt)*deep;
       }
       const mallet = new THREE.Group(); body.add(mallet); mallet.visible = false;
-      mesh(new THREE.CylinderGeometry(.017, .022, .42, 8), mat('#794c2b'), mallet, 0, 0, .20).rotation.x = Math.PI / 2;
-      mesh(sphere, mat('#b77c40'), mallet, 0, 0, .44, .085, .072, .085);
+      // Move the grip 35 mm back so the elbow stays bent at the top of
+      // the stroke. Leave a short heel of wood behind the closed fingers.
+      const gripSetback=.035,headDistance=.44+gripSetback,shaftEnd=headDistance-.03,heel=.10;
+      mesh(new THREE.CylinderGeometry(.017,.022,shaftEnd+heel,8),mat('#794c2b'),mallet,0,0,(shaftEnd-heel)/2).rotation.x=Math.PI/2;
+      mesh(sphere,mat('#b77c40'),mallet,0,0,headDistance,.085,.072,.085);
       const carriedIncense = new THREE.Group(); body.add(carriedIncense); carriedIncense.visible = false;
-      [-.035, 0, .035].forEach(x => {
-        mesh(new THREE.CylinderGeometry(.009, .009, .60, 6), mat('#a77b43'), carriedIncense, x, .26, 0);
-        mesh(sphere, new THREE.MeshBasicMaterial({ color: '#e39b53' }), carriedIncense, x, .56, 0, .012, .018, .012);
+      carriedIncense.name = 'Held incense';
+      [-.021, 0, .021].forEach(x => {
+        mesh(new THREE.CylinderGeometry(.0065, .0065, .60, 6), mat('#a77b43'), carriedIncense, x, .26, 0);
+        mesh(sphere, new THREE.MeshBasicMaterial({ color: '#e39b53' }), carriedIncense, x, .56, 0, .009, .014, .009);
       });
       // Sitting uses articulated thighs/calves while the original leg pivots keep
       // the uploaded robe's existing rigid thigh bindings. No bone is scaled.
@@ -456,7 +461,10 @@
         mesh(new THREE.BoxGeometry(.214,.013,.27),pageMaterial,leaf,side*.116,.015,0);
         for(let line=0;line<5;line++)mesh(new THREE.BoxGeometry(.16,.0018,.004),inkMaterial,leaf,side*.116,.023,-.09+line*.041);
       }
-      const turningPage=new THREE.Group();heldBook.add(turningPage);mesh(new THREE.BoxGeometry(.215,.004,.27),pageMaterial,turningPage,.108,.028,0);
+      // Pivot on top of the spine, so the sheet lifts clear of both covers.
+      const turningPage=new THREE.Group();turningPage.position.y=.028;heldBook.add(turningPage);
+      mesh(new THREE.BoxGeometry(.215,.004,.27),pageMaterial,turningPage,.108,0,0);
+      mesh(new THREE.BoxGeometry(.012,.022,.29),coverMaterial,heldBook,0,.001,0);
       const heldCup=new THREE.Group();heldCup.name='Hand-held celadon tea cup';body.add(heldCup);heldCup.visible=false;
       const cupMaterial=mat('#839a88');
       mesh(new THREE.CylinderGeometry(.065,.047,.105,20,1,true),cupMaterial,heldCup,0,.0525,0);
@@ -471,18 +479,25 @@
         if(kind==='sit'&&options.stoneStool===true)stoneStoolHemBlend=blend;
         body.position.y=mix(.46,seat,blend);body.rotation.set(kind==='read'?.025:0,0,0);head.rotation.x=kind==='read'?.17:.035;
         loungeLegs.visible=blend>.001;legs.forEach(leg=>leg.visible=blend<=.001);
-        loungeLimbs.forEach((limb,i)=>{
+        if(kind==='ride'){
+          groundRideBlend=blend;
+          // Follow the animated back at its actual height. Lift the hips on
+          // the approach, then settle into the coat as the knees open.
+          body.position.y+=groundSeat.height*blend+.17*Math.sin(Math.PI*blend);
+          body.rotation.x=groundSeat.lean*blend;
+          mountedLegs(blend,false,THREE.MathUtils.clamp((seat-.924)*14,-1,1));
+        }else loungeLimbs.forEach((limb,i)=>{
           const hip=new THREE.Vector3(limb.side*.135,mix(.48,seat+.02,blend),0),ankle=new THREE.Vector3(limb.side*.135,.10,0);
-          const target=kind==='ride'?new THREE.Vector3(limb.side*.31,seat-.275,.08):seat>.3?new THREE.Vector3(limb.side*.135,seat-.17,.19):new THREE.Vector3(limb.side*.135,seat-.10,.19-Math.sqrt(.19*.19-.12*.12));ankle.lerp(target,blend);
+          const target=seat>.3?new THREE.Vector3(limb.side*.135,seat-.17,.19):new THREE.Vector3(limb.side*.135,seat-.10,.19-Math.sqrt(.19*.19-.12*.12));ankle.lerp(target,blend);
           const direction=ankle.clone().sub(hip),reach=Math.min(.3799,direction.length());direction.normalize();
-          const bend=new THREE.Vector3(kind==='ride'?limb.side*.45:0,0,1);bend.addScaledVector(direction,-bend.dot(direction)).normalize();
+          const bend=new THREE.Vector3(0,0,1);bend.addScaledVector(direction,-bend.dot(direction)).normalize();
           const knee=hip.clone().addScaledVector(direction,reach/2).addScaledVector(bend,Math.sqrt(Math.max(0,.19*.19-reach*reach/4)));
           ankle.copy(hip).addScaledVector(direction,reach);segment(limb.thigh,hip,knee);segment(limb.calf,knee,ankle);
           // Seated legs blend from the same ankle height as the visible standing shoe.
           // The scanned avatar uses these helpers as drivers with a different rest origin.
           const standingShoeY=importedOutfit?.fullAvatar ? .03 : -.035;
           const seatedShoeZ=seat>.3?.055:importedOutfit?.fullAvatar?-.055:0;
-          limb.shoe.position.copy(ankle).add(new THREE.Vector3(0,mix(standingShoeY,seat>.3?-.007:.003,blend),mix(.055,seatedShoeZ,blend)));limb.shoe.rotation.y=seat>.3?0:Math.PI*blend;
+          limb.shoe.position.copy(ankle).add(new THREE.Vector3(0,mix(standingShoeY,seat>.3?-.007:.003,blend),mix(.055,seatedShoeZ,blend)));limb.shoe.rotation.set(0,seat>.3?0:Math.PI*blend,0);
           legs[i].position.copy(hip);legs[i].quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),knee.clone().sub(hip).normalize());
         });
         heldBook.visible=kind==='read'&&blend>.7;
@@ -491,13 +506,31 @@
         heldCup.visible=kind==='tea'&&blend>.7&&phase>=.10&&phase<.94;
         arms.forEach(a=>{
           const shoulder=new THREE.Vector3(a.side*.255,.55,.01),elbow=new THREE.Vector3(a.side*.28,.30,.22);
-          const hand=kind==='ride'?new THREE.Vector3(a.side*.19,.27,.33):kind==='sit'?new THREE.Vector3(a.side*.23,.15,.22):kind==='read'?new THREE.Vector3(a.side*.20,.33,.38):a.side>0?new THREE.Vector3(mix(.23,.075,lift),mix(.28,.77,lift),mix(.36,.37,lift)):new THREE.Vector3(-.18,.20,.23);
-          armPose(a,shoulder,elbow,hand);a.palm.rotation.x=kind==='read'?.2:-lift*.3;
+          const hand=kind==='ride'?new THREE.Vector3(a.side*.19,.27,.33):kind==='sit'?new THREE.Vector3(a.side*.23,.15,.22):kind==='read'?new THREE.Vector3(a.side*.175,.33,.38):a.side>0?new THREE.Vector3(mix(.23,.075,lift),mix(.28,.77,lift),mix(.36,.37,lift)):new THREE.Vector3(-.18,.20,.23);
+          armPose(a,shoulder,elbow,hand);
+          a.palm.rotation.x=-lift*.3;
+          if(kind==='read'){
+            if(importedOutfit?.fullAvatar){
+              a.palm.rotation.x=0;
+              a.palm.position.y+=a.side*.005;
+            }else{
+              // The original glove's origin sits at the centre of the palm,
+              // unlike the scanned wrist. Extend it just beyond the cuff.
+              a.palm.rotation.x=Math.PI/2-.30;
+              a.palm.position.y+=.073;a.palm.position.z+=.064;
+            }
+          }
         });
         if(kind==='read'){
-          heldBook.position.copy(arms[0].palm.position).add(arms[1].palm.position).multiplyScalar(.5);heldBook.position.y+=.008;heldBook.position.z+=.09;heldBook.rotation.x=-.18;
+          // Match the support plane of the scanned fingers or the grey
+          // robe's round palms, leaving clearance for the cuffs at the edge.
+          heldBook.position.copy(arms[0].palm.position).lerp(arms[1].palm.position,.5);
+          heldBook.position.y+=importedOutfit?.fullAvatar ? .130-.011*(body.position.y-.16) : .076;
+          heldBook.position.z+=importedOutfit?.fullAvatar ? .109 : .095;
+          heldBook.rotation.x=-.30;
           const explicit=Number.isFinite(options.pageTurn)?options.pageTurn:null,flip=explicit===null?smooth((phase-.76)/.13):smooth(explicit);
-          turningPage.rotation.z=-Math.PI*flip;turningPage.visible=explicit===null?phase>.76&&phase<.94:explicit>0&&explicit<1;
+          turningPage.rotation.z=.10+(Math.PI-.20)*(options.pageBack?1-flip:flip);
+          turningPage.visible=explicit===null?phase>.76&&phase<.94:explicit>0&&explicit<1;
         }else{
           const hand=arms.find(a=>a.side>0).palm.position;heldCup.position.copy(hand);heldCup.position.x-=.045;heldCup.position.z+=.015;heldCup.rotation.x=-lift*.25;
         }
@@ -512,34 +545,63 @@
           legs.forEach(leg => { leg.position.y = .29; leg.rotation.x = -1.18; });
           const cycle = ((t % .8) + .8) % .8 / .8;
           const hit = Math.pow(Math.sin(cycle * Math.PI), 2);
-          const hand = new THREE.Vector3(.20, .63 + .10 * (1 - hit), .43);
-          arms.forEach(a => {
-            const shoulder = new THREE.Vector3(a.side * .255, .55, .01);
-            const elbow = new THREE.Vector3(a.side * .29, .38, .25);
-            const palm = a.side > 0 ? hand : new THREE.Vector3(-.17, .30, .29);
-            armPose(a,shoulder,elbow,palm);
-          });
-          // Use the solved palm even at the reach limit. The torso adds .08
-          // radians, and the head clears the compressed curved surface.
           const compression = Math.max(0,1-Math.abs(cycle-.5)*16);
-          mallet.position.copy(arms[1].palm.position);
           mallet.rotation.x = -.92 + hit * .373 + compression * .042;
+          // Keep the calibrated striking arc independent of the wrist and
+          // of which robe has loaded. The reach limit matters at the apex.
+          const shoulder=new THREE.Vector3(.255,.55,.01);
+          mallet.position.set(.20,.63+.10*(1-hit),.43).sub(shoulder)
+            .clampLength(0,upperArmLength+forearmLength-.0005).add(shoulder);
+          mallet.position.addScaledVector(new THREE.Vector3(0,0,1).applyQuaternion(mallet.quaternion),-gripSetback);
+          for(const a of arms){
+            const right=a.side>0,index=right?1:0;
+            shoulder.x=a.side*.255;
+            const elbow=right?new THREE.Vector3(.36,.29,.13):new THREE.Vector3(-.30,.24,.11);
+            const grip=right?mallet.position.clone():new THREE.Vector3(-.082,.436,.323);
+            if(importedOutfit?.fullAvatar){
+              // These scans bind the hand at the wrist. Put the centre of
+              // the closed fingers on the shaft, then solve back to the cuff.
+              const rest=cloudArmRest[index].palm;
+              const frame=new THREE.Quaternion().setFromEuler(right?
+                new THREE.Euler(mallet.rotation.x-1.06,-.37,0):new THREE.Euler(-1.58,.35,.15));
+              const offset=cloudPalms[index].centre.clone().sub(rest.pivot).applyQuaternion(frame);
+              armPose(a,shoulder,elbow,grip.sub(offset));
+              const axis=unitY.clone().applyQuaternion(a.lower.quaternion);
+              a.palm.quaternion.setFromUnitVectors(axis,rest.axis).multiply(frame);
+            }else{
+              armPose(a,shoulder,elbow,grip);
+              a.palm.rotation.x=right?mallet.rotation.x:-body.rotation.x;
+              if(right)a.palm.scale.set(.059,.064,.072);
+            }
+          }
           return;
         }
         if (kind === 'incense') {
-          const raised = smooth(progress / .24);
-          const reach = smooth((progress - .29) / .25);
-          joinedPalms=progress<.63?1-reach:smooth((progress-.63)/.07);
+          const release=smooth((progress-.63)/.035),withdraw=smooth((progress-.665)/.10);
+          const reach=smooth((progress-.29)/.25)*(1-withdraw);
+          const raised=smooth(progress/.24)*(1-smooth((progress-.29)/.25));
+          // Keep both hands upright for the entire offering. Unclasp
+          // first, then draw the empty palms back into a prayer.
+          joinedPalms=1;
+          // The scan has fuller palms than the sphere placeholders. Roll
+          // the fronts apart around the bundle, keeping the heels together.
+          incenseClasp=.034+(.0055+.039*release)*(1-withdraw);
+          incenseAngle=.31*(1-withdraw);
+          const halfWidth=.063+(.028+.056*release)*(1-withdraw);
           const bow = smooth((progress - .68) / .12) * (1 - smooth((progress - .88) / .12));
-          body.rotation.x = .13 * reach + bow * .27;
+          body.rotation.x = .16 * reach + bow * .27;
           arms.forEach(a => {
             const shoulder = new THREE.Vector3(a.side * .255, .55, .01);
-            const elbow = new THREE.Vector3(a.side * .22, .42 + raised * .12, .29 + reach * .18);
-            const palm = new THREE.Vector3(a.side * .05, mix(.51 + raised * .39, .61, reach), .35 + reach * .39);
-            if(progress >= .63) { palm.y = .51; palm.z = .38; elbow.y = .34; elbow.z = .28; }
+            const elbow = new THREE.Vector3(a.side * .29, .30 + raised * .14, .16 + reach * .08);
+            const palm = new THREE.Vector3(a.side*halfWidth,.51+.21*raised+.075*reach,.372+.004*raised+.024*reach-.028*withdraw);
             armPose(a,shoulder,elbow,palm);
+            a.palm.rotation.x=-body.rotation.x;
           });
           carriedIncense.position.copy(arms[0].palm.position).add(arms[1].palm.position).multiplyScalar(.5);
+          if(importedOutfit?.fullAvatar){
+            carriedIncense.position.y+=.046*Math.sin(body.rotation.x);
+            carriedIncense.position.z+=.046*Math.cos(body.rotation.x);
+          }
           carriedIncense.rotation.x = -body.rotation.x;
         }
       }
@@ -662,33 +724,61 @@
         geometry.morphAttributes.position = [target, kneelingHem, stoneStoolHem];
         geometry.morphTargetsRelative = true;
       }
-      function craneLeg(s,b){
-        const hip=new THREE.Vector3(s*mix(.135,.155,b),mix(.48,.093,b),0);
-        const thigh=legDown.clone().lerp(new THREE.Vector3(.161*s,-.038,.093).normalize(),b).normalize();
-        const calf=legDown.clone().lerp(new THREE.Vector3(.024*s,-.187,-.027).normalize(),b).normalize();
+      // Saddle coordinates relative to the hip. The fleece is narrower at
+      // the knee and wider below it than the crane's raised jade seat.
+      const groundSeat={height:.042,lean:.075},craneSeat={height:.068,lean:.19};
+      function ridingLeg(s,b,crane,bodyY,pulse=0){
+        const hip=new THREE.Vector3(s*mix(.135,.142,b),bodyY+.02,0);
+        const thigh=legDown.clone().lerp(crane?
+          new THREE.Vector3(.126*s,-.083,.115).normalize():
+          new THREE.Vector3(.115*s,-.101,.112).normalize(),b).normalize();
+        // Let each heel trail its knee and yield a little to the moving seat.
+        const calf=legDown.clone().lerp(new THREE.Vector3(.031*s,-.182,-.047+.008*pulse).normalize(),b).normalize();
         const knee=hip.clone().addScaledVector(thigh,.19);
         const ankle=knee.clone().addScaledVector(calf,.19);
-        return {hip,knee,ankle,thigh,calf};
+        const shoeRotation=new THREE.Euler(.045*b,.063*s*b,0);
+        return {hip,knee,ankle,thigh,calf,shoeRotation};
+      }
+      function mountedLegs(b,crane,pulse){
+        const full=importedOutfit?.fullAvatar;
+        for(let i=0;i<2;i++){
+          const limb=loungeLimbs[i];
+          const {hip,knee,ankle,thigh,shoeRotation}=ridingLeg(limb.side,b,crane,body.position.y,pulse);
+          if(importedOutfit&&!full&&loungeLegs.visible){
+            limb.calf.visible=true;limb.calf.material=trouserLining;
+            limb.calf.scale.x=limb.calf.scale.z=.82;
+            // Continue the short robe's lining down to the cloth slippers.
+            limb.kneeCover??=mesh(sphere,trouserLining,limb.calf,0,-.5,0,.088,.49,.088);
+            limb.kneeCover.visible=true;
+          }
+          segment(limb.thigh,hip,knee);segment(limb.calf,knee,ankle);
+          limb.shoe.position.set(ankle.x,ankle.y+mix(full?.03:-.035,full?.007:-.019,b),ankle.z+mix(.055,.039,b));
+          limb.shoe.rotation.copy(shoeRotation);
+          legs[i].position.copy(hip);
+          legs[i].quaternion.setFromUnitVectors(legDown,thigh);
+        }
       }
       // Bake a relative correction once per shared scan. The skirt rests over
       // the pommel and high cantle, while the boots hang on opposite sides.
-      function prepareSaddleHem(geometry,full){
+      function prepareSaddleHem(geometry,full,crane){
         const targets=geometry.morphAttributes.position??=[];
-        if(targets.some(target=>target.name==='Saddle drape'))return;
+        const name=crane?'Saddle drape':'Ground ride drape';
+        if(targets.some(target=>target.name===name))return;
         const frames=[],rotation=new THREE.Quaternion(),axis=new THREE.Vector3(1,0,0);
         const bind=(index,point,q)=>{
           const matrix=new THREE.Matrix4().compose(point,q,rigUnitScale);
           if(index)matrix.multiply(partInverses[index]).multiply(bodyBind);
           frames[index]=matrix.elements;
         };
-        bind(0,new THREE.Vector3(0,.068,0),rotation.setFromAxisAngle(axis,.19));
-        if(full)bind(14,new THREE.Vector3(0,.26,0),rotation.setFromAxisAngle(axis,.038));
+        const {height,lean}=crane?craneSeat:groundSeat;
+        bind(0,new THREE.Vector3(0,height,0),rotation.setFromAxisAngle(axis,lean));
+        if(full)bind(14,new THREE.Vector3(0,crane?.26:height,0),rotation.setFromAxisAngle(axis,lean*.20));
         for(let i=0;i<2;i++){
-          const s=i?1:-1,{hip,knee,ankle,thigh,calf}=craneLeg(s,1);
+          const s=i?1:-1,{hip,knee,ankle,thigh,calf,shoeRotation}=ridingLeg(s,1,crane,height);
           bind(i+5,hip,rotation.setFromUnitVectors(legDown,thigh));
           if(!full)continue;
           bind(i+10,knee,rotation.setFromUnitVectors(legDown,calf));
-          bind(i+12,ankle.add(new THREE.Vector3(0,.074,.039)),rotation.setFromEuler(new THREE.Euler(.065,.21*s,0)));
+          bind(i+12,ankle.add(new THREE.Vector3(0,.074,.039)),rotation.setFromEuler(shoeRotation));
         }
         const {position,skinIndex,skinWeight}=geometry.attributes;
         const offsets=new Float32Array(position.count*3),matrix=new THREE.Matrix4();
@@ -704,18 +794,22 @@
           v.fromBufferAttribute(position,i).applyMatrix4(matrix);
           const x=Math.abs(v.x),z=v.z;
           if(x>.32||v.y>.116)continue;
-          const top=.015+.064*smooth((-z-.12)/.089)+.056*smooth((z-.125)/.076);
-          const hem=top+.016*(v.y-top);
+          // Follow the rear roll and the forward rise of the saddle, or
+          // the sloping croup and shoulders across the ground gait clips.
+          const top=crane?.010+.066*smooth((-z-.12)/.089)+.054*smooth((z-.091)/.118):
+            .010+.024*smooth((-z-.037)/.178)+.054*smooth((z-.102)/.220);
+          const hem=top+.010*(v.y-top);
           const lift=Math.max(0,hem-v.y);
-          const foot=full?smooth((-.25-position.getY(i))/.086):0;
-          const side=foot*smooth(x/.036);
-          const outward=Math.max(0,.27-x)*side;
-          d.set(Math.sign(v.x)*outward,lift*smooth((.263-x-outward)/.05),0);
+          const foot=full?smooth((-.22-position.getY(i))/.10):0;
+          const side=foot*smooth(x/.044);
+          const edge=crane?.203+.031*smooth((-z-.09)/.11):.208+.010*smooth((-z-.08)/.10);
+          const outward=Math.max(0,edge-x)*side;
+          d.set(Math.sign(v.x)*outward,lift*smooth((edge-x-outward)/.046),0);
           d.applyMatrix3(inverse.setFromMatrix4(matrix).invert());
           offsets.set(d.toArray(),3*i);
         }
         const correction=new THREE.BufferAttribute(offsets,3);
-        correction.name='Saddle drape';targets.push(correction);
+        correction.name=name;targets.push(correction);
         geometry.morphTargetsRelative=true;
       }
       function refreshOutfit(){
@@ -778,7 +872,8 @@
         const boneNames=asset.boneNames||['Torso','Left upper arm','Right upper arm','Left forearm','Right forearm','Left thigh','Right thigh'],parts=restParts.slice(0,boneNames.length);
         const bones=parts.map((_,i)=>{const b=new THREE.Bone();b.name=boneNames[i];b.matrixAutoUpdate=false;b.matrix.copy(bodyBind);root.add(b);return b;});
         if(key==='lotus')prepareHemPoses(asset.geometry);
-        prepareSaddleHem(asset.geometry,asset.fullAvatar);
+        prepareSaddleHem(asset.geometry,asset.fullAvatar,false);
+        prepareSaddleHem(asset.geometry,asset.fullAvatar,true);
         const mesh=new THREE.SkinnedMesh(asset.geometry,asset.material.clone());mesh.name=asset.fullAvatar?'Complete uploaded monk - '+key:'First upgrade - uploaded monk robe';mesh.position.y=.46;mesh.castShadow=true;mesh.receiveShadow=false;root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(bones));mesh.frustumCulled=false;
         mesh.visible=false;
         importedOutfits.set(key,{key,mesh,bones,parts,fullAvatar:asset.fullAvatar,headOffsetY:asset.headOffsetY,
@@ -820,10 +915,11 @@
         const rest=cloudPalms[index],side=index===0?-1:1;
         palmCentre.copy(rest.centre).applyMatrix4(matrix);
         palmTarget.addVectors(arms[0].palm.position,arms[1].palm.position).multiplyScalar(.5);
-        palmTarget.x=side*.020;palmTarget.applyMatrix4(body.matrix);
+        palmTarget.x=side*(incenseClasp||.020);palmTarget.applyMatrix4(body.matrix);
         palmCentre.lerp(palmTarget,joinedPalms);
         palmRotation.setFromRotationMatrix(matrix);
         targetRotation.copy(rest.frame);
+        if(incenseClasp)targetRotation.premultiply(swing.setFromAxisAngle(unitY,side*incenseAngle));
         palmRotation.slerp(targetRotation,joinedPalms);
         palmOffset.copy(rest.centre).applyQuaternion(palmRotation);
         matrix.compose(palmCentre.sub(palmOffset),palmRotation,rigUnitScale);
@@ -867,7 +963,7 @@
        if(retryAt&&Date.now()>=retryAt)refreshOutfit();
        if(!importedOutfit){if(window.TempleWardrobe)hideProps();return;}
        const hem = importedOutfit.mesh.morphTargetInfluences;
-       if(hem)hem[hem.length-1]=root.userData.craneBlend;
+       if(hem){hem[hem.length-2]=groundRideBlend;hem[hem.length-1]=root.userData.craneBlend;}
        if(hem && !importedOutfit.fullAvatar){
         hem[0] = groundSitBlend;
         hem[1] = kneelingHemBlend;
@@ -1066,33 +1162,13 @@
         root.quaternion.copy(mountedFrame);
         root.userData.loungeBlend=b;
         root.userData.craneBlend=b;
-        const seat=.068;
-        body.position.y=mix(body.position.y,seat,b);
+        body.position.y=mix(body.position.y,craneSeat.height,b);
         // Follow the wingbeat through the shoulders, with a stable pelvis.
         body.rotation.set(b*(.155+.064*pace+.017*f*beat),0,-b*f*roll*.083);
         head.rotation.set(b*(-.061-.050*pace+.017*f*beat),0,0);
         loungeLegs.visible=b>.001;
         legs.forEach(leg=>leg.visible=!loungeLegs.visible);
-        for(let i=0;i<2;i++){
-          const limb=loungeLimbs[i],s=limb.side;
-          // Both segments retain their original 19 cm length. Spread the knees
-          // first, then let the heels settle on either side of the saddle.
-          const {hip,knee,ankle,thigh}=craneLeg(s,b);
-          if(importedOutfit&&!importedOutfit.fullAvatar){
-            limb.calf.visible=true;limb.calf.material=trouserLining;
-            limb.calf.scale.x=limb.calf.scale.z=.82;
-            // The original scan ends at the thigh. Continue its lining around
-            // the knee without exposing the cut end of a helper cylinder.
-            limb.kneeCover??=mesh(sphere,trouserLining,limb.calf,0,-.5,0,.088,.49,.088);
-            limb.kneeCover.visible=true;
-          }
-          segment(limb.thigh,hip,knee);segment(limb.calf,knee,ankle);
-          const full=importedOutfit?.fullAvatar;
-          limb.shoe.position.set(ankle.x,ankle.y+mix(full?.03:-.035,full?.007:-.019,b),ankle.z+mix(.055,.039,b));
-          limb.shoe.rotation.set(.065*b,.21*s*b,0);
-          legs[i].position.copy(hip);
-          legs[i].quaternion.setFromUnitVectors(legDown,thigh);
-        }
+        mountedLegs(b,true,f*beat);
         body.updateMatrix();inverseBody.copy(body.matrix).invert();
         for(const a of arms){
           const s=a.side;
@@ -1735,21 +1811,25 @@
           const ring=Math.min(.18,radius*.48);
           let x=target.x+Math.sin(record.slot*2.4)*ring,z=target.z+Math.cos(record.slot*2.4)*ring*.78;
           let length=.65-.605*Math.min(1,record.age/BURN_SECONDS),base=ash-.025;
-          // The Wenchang censer is above the monk's head. Carry the offering
-          // from his palms in a short arc, clearing the rim before settling.
+          // Match the last visible bundle exactly. Spread the stems only
+          // after they clear both hands, then settle inside the rim.
+          let spacing=.035,width=1,ember=1;
           if(record.hand){
             const u=Math.min(1,record.age/.62);
             const s=T.MathUtils.smoothstep(u,.18,1),lift=T.MathUtils.smoothstep(u,0,.58);
             x+=(record.hand.x-x)*(1-s);z+=(record.hand.z-z)*(1-s);
             base+=(record.hand.y-.04-base)*(1-lift)+.21*Math.sin(Math.PI*u)**2;
             length-=.05*(1-s);
+            spacing=.021+.014*s;
+            width=T.MathUtils.lerp(.0065/.011,1,s);
+            ember=T.MathUtils.lerp(.009/.016,1,s);
             if(u===1)record.hand=null;
           }
           const tip=base+length;
           for(let strand=0;strand<3;strand++){
-            const sx=x+(strand-1)*.035;
-            dummy.position.set(sx,base+length/2,z);dummy.scale.set(1,length,1);dummy.updateMatrix();e.stems.setMatrixAt(instance,dummy.matrix);
-            dummy.position.y=tip;dummy.scale.setScalar(record.age<BURN_SECONDS?1:0);dummy.updateMatrix();e.embers.setMatrixAt(instance++,dummy.matrix);
+            const sx=x+(strand-1)*spacing;
+            dummy.position.set(sx,base+length/2,z);dummy.scale.set(width,length,width);dummy.updateMatrix();e.stems.setMatrixAt(instance,dummy.matrix);
+            dummy.position.y=tip;dummy.scale.setScalar(record.age<BURN_SECONDS?ember:0);dummy.updateMatrix();e.embers.setMatrixAt(instance++,dummy.matrix);
             for(let puff=0;puff<SMOKE_PER_STICK;puff++){
               const age=(record.age+puff*SMOKE_SECONDS/2+strand*.43+record.slot*.29)%SMOKE_SECONDS,phase=age/SMOKE_SECONDS,birth=record.age-age;
               const live=birth>=0&&birth<BURN_SECONDS;
@@ -1824,9 +1904,11 @@
         const duration=a.kind==='woodfish'?7.2:5.8,progress=Math.min(1,a.time/duration);
         player.root.rotation.y=Math.PI;
         let hand=null;
-        if(a.kind==='incense'&&a.site==='wenchang'&&progress>=.63&&!a.inserted){
-          const left=player.root.getObjectByName?.('Left palm'),right=player.root.getObjectByName?.('Right palm');
-          if(left&&right)hand=left.getWorldPosition(new T.Vector3()).lerp(right.getWorldPosition(new T.Vector3()),.5);
+        if(a.kind==='incense'&&progress>=.63&&!a.inserted){
+          const bundle=player.root.getObjectByName?.('Held incense');
+          // The actor faces -Z. Never draw an arc back through its torso
+          // if a caller has placed the censer behind the offering spot.
+          if(bundle?.visible&&a.burner.z<player.root.position.z)hand=bundle.getWorldPosition(new T.Vector3());
         }
         player.ritualPose(a.time,a.kind,progress);
         if(a.kind==='woodfish'){
@@ -3946,7 +4028,7 @@
   const el=(tag,className,text)=>{const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e;};
   const tr=(key,args={})=>{const lang=window.TempleI18n?.locale||'zh-CN';return(dict[lang]?.[key]||dict.en[key]||key).replace(/\{(\w+)\}/g,(m,k)=>String(args[k]??m));};
   const notice=key=>options.onNotice?.(tr(key));
-  let enabled=false,disposed=false,active=null,shown=false,lastFocus=null,lastLocale='',article=null,page=0,pages=[],generation=0,pageTurnUntil=0,lastClock=0,borrowedCup=null;
+  let enabled=false,disposed=false,active=null,shown=false,lastFocus=null,lastLocale='',article=null,page=0,pages=[],generation=0,pageTurnUntil=0,pageBack=false,lastClock=0,borrowedCup=null;
   const occupancy=new Map(),ray=new T.Raycaster(),pointer=new T.Vector2();
   const controls=el('section','room-actions');controls.id='room-actions';controls.hidden=true;controls.setAttribute('aria-label',tr('classical'));
   const status=el('p','room-action-title'),buttons=el('div','room-action-buttons');status.setAttribute('role','status');controls.append(status,buttons);
@@ -3978,7 +4060,7 @@
   }
   function selectArticle(){
    if(!window.TempleScriptures?.entries?.length)return false;
-   article=window.TempleScriptures.next(article?.id);pages=window.TempleScriptures.paginate(article.text,170);page=0;pageTurnUntil=lastClock+.8;writeReader();return true;
+   article=window.TempleScriptures.next(article?.id);pages=window.TempleScriptures.paginate(article.text,170);page=0;pageBack=false;pageTurnUntil=lastClock+.8;writeReader();return true;
   }
   function openReading(newArticle=false){
    if(disposed||!enabled)return false;
@@ -3993,7 +4075,7 @@
    if(restore){if(lastFocus?.isConnected&&!lastFocus.hidden)lastFocus.focus?.();else if(!readButton.hidden)readButton.focus?.();}
    if(!active)options.onStop?.();render();return true;
   }
-  function turnPage(delta){const value=Math.max(0,Math.min(pages.length-1,page+delta));if(value===page)return false;page=value;pageTurnUntil=lastClock+.8;writeReader();body.focus?.();return true;}
+  function turnPage(delta){const value=Math.max(0,Math.min(pages.length-1,page+delta));if(value===page)return false;page=value;pageBack=delta<0;pageTurnUntil=lastClock+.8;writeReader();body.focus?.();return true;}
   function pathTo(destination,seat){
    const from={x:player.root.position.x,z:player.root.position.z};
    if(typeof options.findPath!=='function')return null;
@@ -4057,7 +4139,7 @@
   function lounge(blend=1,phaseOverride=null){
    if(!active)return;const seat=active.seat;player.root.rotation.y=seat.yaw??Math.PI;
    const progress=Number.isFinite(phaseOverride)?phaseOverride:(active.time%6)/6;
-   player.loungePose?.(lastClock,active.kind,progress,{seatHeight:seat.seatHeight??seat.position?.[1]??0,blend,pageTurn:lastClock<pageTurnUntil?Math.max(0,1-(pageTurnUntil-lastClock)/.8):0});
+   player.loungePose?.(lastClock,active.kind,progress,{seatHeight:seat.seatHeight??seat.position?.[1]??0,blend,pageBack,pageTurn:lastClock<pageTurnUntil?Math.max(0,1-(pageTurnUntil-lastClock)/.8):0});
    syncCup(blend);
   }
   function move(dt){

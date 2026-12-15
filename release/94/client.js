@@ -2648,7 +2648,7 @@ window.TempleAirspace = (() => {
     const tmp=new T.Object3D(),worldMatrix=new T.Matrix4(),tint=new T.Color();
     const ivory=0xfffcf0,ink=0x192335,white=0xffffff;
     // Bake ellipsoids once in mount space, independent of the camera and roster.
-    function batch(parts){
+    function geometry(parts){
       const positions=[],colors=[],indices=[];
       for(const [color,x,y,z,w,h,d,rx=0,ry=0,rz=0] of parts){
         const g=new T.SphereGeometry(1,8,5),offset=positions.length/3;
@@ -2663,7 +2663,18 @@ window.TempleAirspace = (() => {
       g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
       g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(indices);
       g.computeVertexNormals();
+      return g;
+    }
+    const pose={morphTargetInfluences:[0,0,0,0,0]};
+    function batch(parts,targets){
+      const g=geometry(parts);
+      if(targets){
+        const shapes=targets.map(geometry);
+        for(const key of ['position','normal'])g.morphAttributes[key]=shapes.map(shape=>shape.getAttribute(key));
+      }
       const mesh=new T.InstancedMesh(g,material,50);mesh.layers.set(1);
+      // Three.js sizes the pose texture from count on the first upload.
+      if(targets)mesh.setMorphAt(0,pose);
       mesh.count=0;mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       meshes.push(mesh);root.add(mesh);return mesh;
     }
@@ -2675,11 +2686,46 @@ window.TempleAirspace = (() => {
     const sides=[-1,1],legs=batch(sides.map(s=>[ink,s*.077,-.63,0,.027,.69,.03]));
     const wings=sides.map(s=>batch([[ink,1.29*s,0,-.15,1.03,.051,.48,0,-.13*s],
       [ivory,.93*s,.035,0,1.0,.105,.44,0,-.17*s]]));
-    const robe=batch([[white,0,.37,.064,.31,.37,.27,.16],
-      ...sides.flatMap(s=>[[white,s*.275,.42,.18,.102,.246,.116,-.48],
-        [white,s*.223,-.064,.124,.095,.23,.119]])]);
-    const face=batch([[white,0,1.043,.173,.335,.35,.31],
-      ...sides.map(s=>[white,s*.197,.241,.301,.062,.083,.058])]);
+    // Bake standing and seated silhouettes once. Thigh, calf and shoe follow
+    // the detailed rigs in metres relative to the same moving saddle socket.
+    function riderShape(sex,mounted){
+      const adult=!!sex,woman=sex==='woman';
+      const lift=mounted?0:adult?(woman?.90:.92):.39;
+      const robe=[],face=[];
+      if(adult){
+        robe.push([white,0,lift+(woman?.46:.49),mounted?.018:-.05,woman?.225:.248,woman?.45:.49,.17,mounted?.14:0]);
+        face.push([white,0,lift+(woman?1.01:1.085),mounted?.114:-.01,.151,.181,.158]);
+      }else{
+        robe.push([white,0,lift+.393,mounted?.064:0,.31,.383,.27,mounted?.16:0]);
+        face.push([white,0,lift+1.043,mounted?.173:.01,.335,.35,.31]);
+      }
+      function limb(a,b,r){
+        const d=new T.Vector3().subVectors(a,b),half=d.length()/2;
+        const m=a.clone().lerp(b,.5);
+        tmp.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
+        robe.push([white,m.x,m.y,m.z,r,half+.55*r,r,tmp.rotation.x,tmp.rotation.y,tmp.rotation.z]);
+      }
+      for(const side of sides){
+        const point=(x,y,z)=>new T.Vector3(side*x,y,z);
+        const hip=adult?point(.108,lift+(woman?.167:.193),-.044):point(.142,lift+.088,0);
+        const knee=mounted?(adult?point(.309,woman?-.024:-.047,.315):point(.268,.005,.115)):point(.15,adult?.64:.29,0);
+        const ankle=mounted?(adult?point(.263,woman?-.459:-.480,.090):point(.299,-.177,.068)):point(.15,adult?.15:.095,0);
+        limb(hip,knee,adult?.118:.10);
+        limb(knee,ankle,adult?.086:.081);
+        robe.push([0x665747,ankle.x,ankle.y-(adult?.078:.024),ankle.z+.054,.094,.072,.165,.06,mounted?.09*side:0]);
+        const shoulder=point(.25,lift+(adult?.76:.62),mounted?(adult?0:.11):0);
+        const hand=mounted?point(.194,adult?.286:.245,.292):point(.32,adult?1.11:.59,.03);
+        const elbow=mounted?point(.32,adult?.49:.37,.108):point(.325,adult?1.40:.8,0);
+        limb(shoulder,elbow,adult?.092:.105);
+        limb(elbow,hand,.079);
+        face.push([white,hand.x,hand.y,hand.z,.062,.078,.055]);
+      }
+      return {robe,face};
+    }
+    const standing=riderShape('',false);
+    const shapes=[riderShape('',true),riderShape('man',false),riderShape('man',true),
+      riderShape('woman',false),riderShape('woman',true)];
+    const robe=batch(standing.robe,shapes.map(s=>s.robe)),face=batch(standing.face,shapes.map(s=>s.face));
     function move(mesh,i,base,x,y,z,rx,ry,rz,scale=1){
       tmp.position.set(x,y,z);tmp.rotation.set(rx,ry,rz,'YXZ');tmp.scale.setScalar(scale);
       tmp.updateMatrix();mesh.setMatrixAt(i,worldMatrix.multiplyMatrices(base,tmp.matrix));
@@ -2710,10 +2756,17 @@ window.TempleAirspace = (() => {
             move(wings[k],i,base,.123*s*g,1.42*g+dy,-.37*g,0,s*(1-f)*1.40,s*stroke,g*(.4+.6*f));
           }
           const adult=actor.appearance?.adult,top=(actor.appearance?.adultStyle||0)%3;
-          const size=window.TempleRebirthAvatar?.scaleFor?.(adult)??1;
-          const raise=.38*(1-p.blend)*size;
-          move(robe,i,rider,0,raise,0,0,0,0,adult?.94*size:1);
-          move(face,i,rider,0,raise+(adult?.469*size:0),adult?.056*size:0,0,0,0,adult?.384*size:1);
+          robe.setMatrixAt(i,rider);face.setMatrixAt(i,rider);
+          robe.instanceMatrix.needsUpdate=face.instanceMatrix.needsUpdate=true;
+          const t=clamp(p.blend??1),b=t*t*(3-2*t);
+          if(slot.adult!==adult||slot.blend!==b){
+            const weights=pose.morphTargetInfluences,at=adult==='woman'?3:1;
+            weights.fill(0);
+            if(adult){weights[at]=1-b;weights[at+1]=b;}else weights[0]=b;
+            robe.setMorphAt(i,pose);face.setMorphAt(i,pose);
+            robe.morphTexture.needsUpdate=face.morphTexture.needsUpdate=true;
+            slot.adult=adult;slot.blend=b;
+          }
           const cloth=adult?(top===1?0x2a766a:top===2?0xd4b57f:0x343737):(actor.appearance?.robe||0x939e98);
           const skin=adult?0xdaaa8a:(actor.appearance?.skin||0xd8a476);
           if(slot.cloth!==cloth)shade(robe,i,slot.cloth=cloth);
@@ -2725,6 +2778,9 @@ window.TempleAirspace = (() => {
             for(const mesh of meshes){
               mesh.getMatrixAt(last.i,worldMatrix);mesh.setMatrixAt(slot.i,worldMatrix);
               mesh.instanceMatrix.needsUpdate=true;
+              if(mesh.morphTexture){
+                mesh.getMorphAt(last.i,pose);mesh.setMorphAt(slot.i,pose);mesh.morphTexture.needsUpdate=true;
+              }
               if(mesh.instanceColor){mesh.getColorAt(last.i,tint);shade(mesh,slot.i,tint);}
             }
             slots[slot.i]=last;last.i=slot.i;
@@ -4008,6 +4064,58 @@ window.TempleAirspace = (() => {
  // A grown figure stands 2.25 / 2.13, without scaling its movement root.
  const scaleFor=sex=>sex==='man'?1.25:sex==='woman'?1.27:1;
  const clipSets=new WeakMap();
+ // The male scan doubles back on itself along a narrow ring above each knee.
+ // Unfold the strip once in bind space, sharing the solution across UV seams.
+ // Preserve the original bone weights, rig, joint lengths and other garments.
+ const fittedThighs=new WeakSet();
+ function fitThighs(T,geometry){
+  if(fittedThighs.has(geometry))return;
+  const {position:p,normal:n}=geometry.attributes,tri=geometry.index.array;
+  const byVertex=[],points=new Map(),strip=[];
+  for(let i=0;i<p.count;i++){
+   const y=p.getY(i);
+   if(y<.39||y>.84||Math.abs(p.getX(i))>.25)continue;
+   const key=p.getX(i)+','+y+','+p.getZ(i);
+   let node=points.get(key);
+   if(!node){
+    node={y,ring:null};
+    if(y>.557&&y<.685){node.ring=new Set();strip.push(node);}
+    points.set(key,node);
+   }
+   byVertex[i]=node;
+  }
+  for(let i=0;i<tri.length;i+=3){
+   for(let k=0;k<3;k++){
+    const v=byVertex[tri[i+k]];
+    if(!v?.ring)continue;
+    for(let j=0;j<3;j++){
+     const other=byVertex[tri[i+j]];
+     if(other&&other!==v)v.ring.add(other);
+    }
+   }
+  }
+  // Relax only longitudinal coordinates, so the thigh keeps its volume.
+  for(let step=0;step<25;step++)for(const v of strip){
+   let sum=0;
+   for(const q of v.ring)sum+=q.y;
+   if(v.ring.size)v.y=sum/v.ring.size;
+  }
+  const normal=new T.Vector3(),radial=new T.Vector3(),smooth=T.MathUtils.smoothstep;
+  for(let i=0;i<byVertex.length;i++){
+   const v=byVertex[i];
+   if(!v?.ring)continue;
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),dx=x-Math.sign(x)*.119,dz=z+.013;
+   const taper=(v.y-y)*1.75;
+   p.setXYZ(i,x+dx*taper,v.y,z+dz*taper);
+   // Replace inward shading normals at the fold, feather into the scan.
+   const blend=smooth(y,.557,.581)*(1-smooth(y,.654,.685));
+   radial.set(dx,-.012,dz).normalize();
+   normal.fromBufferAttribute(n,i).lerp(radial,blend).normalize();
+   n.setXYZ(i,normal.x,normal.y,normal.z);
+  }
+  p.needsUpdate=n.needsUpdate=true;
+  fittedThighs.add(geometry);
+ }
  // The scans stop at the wrist. Bake a closed hand in bind space just
  // once per mesh, with a separate influence on each player's skeleton.
  function woodfishGrip(T,scene,hand,female,size){
@@ -4078,21 +4186,23 @@ window.TempleAirspace = (() => {
   const local=frame.clone().invert(),shaft=new Q(),base=new Q(),parent=new Q(),turn=new Q();
   const up=new V(0,1,0),x=new V(1,0,0),to=new V(),pole=new V(),elbow=new V(),tmp=new V();
   const root=scene.parent,neutral=arm.getWorldQuaternion(new Q());
-  const relaxed=new Q(),lowerRest=new Q(),roll=new Q().setFromAxisAngle(new V(0,0,1),.42);
+  const relaxed=new Q(),lowerRest=new Q(),roll=new Q().setFromAxisAngle(new V(0,0,1),-.40);
   function strike(hit,uncompressed){
    // All targets are relative to the actor, including on rotated peers.
-   const pitch=-.48+.63*hit;
-   shaft.setFromAxisAngle(up,-.30).multiply(turn.setFromAxisAngle(x,pitch)).multiply(roll);
+   // The handle crosses the forearm obliquely. Lead with the elbow
+   // and shorten the lift to keep the heel of the hand above the wrist.
+   const pitch=-.125+.375*hit;
+   shaft.setFromAxisAngle(up,-.60).multiply(turn.setFromAxisAngle(x,pitch)).multiply(roll);
    // Follow the woodfish's brief 3.5% squash rather than sinking into
    // the instrument just before and after its lowest point.
-   const tip=to.set(.104+.055*(1-hit),1.06775+.36125*(1-hit)+.018*hit*uncompressed,.862-.195*(1-hit));
+   const tip=to.set(.104+.075*(1-hit),1.06775+.216*(1-hit)+.018*hit*uncompressed,.862-.149*(1-hit));
    const goal=turn.copy(shaft).multiply(local);
    tip.sub(tmp.copy(offset).applyQuaternion(goal)).sub(tmp.set(0,0,.36).applyQuaternion(shaft));
    root.getWorldQuaternion(base).invert();
    root.worldToLocal(arm.getWorldPosition(tmp)).multiplyScalar(size);
    to.sub(tmp);
    const distance=T.MathUtils.clamp(to.length(),Math.abs(upper-lower)+.0001,upper+lower-.0001);
-   to.normalize();pole.set(.34,-1,0);
+   to.normalize();pole.set(.04,-1,0);
    pole.addScaledVector(to,-pole.dot(to)).normalize();
    const along=(upper*upper-lower*lower+distance*distance)/(2*distance);
    elbow.copy(to).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-along*along)));
@@ -4105,7 +4215,7 @@ window.TempleAirspace = (() => {
    // of twisting the deltoid through the entire palm rotation.
    relaxed.setFromUnitVectors(tmp.copy(up).applyQuaternion(neutral),elbow).multiply(neutral);
    lowerRest.setFromUnitVectors(elbow,to).multiply(relaxed);
-   aq.slerp(relaxed,.71);fq.slerp(lowerRest,.245);
+   aq.slerp(relaxed,.65);fq.slerp(lowerRest,.115);
    arm.quaternion.copy(parent.invert().multiply(aq));
    fore.quaternion.copy(aq.invert().multiply(fq));
    hand.quaternion.copy(fq.invert().multiply(goal));
@@ -4168,6 +4278,7 @@ window.TempleAirspace = (() => {
     m.transparent=false;m.opacity=1;m.depthWrite=true;
    }
    if(o.isSkinnedMesh){
+    if(!female)fitThighs(T,o.geometry);
     // Include a running stride in culling bounds even when loaded at rest.
     // Vertices are in metres, but the armature's object frame is in cm.
     // Transform the loader's envelope instead of CPU-skinning every vertex.
@@ -4355,13 +4466,38 @@ window.TempleAirspace = (() => {
     const u=along(upper,thigh),l=along(lower,shin);
     return [relative(rotation(pelvis),u),relative(u,l),relative(l,pitch(rotation(foot),pitchAngle))];
    }
+   // Aim at the two flanks in saddle space (+Z forward). Work in world
+   // units so the shorter scan clears the same tack without scaling its rig.
+   function ridingLeg(crane){
+    const hip=position(upper).multiplyScalar(size);
+    const thigh=position(upper).distanceTo(position(lower))*size;
+    const calf=position(lower).distanceTo(position(foot))*size;
+    const kneeX=s*(crane?.309:.302),kneeZ=crane?.315:.295;
+    const ankleX=s*(crane?.263:.254),ankleZ=crane?.090:.067;
+    function segment(x,z,length){
+     return new V(x,-Math.sqrt(Math.max(0,length*length-x*x-z*z)),z);
+    }
+    const up=segment(kneeX-hip.x,kneeZ-hip.z,thigh);
+    const down=segment(ankleX-kneeX,ankleZ-kneeZ,calf);
+    // Share the rotation around the knee's hinge axis with the shin.
+    // Keep some of the scan's natural twist and level the visible sole.
+    const hinge=new V().crossVectors(up,down).normalize();
+    function bent(b,v){
+     const q=along(b,v);
+     return q.slerp(new Q().setFromUnitVectors(new V(1,0,0).applyQuaternion(q),hinge).multiply(q),.66);
+    }
+    const u=bent(upper,up),l=bent(lower,down);
+    const sole=pitch(rotation(foot),.065).premultiply(new Q().setFromAxisAngle(new V(0,1,0),s*(female?.10:.018)));
+    return [relative(rotation(pelvis),u),relative(u,l),relative(l,sole)];
+   }
    function armPose(upper,fore,grip){
     const u=along(a,upper),l=along(f,fore),h=along(hand,grip);
     return [relative(rotation(a.parent),u),relative(u,l),relative(l,h)];
    }
    legs.push({bones:[upper,lower,foot],flat:rotation(foot),
     kneel:legPose(new V(s*.035,-.59,.81),new V(s*.025,.026,-1),2.29),
-    saddle:legPose(new V(s*.69,-.39,.62),new V(s*.19,-.84,-.51),.18),
+    saddle:ridingLeg(false),crane:ridingLeg(true),side:s,
+    tuck:legPose(new V(s*.47,-.12,.88),new V(s*.10,-.318,-.94),.54),
     chair:legPose(new V(s*.095,female?.137:.145,1),new V(s*.016,-1,.10),0),
     high:legPose(new V(s*.08,-.16,.986),new V(s*.02,-1,-.19),.035),
     ground:legPose(new V(s*.45,.68,.58),new V(-s*.37,female?-.579:-.605,.68),0),
@@ -4372,12 +4508,9 @@ window.TempleAirspace = (() => {
     cupTake:armPose(new V(s*.13,-.83,.46),new V(-s*.41,.09,.91),new V(-s*.14,.25,.96)),
     cupHold:armPose(new V(s*.27,-.88,-.28),new V(-s*.50,.49,.79),new V(-s*.22,.79,.64)),
     cupCast:armPose(new V(s*.19,-.46,.86),new V(-s*.16,.04,.987),new V(-s*.15,-.20,.96)),
-    read:armPose(new V(s*.18,-.89,.43),new V(-s*.41,.34,.84),new V(-s*.46,.63,.54)),
     drink:armPose(new V(s*.31,-.34,.83),new V(-s*.79,.61,.112),new V(-s*.27,.95,-.13)),
-    offer:armPose(new V(-s*.27,-.63,.65),new V(-s*.34,.40,.84),new V(-s*.06,.84,.57)),
     animal:armPose(new V(-s*.11,-.59,.78),new V(-s*.23,-.33,.90),new V(-s*.12,-.14,.90)),
     jump:armPose(new V(s*.74,-.55,.34),new V(s*.51,.32,.80),new V(s*.50,.36,.78)),
-    saddle:armPose(new V(s*.22,-.92,.34),new V(-s*.38,.15,.91),new V(-s*.27,.055,.89)),
     chair:armPose(new V(s*.2,-.99,.12),new V(-s*.32,.04,.94),new V(-s*.19,-.31,.91))});
   }
   // Measured ankle-to-sole support at 0..2.29 radians, from each scan.
@@ -4397,8 +4530,10 @@ window.TempleAirspace = (() => {
    :[0,.007,.012,.013,.008,-.003,-.018,-.029,-.035,-.028,0];
   const chairContact=female?[0,.006,.009,.012,.012,.010,.007,.003,0,0,0]
    :[0,.006,.010,.012,.013,.013,.011,.008,.005,.002,0];
-  // Stable contact with the mat. Compute the reach and the palm basis once.
-  function support(arm){
+  // Solve in actor space. Each contact has its own precomputed palm frame.
+  const reading={position:new V(),pitch:-.32};
+  function support(arm,kind='bow'){
+   const incense=kind==='incense',read=kind==='read',ride=kind==='ride',rest=kind==='thigh';
    const [a,f,h]=arm.bones,s=arm.side;
    // The scans have no finger bones. The long axis and back of each hand
    // were measured independently in its wrist frame (including asymmetry).
@@ -4408,32 +4543,73 @@ window.TempleAirspace = (() => {
     const z=new V(...forward).normalize(),x=new V().crossVectors(new V(...normal),z).normalize();
     return new Q().setFromRotationMatrix(new T.Matrix4().makeBasis(x,z.clone().cross(x),z));
    };
-   const hand=basis([-s*.22,female?(s>0?-.195:-.172):-.143,1],[0,1,0]).multiply(basis(finger,dorsal).invert());
+   const around=ride?basis([-s*.14,-.35,1],[s,.17,0]).multiply(basis(finger,dorsal).invert()):null;
+   const hand=(incense?basis([-s*.17,1,.33],[s,0,0])
+    :ride?basis([-s*.14,-.47,1],[0,1,0])
+    :rest?basis([.12,-1.04,1],[0,1,1.04])
+    :read?basis([-s*.33,female?.056:.024,1],[0,-1,0])
+    :basis([-s*.22,female?(s>0?-.195:-.172):-.143,1],[0,1,0])).multiply(basis(finger,dorsal).invert());
    const L=position(a).distanceTo(position(f)),R=position(f).distanceTo(position(h));
    const home=rotation(a),fore=rotation(f),upAxis=new V(0,1,0).applyQuaternion(home),foreAxis=new V(0,1,0).applyQuaternion(fore);
    // Reach ahead before the head arrives and leave space for the beads.
    const wrist=new V(s*(female?.163:.193),female?.045:.052,female?.255:.300);
+   // Measured contact surface of each palm relative to its own cover.
+   // Distances are in scene metres, before conversion to the scan's scale.
+   const under=read?new V(s*.173,-(female?(s>0?.035:.043):.049),-.180):null;
+   if(read){
+    const cover=new Q().setFromAxisAngle(sideAxis,reading.pitch)
+     .multiply(new Q().setFromAxisAngle(new V(0,0,1),s*.10));
+    under.applyQuaternion(cover);hand.premultiply(cover);
+   }
    const axis=new V(),pole=new V(),upper=new V(),lower=new V(),parent=new Q(),uQ=new Q(),fQ=new Q(),temp=new Q();
-   return k=>{
-    const w=ease((k-.03)/.7);
+   return (k,lift,reach,seat,open=0)=>{
+    const w=kind==='bow'?ease((k-.03)/.7):read?ease(k/.6):k;
     if(!w)return;
+    // The stems stay vertical as the wrists travel together from chest
+    // to brow and out to the censer. Coordinates are in the actor frame.
+    if(incense)wrist.set(s*((female?(s>0?.0575:.0675):.072)+.054*open),(female?1.47:1.55)+.28*lift+.11*reach,
+     .282+.048*lift+(female?.152:.174)*reach).divideScalar(size);
+    if(read)wrist.addVectors(reading.position,under).divideScalar(size);
+    if(rest)wrist.set(female?-.170:-.192,female?.485:.52,.082).divideScalar(size);
+    if(ride){
+     // Crane grips are fixed to the moving saddle. Bareback riders
+     // instead rest both hands to either side of the animal's neck.
+     if(seat===undefined)wrist.set(s*.207,.324+lift,.195);
+     else wrist.set(s*(female?.150:.162),.315+seat+lift,.292);
+     wrist.divideScalar(size);
+    }
     root.worldToLocal(a.getWorldPosition(axis));
     axis.subVectors(wrist,axis);
     const d=T.MathUtils.clamp(axis.length(),Math.abs(L-R)+.001,L+R-.006);
-    axis.normalize();pole.set(s*.68,-.25,-1);
+    axis.normalize();
+    if(incense)pole.set(s*.36,-1,-.36);
+    else if(read)pole.set(s*.4,-1,-.34);
+    else if(rest)pole.set(-.23,0,-1);
+    else if(ride)pole.set(s*.52,-1,-.35);
+    else pole.set(s*.68,-.25,-1);
     pole.addScaledVector(axis,-pole.dot(axis)).normalize();
     const u=(L*L+d*d-R*R)/(2*d);
     upper.copy(axis).multiplyScalar(u).addScaledVector(pole,Math.sqrt(Math.max(0,L*L-u*u)));
     lower.copy(axis).multiplyScalar(d).sub(upper);
     uQ.setFromUnitVectors(upAxis,upper.normalize()).multiply(home);
     fQ.setFromUnitVectors(foreAxis,lower.normalize()).multiply(fore);
+    if(read){
+     // Carry supination back along the forearm; a 150-degree turn at
+     // the wrist alone collapses the skinned cuff and the base of the hand.
+     fQ.setFromUnitVectors(axis.set(0,1,0).applyQuaternion(hand),lower).multiply(hand);
+     temp.setFromUnitVectors(lower,upper).multiply(fQ);
+     fQ.slerp(parent.setFromUnitVectors(upper,lower).multiply(uQ),.16);
+     uQ.slerp(temp,.62);
+    }
     root.getWorldQuaternion(parent).invert().multiply(a.parent.getWorldQuaternion(temp));
     a.quaternion.slerp(parent.invert().multiply(uQ),w);
     f.quaternion.slerp(uQ.invert().multiply(fQ),w);
-    h.quaternion.slerp(fQ.invert().multiply(hand),w);
+    h.quaternion.slerp(fQ.invert().multiply(ride&&seat!==undefined?around:hand),w);
    };
   }
-  const supports=arms.map(support);
+  const restHand=support(arms[0],'thigh');
+  const supports=arms.map(arm=>support(arm)),offers=arms.map(arm=>support(arm,'incense'));
+  const readers=arms.map(arm=>support(arm,'read')),reins=arms.map(arm=>support(arm,'ride'));
   const hipPivot=legs[0].bones[0].position.clone().lerp(legs[1].bones[0].position,.5).multiplyScalar(1/unit);
   const postureMid=mid.quaternion.clone(),postureHead=skull.quaternion.clone();
   function prostrate(k){
@@ -4462,15 +4638,22 @@ window.TempleAirspace = (() => {
    scene.position.y-=(female?.044:.042)*k;
    for(const plant of supports)plant(k);
   }
-  function posture(type,b,seat,bow,flight,bank){
+  function posture(type,b,seat,bow,flight,bank,crane=false){
    const down=type==='kneel',ride=type==='ride',ground=!down&&!ride&&seat===0;
    const high=saturate((seat-.42)/.19);
-   const lift=ride?(female?.144:.153):ground?(female?.104:.107):seat<.29?(female?.111:.114):.126+.004*high;
+   const saddle=crane?(female?.132:.154):(female?.122:.149);
+   const lift=ride?saddle:ground?(female?.104:.107):seat<.29?(female?.111:.114):.126+.004*high;
    // A stool or a saddle is fixed in the world. Convert its elevation
    // back into rig space without changing the offsets of the actual bones.
    let y=seat/size+lift;
+   // The crane approaches from +X and already lifts the player root.
+   // Ground mounts can be boarded from either side with a short vault.
+   const crossing=ride?ease((b-.18)/.45)*ease((1-b)/.24):0;
    for(const leg of legs){
-    if(down||ride||seat<.29)mixPose(leg,down?leg.kneel:ride?leg.saddle:ground?leg.ground:leg.floor,b);
+    if(ride){
+     mixPose(leg,crane?leg.crane:leg.saddle,b);
+     if(crossing&&(!crane||leg.side>0))mixPose(leg,leg.tuck,crane?.64*crossing:crossing);
+    }else if(down||seat<.29)mixPose(leg,down?leg.kneel:ground?leg.ground:leg.floor,b);
     else for(let j=0;j<3;j++)leg.bones[j].quaternion.slerp(q1.copy(leg.chair[j]).slerp(leg.high[j],high),b);
    }
    if(down){
@@ -4497,10 +4680,14 @@ window.TempleAirspace = (() => {
      const h=ground?sitContact:chairContact,i=Math.min(9,Math.floor(b*10));
      scene.position.y+=h[i]+(h[i+1]-h[i])*(b*10-i);
     }
-    for(const arm of arms)mixPose(arm,ride?arm.saddle:arm.chair,b);
-    bend(low,b*(ride?.19+.034*flight:.075));
+    if(!ride)for(const arm of arms)mixPose(arm,arm.chair,b);
+    bend(low,b*(ride?.19+.034*flight:.075)+.18*crossing);
     bend(neck,b*(ride?-.12:.034));
-    if(ride)low.rotateZ(-.10*b*bank);
+    if(ride){
+     if(!crane)scene.position.y+=.36*crossing/size;
+     low.rotateZ(-.10*b*bank);
+     for(const rest of reins)rest(b,(crane?.43:.55)*crossing,0,crane?undefined:seat);
+    }
    }
   }
   function activity(kind,options,p,b){
@@ -4510,16 +4697,22 @@ window.TempleAirspace = (() => {
     for(const arm of arms)mixPose(arm,arm.jump,b);
     bend(low,.14*b);
    }else if(kind==='read'){
-    for(const arm of arms)mixPose(arm,arm.read,b);
+    // Move both hands and the book as one, including when a reader is
+    // still settling onto a low cushion or switching from a moving clip.
+    const y0=root.worldToLocal(arms[0].bones[0].getWorldPosition(v1)).y;
+    const y1=root.worldToLocal(arms[1].bones[0].getWorldPosition(v2)).y;
+    reading.position.set(0,(y0+y1)*size*.5-.12,female?.485:.51);
+    for(const hold of readers)hold(b);
     bend(neck,.31*b);
    }else if(kind==='tea'){
     const lift=saturate(options.lift??ease((p-.18)/.18)*(1-ease((p-.7)/.18)));
     mixPose(left,left.drink,lift*b);bend(neck,.09*b-.17*lift*b);
    }else if(kind==='incense'){
-    const offer=ease((p-.29)/.25)*(1-ease((p-.60)/.12));
+    const reach=ease((p-.29)/.25),lift=ease(p/.24)*(1-reach);
+    const open=ease((p-.63)/.035),hold=1-ease((p-.665)/.10);
     const bow=ease((p-.68)/.12)*(1-ease((p-.88)/.12));
-    for(const arm of arms)mixPose(arm,arm.offer,offer);
-    bend(low,.12*offer+.27*bow);
+    bend(low,.15*reach*hold+.27*bow);
+    for(const offer of offers)offer(hold,lift,reach,0,open);
    }else if(kind==='shengbei'){
     // Reach, bring the blocks to the chest, release, and settle.
     const recover=1-ease((p-.68)/.28);
@@ -4533,7 +4726,8 @@ window.TempleAirspace = (() => {
     const t=Number.isFinite(options.time)?options.time:p*7.2;
     const hit=Math.sin(t*Math.PI/.8)**2;
     posture('kneel',1,0,0,0,0);
-    mixPose(right,right.chair,1);bend(low,.054+.033*hit);bend(neck,.21);
+    bend(low,.054+.033*hit);bend(neck,.21);
+    restHand(1);
     grip.strike(hit,Math.min(1,Math.abs((t/.8)%1-.5)*16));
    }else if(kind==='pet'){
     const crane=options.species==='crane',fold=ease(p/.22)*ease((1-p)/.22);
@@ -4598,7 +4792,7 @@ window.TempleAirspace = (() => {
     posture('kneel',fold,0,bow,0,0);
    }
    if(ride||sit)posture(ride?'ride':'sit',blend,options.seatHeight??(ride?0:.42),0,
-    options.flight??0,options.bank??0);
+    options.flight??0,options.bank??0,options.mount==='crane');
    jumpBlend=saturate(jumpBlend+seconds*(kind==='jump'?6:-9));
    if(jumpBlend&&(kind==='jump'||kind==='idle'||move))activity('jump',options,0,ease(jumpBlend));
    if(kind!=='jump')activity(kind,options,p??0,blend);
@@ -4617,7 +4811,7 @@ window.TempleAirspace = (() => {
   // Sample bind lengths, hand markers and clip directions at native scale first.
   root.scale.setScalar(size);
   update(0);
-  return {root,head,leftPalm,rightPalm,malletGrip:grip.socket,update,dispose,
+  return {root,head,leftPalm,rightPalm,reading,malletGrip:grip.socket,update,dispose,
    stature:(female?1.68:1.8)*size,supineLift:(female?.184:.197)*size,sex};
  }
  window.TempleRebirthAvatar={create,spawn,disposeTemplate,scaleFor};
@@ -4916,8 +5110,19 @@ window.TempleAirspace = (() => {
   // The original props are owned by the actor. Reuse those same models so
   // the existing page turn, cup hand-off and incense insertion remain live.
   const groups=body?.children.filter(o=>o.isGroup)||[];
-  const incense=groups.find(o=>o.children.length===6&&o.children.every(k=>k.isMesh));
+  const incense=body?.getObjectByName('Held incense');
   const mallet=groups.find(o=>o.children.length===2&&o.children[0]?.geometry?.type==='CylinderGeometry'&&o.children[1]?.geometry?.type==='SphereGeometry');
+  // The monk's palm is centred at the tool origin. The adult socket
+  // sits 8 cm ahead of it. Keep the head and the shaft in the same frame.
+  const monkMallet=mallet&&{z:mallet.children[0].position.z,head:mallet.children[1].position.z};
+  function fitMallet(adult){
+   if(!mallet)return;
+   const [shaft,head]=mallet.children;
+   shaft.scale.y=adult?.42/shaft.geometry.parameters.height:1;
+   shaft.position.z=adult?.20:monkMallet.z;
+   head.position.z=adult?.44:monkMallet.head;
+   mallet.rotation.set(0,0,0);
+  }
   const book=body?.getObjectByName('Held open scripture');
   const cup=body?.getObjectByName('Hand-held celadon tea cup');
   const props=[incense,mallet,book,cup].filter(Boolean);
@@ -4951,9 +5156,9 @@ window.TempleAirspace = (() => {
    if(left?.parent)left.position.copy(left.parent.worldToLocal(copy.copy(a)));
    if(right?.parent)right.position.copy(right.parent.worldToLocal(copy.copy(b)));
    root.worldToLocal(a);root.worldToLocal(b);mid.copy(a).lerp(b,.5);
-   if(book?.visible){
-    book.position.copy(mid);book.position.y+=.023;book.position.z+=.055;
-    book.rotation.x=-.24;
+   if(book?.visible&&active.reading){
+    book.position.copy(active.reading.position);
+    book.rotation.x=active.reading.pitch;
    }
    if(cup?.visible){cup.position.copy(a);cup.position.x-=.058;cup.position.z+=.01;}
    if(mallet?.visible&&active.malletGrip){
@@ -4965,7 +5170,11 @@ window.TempleAirspace = (() => {
     socket.getWorldQuaternion(mallet.quaternion).premultiply(gripRotation);
     mallet.translateZ(-.08);
    }
-   if(incense?.visible){incense.position.copy(mid);incense.rotation.x=0;}
+   if(incense?.visible){
+    // Meet the inner edges of the two scanned palms, below the fingers.
+    incense.position.set(0,mid.y-.03,mid.z-.035);
+    incense.rotation.set(0,0,0);
+   }
   }
   function update(dt=0){
    if(disposed||!active||hidden)return;
@@ -4994,11 +5203,13 @@ window.TempleAirspace = (() => {
     set(kind,t,0,{progress});
     // The robe loader can hide monk props before its own mesh is ready.
     if(active&&mallet)mallet.visible=kind==='woodfish';
+    if(active&&incense)incense.visible=kind==='incense'&&progress<.63;
    },
    loungePose(t,kind,progress,o={}){
     set(kind,t,0,{...o,progress,lift:data.lounge?.lift??0});
+    if(active&&book)book.visible=kind==='read'&&data.loungeBlend>.7;
    },
-   cranePose(t,o={}){set('ride',t,0,{...o,seatHeight:0});},
+   cranePose(t,o={}){set('ride',t,0,{...o,mount:'crane',seatHeight:0});},
    throwPose(progress){
     // Cup physics samples both hands immediately, before the render loop.
     set('shengbei',progress*1.62,0,{progress});
@@ -5025,7 +5236,7 @@ window.TempleAirspace = (() => {
     active.root.removeFromParent();active.root.visible=false;
     data.supineLift=savedLift;delete data.adultHeight;
     player.head=head;
-    if(mallet)mallet.rotation.set(0,0,0);
+    fitMallet(false);
     for(const o of props)body.add(o);
     active=null;
    }
@@ -5035,6 +5246,7 @@ window.TempleAirspace = (() => {
     data.adultHeight=next.stature;
     root.add(next.root);
     if(next.head)player.head=next.head;
+    fitMallet(true);
     for(const o of props)tools.add(o);
     rememberLift();
    }else{
@@ -6342,6 +6554,7 @@ window.TempleAirspace = (() => {
       const cloudTrim=new T.Color('#f5dfa0');
       const smooth=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);};
       const axisX=new T.Vector3(1,0,0),tip=new T.Vector3(),handle=new T.Vector3();
+      const mallet=new T.Object3D(),gripFrame=new T.Matrix4();
       let figures=0;
       return {
         begin(){figures=0;for(const mesh of batches.values())mesh.count=0;},
@@ -6364,7 +6577,12 @@ window.TempleAirspace = (() => {
           const sitting=['sit','read','tea'].includes(a),stride=a==='walk'||a==='run'?wave:0;
           const bodyScale=window.TempleRebirthAvatar.scaleFor(r.appearance.adult);
           const hip=sitting?seatHeight/bodyScale+(adult?.105:0):(adult?.845-.50*kneel-.075*fold:.46-.215*kneel)+Math.abs(stride)*.024;
-          const lean=bow*1.18+fold*(female?.561:.549)+deep*.385+(a==='run'?.12:a==='woodfish'?.10:join*.03)+(a==='shengbei'?.04*throwDraw-.10*throwRelease+.025*throwRecover:0);
+          const reading=a==='read',offering=a==='incense',u=1/bodyScale;
+          const raise=offering?smooth(r.progress/.24)*(1-smooth((r.progress-.29)/.25)):0;
+          const release=offering?smooth((r.progress-.665)/.10):0;
+          const offer=offering?smooth((r.progress-.29)/.25)*(1-release):0;
+          const salute=offering?smooth((r.progress-.68)/.12)*(1-smooth((r.progress-.88)/.12)):0;
+          const lean=offering?(adult?.15:.16)*offer+.27*salute:bow*1.18+fold*(female?.561:.549)+deep*.385+(a==='run'?.12:a==='woodfish'?.10:join*.03)+(a==='shengbei'?.04*throwDraw-.10*throwRelease+.025*throwRecover:0);
           transform.position.copy(r.anchor.position);transform.position.y+=jumpHeight;transform.quaternion.copy(r.anchor.quaternion);
           if(r.lieBlend){transform.rotateX(-Math.PI*.5*smooth(r.lieBlend));transform.position.y+=(adult?(r.appearance.adult==='woman'?.184:.197)*bodyScale:.34)*smooth(r.lieBlend);}
           transform.scale.setScalar(bodyScale);transform.updateMatrix();worldMatrix.copy(transform.matrix);
@@ -6390,6 +6608,18 @@ window.TempleAirspace = (() => {
           const gear=adult?{}:r.appearance.gear||{};
           if(!adult&&(gear.neck==='gold'||r.appearance.goldBeads||gear.neck==='sandal'))put('round',gear.neck==='gold'||r.appearance.goldBeads?gold:wood,torsoMatrix,0,.54,.222,.21,.066,.048);
           if(gear.waist==='pouch'||gear.waist==='jade')put('round',gear.waist==='jade'?jade:wood,torsoMatrix,.20,.13,.220,.078,.10,.046);
+          // The prop, both palms and cuff ends use one support frame. Tools
+          // are the same size on all rigs even though their bodies differ.
+          const pitch=reading?(adult?-.32:-.30):-lean;
+          if(reading){
+            tip.set(0,adult?.55-.12*u:.41,(adult?(female?.485:.51):.51)*u);
+          }else if(offering){
+            if(adult){
+              const y=(female?1.48:1.56)+.33*raise-.025*offer;
+              const z=.31+.048*raise+(female?.152:.174)*offer;
+              tip.set(0,y*u-hip,z*u).applyAxisAngle(axisX,-lean);
+            }else tip.set(0,.51+.262*raise+.075*offer,.371+.012*raise+.094*offer+.022*release);
+          }
           for(const side of [-1,1]){
             const swing=side*stride;
             armTop.set(side*.25,.55,.01);
@@ -6410,29 +6640,75 @@ window.TempleAirspace = (() => {
             }
             if(sitting){elbow.set(side*.26,.29,.17);palm.set(side*(a==='sit'?.22:.15),a==='sit'?.14:.39,.32);}
             if(a==='tea'&&side===1){palm.y+=.13*(1+Math.sin(clock*1.8));}
-            if(a==='woodfish'&&side===1){
-              if(adult){
-                // Match the shared 0.8 s stroke in actor space. The hand
-                // sits 8 cm from the butt of the rigid 44 cm mallet.
-                const hit=Math.sin(r.progress*9*Math.PI)**2;
-                tip.set(.104+.055*(1-hit),1.06775+.36125*(1-hit)+.018*hit*Math.min(1,Math.abs((r.progress*9)%1-.5)*16),.862-.195*(1-hit)).divideScalar(bodyScale);
-                direction.set(0,0,1).applyAxisAngle(axisX,-.48+.63*hit).applyAxisAngle(up,-.30);
-                handle.copy(tip).addScaledVector(direction,-.44/bodyScale);
-                palm.copy(tip).addScaledVector(direction,-.36/bodyScale);
+            if(a==='woodfish'){
+              if(side===1){
+                // Use the sender's nine beats. Palm, thumb, shaft and striker
+                // share one rigid frame in the same units as the near rigs.
+                const beat=r.progress*9,hit=Math.sin(Math.PI*beat)**2;
+                const free=Math.min(1,Math.abs(beat%1-.5)*16);
+                if(adult){
+                  mallet.rotation.set(-.125+.375*hit,-.60,-.40,'YXZ');
+                  mallet.position.set(.104+.075*(1-hit),1.06775+.216*(1-hit)+.018*hit*free,.862-.149*(1-hit));
+                  mallet.translateZ(-.36);
+                  elbow.set(.315-.045*hit,.866+(female?.03:0),.21+.03*hit).multiplyScalar(u);
+                  elbow.y-=hip;elbow.applyAxisAngle(axisX,-lean);
+                }else{
+                  const rise=.18-.10*hit,reach=Math.min(1,.4475/Math.hypot(.055,rise,.42));
+                  mallet.position.set(.255-.055*reach,.55+rise*reach,.01+.42*reach).applyAxisAngle(axisX,.08);
+                  mallet.position.y+=.27;
+                  mallet.rotation.set(-.84+.373*hit+.042*(1-free),0,0,'YXZ');
+                  mallet.translateZ(-.035);
+                  elbow.set(.34,.45+.08*(1-hit),.22);
+                }
+                mallet.position.multiplyScalar(u);mallet.scale.setScalar(u);mallet.updateMatrix();
+                gripFrame.multiplyMatrices(worldMatrix,mallet.matrix);
+                // End the sleeve on the wrist, behind the closed fingers.
+                if(adult)palm.set(.016,-.057,-.003);
+                else palm.set(.050,-.033,.012);
+                palm.applyMatrix4(mallet.matrix);
                 palm.y-=hip;palm.applyAxisAngle(axisX,-lean);
-                elbow.set(.32,.34+.09*(1-hit),.17);
-              }else palm.set(.2,.50+.17*Math.cos(clock*7),.44);
+              }else{
+                elbow.set(-.31,.326,.14);
+                if(adult){
+                  palm.set(female?-.17:-.19,female?.46:.49,.18).multiplyScalar(u);
+                  palm.y-=hip;palm.applyAxisAngle(axisX,-lean);
+                }
+                else palm.set(-.082,.468,.312);
+              }
             }
-            if(adult){armTop.x*=.8;elbow.x*=.89;if(!sitting&&!join&&!throwP&&a!=='woodfish')palm.y-=.162;}
+            if(adult){armTop.x*=.8;if(a!=='woodfish'||side<0)elbow.x*=.89;if(!sitting&&!join&&!throwP&&a!=='woodfish')palm.y-=.162;}
             const sleeve=adult&&style%3===0?c.skin:top;
-            segment('sleeve',sleeve,torsoMatrix,armTop,elbow,adult?.68:1);segment('sleeve',sleeve,torsoMatrix,elbow,palm,adult?.56:.86-.32*deep);
-            put('hands',c.skin,torsoMatrix,palm.x,palm.y,palm.z,.058-.026*join,.077,.049);
-            if(a==='woodfish'&&side===1&&adult){
-              segment('stick',wood,worldMatrix,handle,tip,.02/bodyScale);
-              put('round',wood,worldMatrix,tip.x,tip.y,tip.z,.085/bodyScale,.072/bodyScale,.085/bodyScale);
-            }else if(a==='woodfish'&&side===1){put('stick',wood,torsoMatrix,palm.x,palm.y,palm.z+.17,.018,.34,.018,Math.PI/2);put('round',wood,torsoMatrix,palm.x,palm.y,palm.z+.33,.072,.065,.075);}
+            if(reading||offering){
+              if(reading){
+                // A 3.4 cm palm radius plus 1.4 cm half-thickness keeps
+                // fingers tangent to the underside, away from turning pages.
+                palm.set(side*.144,-.048,-.021);
+                handle.set(side*.164,-.075,-.079);
+                elbow.set(side*.27,-.131,-.245);
+              }else{
+                const gap=(.0275+.048*smooth((r.progress-.63)/.035))*(1-release);
+                palm.set(side*(.034+gap),0,0);
+                handle.set(side*(.077+gap),-.049,-.029);
+                elbow.set(side*.253,-.158-.082*raise+.06*offer,-.197);
+              }
+              palm.multiplyScalar(u).applyAxisAngle(axisX,pitch).add(tip);
+              handle.multiplyScalar(u).applyAxisAngle(axisX,pitch).add(tip);
+              elbow.multiplyScalar(u).applyAxisAngle(axisX,pitch).add(tip);
+            }
+            segment('sleeve',sleeve,torsoMatrix,armTop,elbow,adult?.68:1);
+            segment('sleeve',sleeve,torsoMatrix,elbow,reading||offering?handle:palm,a==='woodfish'&&!adult&&side===1?.43:reading||offering||a==='woodfish'?.58*u:adult?.56:.86-.32*deep);
+            if(reading)put('hands',c.skin,torsoMatrix,palm.x,palm.y,palm.z,.05*u,.034*u,.079*u,pitch);
+            else if(offering)put('hands',c.skin,torsoMatrix,palm.x,palm.y,palm.z,.034*u,.077*u,.051*u,pitch);
+            else if(a==='woodfish'&&side===1){
+              const back=adult?.08:.10,front=adult?.36:.475;
+              put('hands',c.skin,gripFrame,0,0,0,.052,.061,.059);
+              put('round',c.skin,gripFrame,-.041,.019,.021,.026,.030,.036,-.2,.2,0);
+              put('stick',wood,gripFrame,0,0,(front-back)/2,.02,front+back,.02,Math.PI/2);
+              put('round',wood,gripFrame,0,0,front,.085,.072,.085);
+            }else if(a==='woodfish'&&adult)put('hands',c.skin,torsoMatrix,palm.x,palm.y,palm.z,.052*u,.039*u,.091*u,.61,.14);
+            else if(a==='woodfish')put('hands',c.skin,torsoMatrix,palm.x,palm.y,palm.z,.053,.083,.043,-.28);
+            else put('hands',c.skin,torsoMatrix,palm.x,palm.y,palm.z,.058-.026*join,.077,.049);
             if(a==='tea'&&side===1)put('round',jade,torsoMatrix,palm.x,palm.y+.032,palm.z+.035,.054,.058,.054);
-            if(a==='incense'&&side===1&&r.progress<.63)put('stick',gold,torsoMatrix,.015,palm.y+.23,palm.z,.012,.52,.012);
             const angle=sitting?-1.04:kneel*1.05+swing*(a==='run'?.69:.42)-(a==='jump'?.28:0);
             armTop.set(side*.135,hip+.015,back);
             palm.set(side*.135,Math.max(.07+(a==='pray'?.005*kneel:0),hip-.39*Math.cos(angle)),back+.045-.36*Math.sin(angle));
@@ -6447,7 +6723,13 @@ window.TempleAirspace = (() => {
               segment('legs',lower,worldMatrix,armTop,palm);put('shoes',gear.feet==='indigo'?shoeIndigo:shoeBrown,worldMatrix,palm.x,palm.y,palm.z+.032);
             }
           }
-          if(a==='read')put('box',paper,torsoMatrix,0,.40,.38,.38,.028,.24,-.22);
+          if(reading)put('box',paper,torsoMatrix,0,tip.y,tip.z,.464*u,.028*u,.29*u,pitch);
+          if(offering&&r.progress<.63){
+            tip.applyAxisAngle(axisX,lean);
+            const origin=r.incenseOrigin??=new T.Vector3();
+            origin.set(0,hip+tip.y,tip.z).applyMatrix4(worldMatrix);
+            for(let i=-1;i<=1;i++)put('stick',gold,worldMatrix,.021*i*u,hip+tip.y+.26*u,tip.z,.0065*u,.60*u,.0065*u);
+          }
         },
         end(){for(const mesh of batches.values()){mesh.visible=mesh.count>0;if(mesh.visible){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;}}},
         stats(){return {figures,draws:[...batches.values()].filter(m=>m.count>0).length};},
@@ -7383,7 +7665,14 @@ window.TempleAirspace = (() => {
         const lieStep=dt/navigation.PLAYER_MOTION.transitionSeconds;
         if(r.action==='lie')r.lieBlend=Math.min(1,(r.lieBlend||0)+lieStep);
         else r.lieBlend=r.action==='idle'?Math.max(0,(r.lieBlend||0)-lieStep):0;
-        if(r.action==='incense'&&r.progress>.63&&!r.inserted){rituals.insertIncense(navigation.templeIndoorArea(r.target.x,r.target.z)==='wenchang'?world.rituals.wenchangIncense.burner:navigation.templeIndoorArea(r.target.x,r.target.z)==='tea'?world.rituals.wealthIncense.burner:undefined);r.inserted=true;}if(r.action!=='incense')r.inserted=false;
+        // Preserve the last visible grip across detail switches. Snapshot it
+        // before either the skinned actor or instanced palms let go.
+        const planting=r.action==='incense'&&r.progress>=.63&&!r.inserted;
+        const carried=planting&&r.anchor.visible&&r.detail?.root.visible
+          ?r.detail.root.getObjectByName('Held incense'):null;
+        const hand=carried?.visible?carried.getWorldPosition(new T.Vector3()):r.incenseOrigin??null;
+        if(planting||r.action!=='incense')r.incenseOrigin=null;
+        if(planting){rituals.insertIncense(navigation.templeIndoorArea(r.target.x,r.target.z)==='wenchang'?world.rituals.wenchangIncense.burner:navigation.templeIndoorArea(r.target.x,r.target.z)==='tea'?world.rituals.wealthIncense.burner:undefined,hand);r.inserted=true;}if(r.action!=='incense')r.inserted=false;
         if(r.speech&&now>r.speech.expires){r.speech.element.remove();r.speech=null;}
         const visible=mayShowRemote(r), actor=r.detail;
         root.visible=visible;
