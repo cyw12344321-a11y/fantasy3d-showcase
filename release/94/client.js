@@ -2686,9 +2686,10 @@ window.TempleAirspace = (() => {
             move(wings[k],i,base,.123*s*g,1.42*g+dy,-.37*g,0,s*(1-f)*1.40,s*stroke,g*(.4+.6*f));
           }
           const adult=actor.appearance?.adult,top=(actor.appearance?.adultStyle||0)%3;
-          const raise=.38*(1-p.blend);
-          move(robe,i,rider,0,raise,0,0,0,0,adult?.94:1);
-          move(face,i,rider,0,raise+(adult?.469:0),adult?.056:0,0,0,0,adult?.384:1);
+          const size=window.TempleRebirthAvatar?.scaleFor?.(adult)??1;
+          const raise=.38*(1-p.blend)*size;
+          move(robe,i,rider,0,raise,0,0,0,0,adult?.94*size:1);
+          move(face,i,rider,0,raise+(adult?.469*size:0),adult?.056*size:0,0,0,0,adult?.384*size:1);
           const cloth=adult?(top===1?0x2a766a:top===2?0xd4b57f:0x343737):(actor.appearance?.robe||0x939e98);
           const skin=adult?0xdaaa8a:(actor.appearance?.skin||0xd8a476);
           if(slot.cloth!==cloth)shade(robe,i,slot.cloth=cloth);
@@ -3975,10 +3976,13 @@ window.TempleAirspace = (() => {
  window.TemplePerformance={createSurface,createBudget,direction,poseInterval,playerLabel,levels};
 })();
 ;
-/* The model keeps its original size, skin and clothing. Only the game
+/* The rig is authored in metres. Scale the assembled figure once. Only the game
    controller may translate or turn the outer group. */
 (function(){
  'use strict';
+ // The tallest standard monk is 1.80 scene units with his robe on.
+ // A grown figure stands 2.25 / 2.13, without scaling its movement root.
+ const scaleFor=sex=>sex==='man'?1.25:sex==='woman'?1.27:1;
  const clipSets=new WeakMap();
  // Keep one parsed, unposed template per sex. Object3D.clone on its own
  // retains the source skeleton: build an independent palette and map it
@@ -4019,7 +4023,7 @@ window.TempleAirspace = (() => {
   disposeResources(template.scene,false);
  }
  function create(T,gltf,sex,template=null){
-  const scene=gltf.scene,root=new T.Group(),female=sex==='woman';
+  const scene=gltf.scene,root=new T.Group(),female=sex==='woman',size=scaleFor(sex);
   const V=T.Vector3,Q=T.Quaternion;
   const bone=name=>scene.getObjectByName(name);
   const clip=name=>gltf.animations.find(a=>a.name===name);
@@ -4109,6 +4113,68 @@ window.TempleAirspace = (() => {
    return new T.AnimationClip(prayer?'Offering':'Breathe',length,
     Array.from(keys,([id,values])=>new T.QuaternionKeyframeTrack(id+'.quaternion',times,values)));
   }
+  // Bake the correction into the two shared clips once, before the mixer
+  // blends them. The armature uses centimetres, with +Z facing forward.
+  const strideLength={walk:1,run:.82};
+  function alignStride(loop,run){
+   const track=(id,key='quaternion')=>loop.tracks.find(t=>t.name===id+'.'+key);
+   const hip=track('Hips'),shift=track('Hips','position');
+   const n=hip.times.length;
+   const sides=[-1,1].map(s=>{
+    const prefix=s>0?'Left':'Right',bones=['UpLeg','Leg','Foot'].map(id=>bone(prefix+id));
+    const tracks=bones.map(b=>track(b.name));
+    // Measure lateral orientation from the scanned soles. The toe-bone
+    // axes on these rigs point diagonally even with both feet planted.
+    const neutral=female?-.019:.087;
+    const across=new V(Math.cos(neutral),0,-s*Math.sin(neutral)).applyQuaternion(rotation(bones[2]).invert());
+    const offsets=bones.map(b=>new V().fromArray(track(b.name,'position').values));
+    return {s,offsets,tracks,across};
+   });
+   if([shift,...sides.flatMap(v=>v.tracks)].some(t=>!t||t.times.length!==n))return;
+   const forward=(origin,delta,q)=>delta.clone().applyQuaternion(q).add(origin);
+   const redirect=(q,oldDir,newDir)=>q.premultiply(new Q().setFromUnitVectors(oldDir.normalize(),newDir.normalize()));
+   const armature=bone('Hips').parent;
+   const center=armature.position.x/armature.scale.x;
+   let sway=0;
+   for(let i=0;i<n-1;i++)sway+=shift.values[3*i]+center;
+   sway/=n-1;
+   for(let i=0;i<n;i++){
+    const h=new Q().fromArray(hip.values,4*i);
+    const p=new V().fromArray(shift.values,3*i);
+    shift.values[3*i]=(p.x+center-sway)*.76-center;
+    const dx=shift.values[3*i]-p.x;
+    for(const {s,offsets,tracks,across} of sides){
+     const [upper,lower,foot]=tracks.map(t=>new Q().fromArray(t.values,4*i));
+     upper.premultiply(h);lower.premultiply(upper);foot.premultiply(lower);
+     const a=forward(p,offsets[0],h),b=forward(a,offsets[1],upper),c=forward(b,offsets[2],lower);
+     const ab=b.clone().sub(a),bc=c.clone().sub(b);
+     a.x+=dx;
+     const lane=s*(run?6.8:7.3)/size;
+     const x=T.MathUtils.lerp(c.x+center,lane,run?.70:.64)-center;
+     const kx=T.MathUtils.lerp(b.x+dx,.34*a.x+.66*x+s*.3,.84);
+     // Solve the remaining two axes using the measured segment lengths.
+     // Keep ankle height, lift and toe-off from the animation.
+     const thigh=Math.sqrt(Math.max(0,ab.lengthSq()-(kx-a.x)**2));
+     const shin=Math.sqrt(Math.max(0,bc.lengthSq()-(x-kx)**2));
+     const reach=new V(0,c.y-a.y,(c.z-a.z)*(run?strideLength.run:1));
+     const distance=Math.max(.001,Math.min(reach.length(),thigh+shin-.015));
+     reach.normalize();
+     const along=(thigh*thigh-shin*shin+distance*distance)/(2*distance);
+     const bend=Math.sqrt(Math.max(0,thigh*thigh-along*along));
+     b.copy(a).addScaledVector(reach,along).addScaledVector(new V(0,reach.z,-reach.y),bend);b.x=kx;
+     c.copy(a).addScaledVector(reach,distance);c.x=x;
+     redirect(upper,ab,b.clone().sub(a));redirect(lower,bc,c.clone().sub(b));
+     // Align the lateral axis instead of using atan2 on a vertical foot.
+     // That preserves heel lift when the sole faces back in mid-stride.
+     const right=across.clone().applyQuaternion(foot),toe=s*(female?.048:.016);
+     const desired=new V(Math.cos(toe),right.y*.42,-Math.sin(toe)).normalize();
+     redirect(foot,right,right.clone().lerp(desired,.96));
+     relative(h,upper).toArray(tracks[0].values,4*i);
+     relative(upper,lower).toArray(tracks[1].values,4*i);
+     relative(lower,foot).toArray(tracks[2].values,4*i);
+    }
+   }
+  }
   // The source cycles end up to ten degrees off their initial pose.
   // Share the seam error across adjacent samples, retaining foot timing.
   function cycle(name){
@@ -4127,6 +4193,7 @@ window.TempleAirspace = (() => {
      else new V().fromArray(data,3*i).addScaledVector(delta,w).toArray(data,3*i);
     }
    }
+   alignStride(loop,name==='run');
    return loop;
   }
   const mixer=new T.AnimationMixer(scene);
@@ -4164,11 +4231,11 @@ window.TempleAirspace = (() => {
    legs.push({bones:[upper,lower,foot],flat:rotation(foot),
     kneel:legPose(new V(s*.035,-.59,.81),new V(s*.025,.026,-1),2.29),
     saddle:legPose(new V(s*.69,-.39,.62),new V(s*.19,-.84,-.51),.18),
-    chair:legPose(new V(s*.095,-.08,1),new V(s*.016,-1,.10),0),
+    chair:legPose(new V(s*.095,female?.137:.145,1),new V(s*.016,-1,.10),0),
     high:legPose(new V(s*.08,-.16,.986),new V(s*.02,-1,-.19),.035),
     ground:legPose(new V(s*.45,.68,.58),new V(-s*.37,female?-.579:-.605,.68),0),
     jump:legPose(new V(s*.12,-.77,.62),new V(s*.06,-.80,-.60),.26),
-    floor:legPose(new V(s*.32,.56,.77),new V(-s*.41,-.89,.16),-.04),
+    floor:legPose(new V(s*.32,female?.647:.625,.77),new V(-s*.41,-.89,.16),-.04),
     thigh:position(lower).distanceTo(position(upper)),calf:position(foot).distanceTo(position(lower))});
    arms.push({bones:[a,f,hand],side:s,
     cupTake:armPose(new V(s*.13,-.83,.46),new V(-s*.41,.09,.91),new V(-s*.14,.25,.96)),
@@ -4204,8 +4271,10 @@ window.TempleAirspace = (() => {
   function posture(type,b,seat,bow,flight,bank){
    const down=type==='kneel',ride=type==='ride',ground=!down&&!ride&&seat===0;
    const high=saturate((seat-.42)/.19);
-   const lift=ride?(female?.144:.166):ground?(female?.104:.107):seat<.29?(female?.111:.114):.126+.004*high;
-   let y=seat+lift;
+   const lift=ride?(female?.144:.153):ground?(female?.104:.107):seat<.29?(female?.111:.114):.126+.004*high;
+   // A stool or a saddle is fixed in the world. Convert its elevation
+   // back into rig space without changing the offsets of the actual bones.
+   let y=seat/size+lift;
    for(const leg of legs){
     if(down||ride||seat<.29)mixPose(leg,down?leg.kneel:ride?leg.saddle:ground?leg.ground:leg.floor,b);
     else for(let j=0;j<3;j++)leg.bones[j].quaternion.slerp(q1.copy(leg.chair[j]).slerp(leg.high[j],high),b);
@@ -4277,7 +4346,7 @@ window.TempleAirspace = (() => {
     const crane=options.species==='crane',fold=ease(p/.22)*ease((1-p)/.22);
     const reach=ease((p-.06)/.21)*ease((.95-p)/.19);
     if(!crane)posture('kneel',fold,0,0,0,0);
-    const y=options.target?.y??(crane?1:.64);
+    const y=options.target?options.target.y/size:(crane?1:.64);
     const lean=T.MathUtils.clamp((crane?1.54:1.04)-y,.15,.66);
     bend(low,reach*lean);bend(neck,.13*reach);
     mixPose(left,left.animal,reach);
@@ -4314,7 +4383,7 @@ window.TempleAirspace = (() => {
     const weight=a.weight+(target-a.weight)*k;
     a.setEffectiveWeight(Math.abs(target-weight)<.00001?target:weight);
     if(move&&name===action){
-     const rate=Number.isFinite(speed)&&speed>0?speed/pace[name]:1;
+     const rate=Number.isFinite(speed)&&speed>0?speed/(pace[name]*size*strideLength[name]):1;
      a.setEffectiveTimeScale(Math.min(1.95,Math.max(.32,rate)));
     }
    }
@@ -4342,10 +4411,13 @@ window.TempleAirspace = (() => {
    if(template)beads.geometry.dispose();
    beads.dispose();root.clear();
   }
+  // Sample bind lengths, hand markers and clip directions at native scale first.
+  root.scale.setScalar(size);
   update(0);
-  return {root,head,leftPalm,rightPalm,update,dispose,supineLift:female?.184:.197,sex};
+  return {root,head,leftPalm,rightPalm,update,dispose,
+   stature:(female?1.68:1.8)*size,supineLift:(female?.184:.197)*size,sex};
  }
- window.TempleRebirthAvatar={create,spawn,disposeTemplate};
+ window.TempleRebirthAvatar={create,spawn,disposeTemplate,scaleFor};
 })();
 ;
 /* A travelling reliquary. Times are absolute seconds from play(), so the
@@ -4685,7 +4757,7 @@ window.TempleAirspace = (() => {
     // the instrument, including its small compression on the impact beat.
     const hit=Math.sin(elapsed*Math.PI/.8)**2;
     mallet.position.copy(a);
-    mallet.rotation.x=active.sex==='woman'?-1.16+.665*hit:-1.05+.72*hit;
+    mallet.rotation.x=active.sex==='woman'?-1.16+1.162*hit:-1.05+1.259*hit;
    }
    if(incense?.visible){incense.position.copy(mid);incense.rotation.x=0;}
   }
@@ -4741,7 +4813,7 @@ window.TempleAirspace = (() => {
    if(active){
     if(data.supineLift!==adultLift)savedLift=data.supineLift;
     active.root.removeFromParent();active.root.visible=false;
-    data.supineLift=savedLift;
+    data.supineLift=savedLift;delete data.adultHeight;
     player.head=head;
     for(const o of props)body.add(o);
     active=null;
@@ -4749,6 +4821,7 @@ window.TempleAirspace = (() => {
    if(next){
     active=next;savedLift=data.supineLift;
     adultLift=next.supineLift??(next.sex==="woman"?.184:.197);
+    data.adultHeight=next.stature;
     root.add(next.root);
     if(next.head)player.head=next.head;
     for(const o of props)tools.add(o);
@@ -5342,10 +5415,10 @@ window.TempleAirspace = (() => {
       renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
      }
      const dt=Math.min(.09,(now-last)/1000);last=now;
-     const female=sex==='woman',height=female?1.68:1.8;
-     const visible=near?Math.max(.63,.42/camera.aspect):Math.max(height/.802,(motion==='bow'?1.26:.94)/camera.aspect);
-     const focus=near?height-.14:height*.507;
-     camera.position.set(0,focus+(near?.015:.075),visible/(2*Math.tan(camera.fov*Math.PI/360)));
+     const size=avatar.root.scale.x,height=avatar.stature??(sex==='woman'?1.68:1.8)*size;
+     const visible=near?Math.max(.63,.42/camera.aspect)*size:Math.max(height/.802,(motion==='bow'?1.26:.94)*size/camera.aspect);
+     const focus=near?height-.14*size:height*.507;
+     camera.position.set(0,focus+(near?.015:.075)*size,visible/(2*Math.tan(camera.fov*Math.PI/360)));
      camera.lookAt(0,focus,0);
      avatar.root.rotation.y=yaw;
      if(motion==='bow'){
@@ -6072,11 +6145,13 @@ window.TempleAirspace = (() => {
           const bow=smooth((t-.30)/.18)*(1-smooth((t-.65)/.20));
           const join=a==='greet'?1:a==='incense'?.9:smooth(t/.16)*(1-smooth((t-.87)/.13));
           const sitting=['sit','read','tea'].includes(a),stride=a==='walk'||a==='run'?wave:0;
-          const hip=sitting?seatHeight+(adult?.105:0):(adult?.845-.50*kneel:.46-.215*kneel)+Math.abs(stride)*.024;
+          const bodyScale=window.TempleRebirthAvatar.scaleFor(r.appearance.adult);
+          const hip=sitting?seatHeight/bodyScale+(adult?.105:0):(adult?.845-.50*kneel:.46-.215*kneel)+Math.abs(stride)*.024;
           const lean=bow*1.18+(a==='run'?.12:a==='woodfish'?.10:join*.03)+(a==='shengbei'?.04*throwDraw-.10*throwRelease+.025*throwRecover:0);
           transform.position.copy(r.anchor.position);transform.position.y+=jumpHeight;transform.quaternion.copy(r.anchor.quaternion);
-          if(r.lieBlend){transform.rotateX(-Math.PI*.5*smooth(r.lieBlend));transform.position.y+=(adult?.19:.34)*smooth(r.lieBlend);}
-          transform.scale.setScalar(1);transform.updateMatrix();worldMatrix.copy(transform.matrix);
+          if(r.lieBlend){transform.rotateX(-Math.PI*.5*smooth(r.lieBlend));transform.position.y+=(adult?(r.appearance.adult==='woman'?.184:.197)*bodyScale:.34)*smooth(r.lieBlend);}
+          transform.scale.setScalar(bodyScale);transform.updateMatrix();worldMatrix.copy(transform.matrix);
+          transform.scale.setScalar(1);
           transform.position.set(0,hip,0);transform.rotation.set(lean,0,stride*.025);transform.updateMatrix();
           torsoMatrix.multiplyMatrices(worldMatrix,transform.matrix);
           if(adult){

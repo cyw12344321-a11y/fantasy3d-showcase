@@ -9208,11 +9208,11 @@
       if(!player||inkDialog||!available.split(' ').includes(kind))return false;
       if(approach)return true;
       const p=player.root.position,x=p.x-plan.x,z=p.z-plan.z;
-      // With the avatar facing +Z the head falls 1.45 m towards -Z.
-      // Centre it over the nearer pillow, leaving enough capsule clearance
-      // between the end of the server's 1.85 m test and the headboard.
+      // Face +Z. Shift the feet of a taller figure down the bed so the
+      // head still meets the pillow and clears the headboard.
+      const extra=Math.max(0,(player.root.userData?.adultHeight||0)-1.80);
       const lying=kind==='lie',target=lying?
-        {x:bed.x+(x<bx?-.976:.976),z:bed.z+.05}:
+        {x:bed.x+(x<bx?-.976:.976),z:bed.z+.05+extra}:
         {x:plan.x+spa.cx,z:plan.z-6.32};
       const route=[];
       function extend(destination){

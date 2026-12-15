@@ -214,6 +214,30 @@
   function canonicalOutfit(id){
     return ['cloud','golden','vermilion','moss','moon','saffron','plum','tide'].includes(id)?id:'lotus';
   }
+  // Walking adds only pitch in the actor's local frame. Cache the sole's YZ
+  // samples once per shared geometry. Cloud shoes have some opposite-foot
+  // binding at the inner edges, so retain both contributions at contact.
+  const supportCache=new WeakMap();
+  function supportProfile(geometry){
+    if(supportCache.has(geometry))return supportCache.get(geometry);
+    const {position,skinIndex,skinWeight}=geometry.attributes,soles=[[],[]];
+    let back=Infinity;
+    for(let i=0;i<position.count;i++){
+      back=Math.min(back,position.getZ(i));
+      const y=position.getY(i);
+      if(y>-.396)continue;
+      const j=4*i,k=skinIndex.array[j]-12;
+      if((k!==0&&k!==1)||skinWeight.array[j]<153)continue;
+      const opposite=skinIndex.array[j+1]===13-k?skinWeight.array[j+1]:0;
+      if(skinWeight.array[j]+opposite!==255)continue;
+      soles[k].push(y,position.getZ(i),opposite/255);
+    }
+    // Supine support uses the unposed back. Bounding boxes also include
+    // the saddle drape even when that morph is completely inactive.
+    const result={strideSoles:soles,supineLift:.002-back};
+    supportCache.set(geometry,result);
+    return result;
+  }
   window.TempleActors = {
     create(THREE, appearance = {}) {
       const root = new THREE.Group();
@@ -300,7 +324,37 @@
       const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
       const mix = THREE.MathUtils.lerp;
       let joinedPalms=0,groundSitBlend=0,kneelingHemBlend=0,stoneStoolHemBlend=0;
-      function pose(t, walking, prayerProgress = null) {
+      // The rig faces +Z. Each passing foot clears the floor while its partner
+      // rolls from heel to toe. Keep a separate knee and shoe pose under the robe.
+      const steps=legs.map(()=>({lift:0,pitch:0,z:0,inset:0}));
+      let striding=false;
+      function stride(i,phase,wave,running){
+        const side=i?1:-1,leg=legs[i],shoe=walkingShoes[i],liner=trouserLegs[i],step=steps[i];
+        const travel=wave*side,pass=Math.cos(phase)*side,swing=Math.min(pass,0)**2;
+        const reach=travel*(1+.21*pass*pass);
+        // The narrow scanned boots are already close. Preserve clearance for
+        // the broad cloth slippers and for the cloud robe's wider stance.
+        const cloud=importedOutfit?.key==='cloud';
+        const inset=cloud?.032:importedOutfit?.fullAvatar?.004:.021;
+        step.inset=side*inset;
+        step.lift=swing*(running?.066:.031)*(1+.19*travel);
+        step.pitch=travel*(running?.145:.105)+swing*(running?.118:.043);
+        step.z=.055-reach*(running?(cloud?.164:.185):.145)-swing*(running?.038:.016);
+        const angle=reach*(running?.385:.325)-swing*(running?.092:.047);
+        leg.rotation.set(angle,0,0);
+        shoe.rotation.set(step.pitch-angle,0,0);
+        const sole=Math.hypot(.063*Math.cos(step.pitch),.175*Math.sin(step.pitch));
+        const dy=.0015+sole+step.lift-leg.position.y,c=Math.cos(angle),s=Math.sin(angle);
+        shoe.position.set(-step.inset,dy*c+step.z*s,step.z*c-dy*s);
+        // The upper end of this lining stays under the tunic. Aim its lower
+        // end into the ankle without resizing a weighted bone or the shoe.
+        liner.position.copy(shoe.position);
+        liner.position.y+=.032;liner.position.z-=.048;
+        calfDirection.copy(liner.position);calfDirection.y+=.158;calfDirection.normalize();
+        liner.quaternion.setFromUnitVectors(legDown,calfDirection);
+        liner.position.addScaledVector(calfDirection,-.19);
+      }
+      function pose(t, walking, prayerProgress = null, running = false) {
         joinedPalms=0;groundSitBlend=0;stoneStoolHemBlend=0;
         if(root.userData.craneBlend>0){
           for(const limb of loungeLimbs)if(limb.kneeCover){limb.kneeCover.visible=false;limb.calf.visible=false;limb.calf.material=robe;limb.calf.scale.x=limb.calf.scale.z=1;}
@@ -309,7 +363,8 @@
         root.rotation.x=0;root.rotation.z=0;
         legs.forEach(leg=>leg.visible=true);
         if(typeof loungeLegs!=='undefined')loungeLegs.visible=false;
-        const wave = Math.sin(t * 8.8);
+        striding=!!walking&&prayerProgress===null;
+        const phase=t*(running?14.52:8.8),wave=Math.sin(phase);
         let join = 0, kneel = 0, bow = 0;
         if (prayerProgress !== null) {
           const p = prayerProgress;
@@ -320,11 +375,14 @@
         kneelingHemBlend=kneel;
         joinedPalms=join*(1-bow);
         const hip = mix(.46, .245, kneel);
-        body.position.y = hip + (walking ? Math.abs(wave) * .025 : Math.sin(t * 1.7) * .007) * (1 - join);
+        body.position.y = hip + (striding ? wave*wave*(running?.021:.012) : Math.sin(t * 1.7) * .007) * (1 - join);
         body.rotation.x = bow * 1.18 + join * .035;
-        body.rotation.z = walking ? wave * .025 : 0;
+        body.rotation.z = striding ? wave*(running?.009:.012) : 0;
         legs.forEach((leg, i) => {
           leg.position.set((i?1:-1)*.135,hip+.02,0);
+          if(striding){stride(i,phase,wave,running);return;}
+          trouserLegs[i].position.set(0,-.19,0);
+          trouserLegs[i].quaternion.identity();
           // Fold the shins behind the kneeling figure as the torso bows forward.
           const fold=kneel*1.18;
           const angle=fold+(walking?wave*(i?1:-1)*.40:0)*(1-kneel);
@@ -517,6 +575,15 @@
        for(let i=0;i<2;i++){
         const calf=calfDrivers[i],foot=footDrivers[i],leg=legs[i];leg.updateMatrix();
         if(loungeLegs.visible){const limb=loungeLimbs[i];calfDirection.set(0,1,0).applyQuaternion(limb.calf.quaternion);calfOffset.copy(calfDirection).multiplyScalar(-limb.calf.scale.y/2);calf.position.copy(limb.calf.position).add(calfOffset);calf.quaternion.setFromUnitVectors(legDown,calfDirection);foot.position.copy(limb.shoe.position);foot.position.y+=.067*(root.userData.loungeBlend||0);foot.quaternion.copy(limb.shoe.quaternion);}
+        else if(striding){
+          const step=steps[i];
+          calf.position.set(-step.inset*.4,-.19,0).applyMatrix4(leg.matrix);
+          calf.position.y+=step.lift*.34;
+          foot.position.set(leg.position.x-step.inset,.13+step.lift,step.z);
+          foot.rotation.set(step.pitch,0,0);
+          const pitch=Math.atan2(calf.position.z-step.z+.055,calf.position.y-.10-step.lift);
+          calf.rotation.set(pitch,0,0);
+        }
         else{calf.position.set(0,-.19,0).applyMatrix4(leg.matrix);calf.quaternion.copy(leg.quaternion);foot.position.set(0,-.35,.055).applyMatrix4(leg.matrix);foot.quaternion.copy(leg.quaternion);}
        }
       }
@@ -674,9 +741,7 @@
          refreshGear();
          selected.mesh.visible=true;
          root.userData.outfitAsset=key;
-         // When supine, the scanned avatar's rear extent becomes its floor contact.
-         if(selected.fullAvatar&&!selected.mesh.geometry.boundingBox)selected.mesh.geometry.computeBoundingBox();
-         root.userData.supineLift=selected.fullAvatar?-selected.mesh.geometry.boundingBox.min.z+.002:.34;
+         root.userData.supineLift=selected.supineLift??.34;
          root.userData.outfitError=null;
          retryDelay=3000;
          return;
@@ -696,7 +761,8 @@
         prepareSaddleHem(asset.geometry,asset.fullAvatar);
         const mesh=new THREE.SkinnedMesh(asset.geometry,asset.material.clone());mesh.name=asset.fullAvatar?'Complete uploaded monk - '+key:'First upgrade - uploaded monk robe';mesh.position.y=.46;mesh.castShadow=true;mesh.receiveShadow=false;root.add(mesh);root.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(bones));mesh.frustumCulled=false;
         mesh.visible=false;
-        importedOutfits.set(key,{mesh,bones,parts,fullAvatar:asset.fullAvatar,headOffsetY:asset.headOffsetY,solePoints:asset.solePoints});
+        importedOutfits.set(key,{key,mesh,bones,parts,fullAvatar:asset.fullAvatar,headOffsetY:asset.headOffsetY,
+          solePoints:asset.solePoints,...(asset.fullAvatar?supportProfile(asset.geometry):{})});
         refreshOutfit();updateOutfit();
        }).catch(error=>{
          if(disposed||key!==(['cloud','moss','moon','plum'].includes(wantedOutfit)?wantedOutfit:'lotus'))return;
@@ -760,6 +826,23 @@
         }
       }
       const posedPartMatrix=new THREE.Matrix4(),outfitRootInverse=new THREE.Matrix4();
+      function supportStride({bones,strideSoles}){
+        // Place the raised shoe first. Then the supporting sole has a known
+        // opposite-foot transform, even when the shoes belong to a single mesh.
+        const raised=steps[0].lift>steps[1].lift?0:1;
+        for(let n=0;n<2;n++){
+          const k=n?1-raised:raised,p=strideSoles[k];
+          if(!p.length)continue;
+          const a=bones[12+k].matrix.elements,b=bones[13-k].matrix.elements,target=.0015+steps[k].lift;
+          let correction=-Infinity;
+          for(let i=0;i<p.length;i+=3){
+            const y=p[i],z=p[i+1],w=p[i+2];
+            const own=a[13]+y*a[5]+z*a[9],other=b[13]+y*b[5]+z*b[9];
+            correction=Math.max(correction,(target-own-w*(other-own))/(1-w));
+          }
+          a[13]+=correction;
+        }
+      }
       function updateOutfit(){
        if(retryAt&&Date.now()>=retryAt)refreshOutfit();
        if(!importedOutfit){if(window.TempleWardrobe)hideProps();return;}
@@ -781,7 +864,7 @@
          if(full){
            const e=matrix.elements;
            if(i===5||i===6||(i>=10&&i<=13))e[13]+=heelLift;
-           if(i===12||i===13){
+           if(!striding&&(i===12||i===13)){
              // Support the original scan at heel, ball and toe. Its rounded soles
              // pitch about the ankle during the stride and descend as the shins fold.
              let floor=Infinity;
@@ -800,6 +883,7 @@
          importedOutfit.bones[i].matrixWorldNeedsUpdate=true;
        });
        if(!importedOutfit.fullAvatar)fitWrists();
+       else if(striding)supportStride(importedOutfit);
       }
       function setAppearance(next = {}) {
         let gearChanged=false;
@@ -839,7 +923,7 @@
        hideProps();
        if(kind==='sit')loungePose(t,'sit',0,{seatHeight:.18,blend});
        else{
-        pose(kind==='run'?t*1.65:t,kind==='run');
+        pose(t,kind==='run',null,kind==='run');
         if(kind==='lie'){body.position.y=.46;body.rotation.set(0,0,0);head.rotation.x=0;root.rotation.x=-Math.PI/2*smooth(blend);}
         if(kind==='run')body.rotation.x=.09;
         if(kind==='jump'){body.rotation.x=.05;legs.forEach(l=>l.rotation.x=-.22);}
@@ -4060,13 +4144,26 @@
     buttons[k].disabled=!!rest?.standing||jumpTime!==null;
    });
   }
+  // The standard test covers the monk's 1.85-unit resting footprint.
+  // Check extra room behind the adult's shoulders and head before lying down.
+  function fits(p,yaw,kind){
+   if(!nav.templeRestFits(p.x,p.z,yaw,kind,nav))return false;
+   const height=player.root.userData?.adultHeight;
+   if(kind!=='lie'||!height)return true;
+   const base=nav.templeGroundHeight(p.x,p.z),sin=Math.sin(yaw),cos=Math.cos(yaw);
+   for(let back=height+.10;back>1.85;back-=.14)for(const side of [-.15,0,.15]){
+    const x=p.x+cos*side-sin*back,z=p.z-sin*side-cos*back;
+    if(!nav.templeCanStand(x,z)||!(Math.abs(nav.templeGroundHeight(x,z)-base)<=.18))return false;
+   }
+   return true;
+  }
   function request(kind,fromFacility=false){if(!kinds.includes(kind)||!canStart(kind))return false;onRequest?.();
    if(rest){rest.standing=true;render();return true;}
    if(jumpTime!==null)return false;
    if(!fromFacility&&((kind==='lie'&&bedRequest?.())||(kind==='sit'&&soakRequest?.())))return true;
    if(kind==='jump')jumpTime=0;
    else if(kind==='sit'||kind==='lie'||kind==='greet'){
-    const p=player.root.position;if(kind!=='greet'&&!nav.templeRestFits(p.x,p.z,player.root.rotation.y,kind,nav)){notice((labels[window.TempleI18n?.locale]||labels['zh-CN'])[5]);return false;}
+    const p=player.root.position;if(kind!=='greet'&&!fits(p,player.root.rotation.y,kind)){notice((labels[window.TempleI18n?.locale]||labels['zh-CN'])[5]);return false;}
     rest={kind,blend:0,standing:false};
    }else return false;render();return true;
   }

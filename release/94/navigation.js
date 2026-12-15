@@ -577,7 +577,7 @@ const templeSceneLayout={
   "camera": {
     "eyeHeight": 1.6,
     "targetHeight": 1.15,
-    "distance": 7.4,
+    "distance": 6.45,
     "padding": 0.22,
     "fov": 65,
     "pitch": 0.08,
@@ -3755,7 +3755,7 @@ function templeTriangleHeight(surface,x,z){
 const roomColliders={
   "source": {
     "worldSha256": "c2bdeac67cd74f9afc14686f8b5210ca8564bb5c4f81d00cfac556a061089a59",
-    "layoutSha256": "72da43fc6212b9713fd0cd2869216975d04d7e06fe0ef692e605271e7c779c62",
+    "layoutSha256": "f94c7613089b1be44f28abc50df5632aff4dae9b1d4747dbce99e6ddcfd5e943",
     "sideHallsSha256": "0f98acd9205551333b4f8801bf72a5d511640bfb3ae94863bb9f2c6962249b7d",
     "islandSha256": "d2ddc3533f46a4cba3ed5d3f11be8068bdc19b0e793037afcdb1be0bc4638ee0",
     "entryFrameSha256": "a0e79ae48a69872e3d8afb8edc8a28dca8e4d851f067a7312182a9ecf1cd3da9",
