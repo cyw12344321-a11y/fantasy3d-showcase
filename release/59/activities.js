@@ -376,10 +376,24 @@
         joinedPalms=join*(1-bow);
         const hip = mix(.46, .245, kneel);
         body.position.y = hip + (striding ? wave*wave*(running?.021:.012) : Math.sin(t * 1.7) * .007) * (1 - join);
-        body.rotation.x = bow * 1.18 + join * .035;
+        // Draw the hips back over the heels before tucking the head.
+        // The cushion ends at +.69; keep the root at its reserved centre.
+        const deep=smooth((bow-.20)/.80);
+        const capped=deep>0&&!!ornaments.get('cap')?.visible;
+        body.position.z=-(capped?.421:.377)*deep;
+        body.position.y+=.125*deep;
+        const goal=importedOutfit?.fullAvatar?(capped?.389:.314):(capped?.376:.304);
+        const tilt=deep ? Math.acos((goal-.370)/head.position.y) : 0;
+        const halo=ornaments.get('halo');
+        if(halo){
+          const arc=1.54*deep;
+          halo.position.set(0,.42*Math.cos(arc),-.42*Math.sin(arc));
+          halo.rotation.x=Math.PI/2-arc;
+        }
+        body.rotation.x = bow * 1.18 + join * .035 + deep*(tilt-1.215);
         body.rotation.z = striding ? wave*(running?.009:.012) : 0;
         legs.forEach((leg, i) => {
-          leg.position.set((i?1:-1)*.135,hip+.02,0);
+          leg.position.set((i?1:-1)*.135,hip+.02,-.215*deep);
           if(striding){stride(i,phase,wave,running);return;}
           trouserLegs[i].position.set(0,-.19,0);
           trouserLegs[i].quaternion.identity();
@@ -407,15 +421,17 @@
             // Floor-contact targets are in actor space, then transformed back to
             // the bent torso. The old torso-local target put both hands underground.
             body.updateMatrix();const inverseBody=body.matrix.clone().invert();
-            elbow.lerp(new THREE.Vector3(side*.24,.29,.49).applyMatrix4(inverseBody),bow);
-            hand.lerp(new THREE.Vector3(side*.055,.11,.75).applyMatrix4(inverseBody),bow);
+            elbow.lerp(new THREE.Vector3(side*.47,.49,.44).applyMatrix4(inverseBody),bow);
+            const rest=importedOutfit?.fullAvatar&&!capped ? .062 : .055;
+            const lift=mix(.11,rest,deep)+.81*deep*(1-deep);
+            hand.lerp(new THREE.Vector3(side*(.055+.340*deep),lift,.74-.306*deep).applyMatrix4(inverseBody),bow);
           }
           if (walking && !join) { hand.z += wave * side * .16; elbow.z += wave * side * .07; }
           armPose(a,shoulder,elbow,hand);
-          a.palm.rotation.x = -bow * .7;
+          a.palm.rotation.x = -bow * .7+deep*.7;
           a.palm.scale.set(.063,.087,.05);
         });
-        head.rotation.x = join * .07;
+        head.rotation.x = join * .07 + (1.93-tilt)*deep;
       }
       const mallet = new THREE.Group(); body.add(mallet); mallet.visible = false;
       mesh(new THREE.CylinderGeometry(.017, .022, .42, 8), mat('#794c2b'), mallet, 0, 0, .20).rotation.x = Math.PI / 2;
@@ -503,7 +519,11 @@
             const palm = a.side > 0 ? hand : new THREE.Vector3(-.17, .30, .29);
             armPose(a,shoulder,elbow,palm);
           });
-          mallet.position.copy(hand); mallet.rotation.x = -.92 + hit * 1.10;
+          // Use the solved palm even at the reach limit. The torso adds .08
+          // radians, and the head clears the compressed curved surface.
+          const compression = Math.max(0,1-Math.abs(cycle-.5)*16);
+          mallet.position.copy(arms[1].palm.position);
+          mallet.rotation.x = -.92 + hit * .373 + compression * .042;
           return;
         }
         if (kind === 'incense') {
@@ -1810,7 +1830,8 @@
         }
         player.ritualPose(a.time,a.kind,progress);
         if(a.kind==='woodfish'){
-          const expected=Math.min(8,Math.max(0,Math.floor((a.time-.4)/.8)+1));
+          // One audible contact per downstroke, including the final one at 6.8 s.
+          const expected=Math.min(Math.round(duration/.8),Math.floor((a.time+.4+1e-8)/.8));
           if(expected>a.strikes){a.strikes=expected;audio&&audio.knock&&audio.knock();}
           const beat=(a.time%.8)/.8;
           world.rituals.woodfish.mesh.scale.y=1-Math.max(0,1-Math.abs(beat-.5)*16)*.035;

@@ -1456,6 +1456,18 @@
       }
       stamp(block,timber,0,15.19,x,2*wingEdge,.64,.37);
       stamp(block,gold,0,14.865,x,2*wingEdge,.026,.13);
+      // The caisson replaces the full crossbeam. Seat each column inside
+      // this bay on its own short beam, clear of the painted centre.
+      for(const column of world.architecture.columns){
+        const z=column.z-centerZ;
+        if(Math.sign(column.x)!==side||Math.abs(z)>bayHalf)continue;
+        const cx=column.x,bottom=column.height-.22,top=column.height+.18;
+        stamp(block,timber,cx,(bottom+top)/2,z,1.16,top-bottom,1.36);
+        stamp(block,gold,cx,top+.02,z,1.08,.04,1.28);
+        const seat=top+.04;
+        const roof=world.architecture.shell.roofAt(cx,column.z)+world.architecture.shell.spec.roofThickness/2;
+        if(roof>seat)stamp(block,timber,cx,(seat+roof)/2,z,.26,roof-seat,.28);
+      }
       for(const localZ of [-bayHalf,bayHalf]){
         const roof=world.architecture.shell.roofAt(x,localZ+centerZ);
         const bottom=15.39;
@@ -5141,10 +5153,10 @@
   // Rebuild fractured shafts in the coordinate system of the original scan.
   // A single continuous, capped profile spans the stone foot, the bronze
   // collars and the lacquer. Keep the inner edge behind the room lining.
-  function sealColumns(h){
+  function sealColumns(h,envelope){
    const main=h.id==='main',p=[],c=[],idx=[],tint=new T.Color(),count=32;
    let shafts=0;
-   function pillar(x,z,wall){
+   function pillar(x,z){
     const first=p.length/3;
     const stone=0x93806a,dark=0x4a2016,brass=0xc08a49,edge=0xf0c47b,red=0x9c3420;
     const profile=[
@@ -5185,17 +5197,22 @@
    for(const x of [-20.53,-9.12,9.23,20.66]){
     const corner=Math.abs(x)>19;
     // The raised front of a pavilion has its own new solid posts.
-    if(main)pillar(x,15.405,corner?'corner':'front');
-    else if(corner)pillar(x,15.405,'corner');
-    pillar(x,-16.46,corner?'corner':'back');
+    if(main||corner)pillar(x,15.405);
+    pillar(x,-16.46);
    }
-   pillar(-20.54,-1.96,'side');pillar(20.68,-1.96,'side');
+   pillar(-20.54,-1.96);pillar(20.68,-1.96);
    const geometry=new T.BufferGeometry();
    geometry.setAttribute('position',new T.Float32BufferAttribute(p,3));
    geometry.setAttribute('color',new T.Float32BufferAttribute(c,3));
    geometry.setIndex(idx);geometry.computeVertexNormals();geometry.computeBoundingSphere();
    const lacquer=new T.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:.09});
    const posts=new T.Mesh(geometry,lacquer);
+   // These round replacement posts share the scan's room boundary, but
+   // retain their own stone feet below the scan's foundation cutoff.
+   const finish=window.TempleInteriorFinish.create(T).applySourceShell(geometry,lacquer,{envelope});
+   posts.customDepthMaterial=finish.depthMaterial;
+   posts.customDistanceMaterial=finish.distanceMaterial;
+   posts.userData.templeInteriorClip=finish.clip;
    posts.name=h.id+' · 封合檐柱';posts.layers.set(1);
    posts.position.set(h.x,(h.y??0)-layout.assetOffsetY,h.z);posts.scale.setScalar(h.scale);
    posts.receiveShadow=posts.castShadow=true;posts.userData.shafts=shafts;
@@ -5348,7 +5365,7 @@
       xProfile:[[a-.13,edge],[a+1.45,edge],[a+4.25,ridge],[b-4.25,ridge],[b-1.45,edge],[b+.13,edge]],
       zProfile:[[c-.13,edge],[c+.75,edge],[c+3.25,ridge],[d-3.25,ridge],[d-.85,edge],[d+.13,edge],[d+1.2,base+6.83]],roofOffset:0};
      const pavilionCutouts=pavilionLanternPair(geometry,material,h);
-     sealColumns(h);pavilionCutouts.push(...restoreSilkTassels(h));
+     sealColumns(h,envelope);pavilionCutouts.push(...restoreSilkTassels(h));
      const foundation=layout.foundations.find(f=>f.id===(h.id==='wenchang'?'scripture':h.id));
      const floorCutoff=base+foundation.cutoff;
      const f=window.TempleInteriorFinish.create(T).applySourceShell(g,m,{envelope,cutouts:pavilionCutouts,floorCutoff});
