@@ -1431,11 +1431,11 @@ window.TempleAirspace = (() => {
  // The first eighteen labels are shared with rider badges and the game shell.
  // 18 deck, 19–21 actions, 22–23 approach, 24–27 landing notices, 28–29 walking.
  const landings={
-  'zh-CN':['船上甲板','就地降落','降到船上','骑鹤起飞','正在飞往大船','正在就地降落','附近没有安全落点，请换个位置。','网络未确认落地，已重新起飞。','正在确认落地…','已移到最近的安全落点。','摇杆走动 · 滑动环顾','W A S D 走动 · F 骑鹤起飞'],
-  'zh-TW':['船上甲板','就地降落','降到船上','騎鶴起飛','正在飛往大船','正在就地降落','附近沒有安全落點，請換個位置。','網路未確認落地，已重新起飛。','正在確認落地…','已移到最近的安全落點。','搖桿走動 · 滑動環顧','W A S D 走動 · F 騎鶴起飛'],
-  en:['On deck','Land here','Land on ship','Take off','Flying to the ship','Landing nearby','No safe spot nearby. Try another location.','Landing unconfirmed by the server. Airborne again.','Confirming landing…','Moved to the nearest safe spot.','Move with the stick · Swipe to look around','W A S D to walk · F to take off'],
-  ja:['甲板','ここに着陸','船に着陸','鶴で離陸','船へ飛行中','付近に着陸中','近くに安全な着陸場所がありません。別の場所へ移動してください。','通信で着陸を確認できず、再び離陸しました。','着陸を確認中…','最寄りの安全な場所に移動しました。','スティックで移動 · スワイプで見回す','W A S D で移動 · F で離陸'],
-  ko:['갑판','여기 착륙','배에 착륙','학 타고 이륙','배로 비행 중','가까운 곳에 착륙 중','근처에 안전한 착륙 지점이 없습니다. 다른 곳으로 이동하세요.','서버에서 착륙을 확인하지 못해 다시 이륙했습니다.','착륙 확인 중…','가장 가까운 안전한 지점으로 이동했습니다.','스틱으로 이동 · 화면을 밀어 둘러보기','W A S D 이동 · F 이륙']
+  'zh-CN':['船上甲板','落地收鹤','降到船上','骑鹤起飞','正在飞往大船','正在就地降落','附近没有安全落点，请换个位置。','落点未确认，已收鹤并回到出发处。','正在确认落地…','已移到最近的安全落点。','摇杆走动 · 滑动环顾','W A S D 走动 · F 骑鹤起飞'],
+  'zh-TW':['船上甲板','落地收鶴','降到船上','騎鶴起飛','正在飛往大船','正在就地降落','附近沒有安全落點，請換個位置。','落點未確認，已收鶴並回到出發處。','正在確認落地…','已移到最近的安全落點。','搖桿走動 · 滑動環顧','W A S D 走動 · F 騎鶴起飛'],
+  en:['On deck','Land & dismount','Land on ship','Take off','Flying to the ship','Landing nearby','No safe spot nearby. Try another location.','Landing not confirmed. Back on foot at the starting point.','Confirming landing…','Moved to the nearest safe spot.','Move with the stick · Swipe to look around','W A S D to walk · F to take off'],
+  ja:['甲板','降りて鶴を帰す','船に着陸','鶴で離陸','船へ飛行中','付近に着陸中','近くに安全な着陸場所がありません。別の場所へ移動してください。','着陸を確認できなかったため、鶴を帰して出発地点に戻りました。','着陸を確認中…','最寄りの安全な場所に移動しました。','スティックで移動 · スワイプで見回す','W A S D で移動 · F で離陸'],
+  ko:['갑판','착륙 후 내리기','배에 착륙','학 타고 이륙','배로 비행 중','가까운 곳에 착륙 중','근처에 안전한 착륙 지점이 없습니다. 다른 곳으로 이동하세요.','착륙을 확인할 수 없어 학에서 내려 출발지로 돌아왔습니다.','착륙 확인 중…','가장 가까운 안전한 지점으로 이동했습니다.','스틱으로 이동 · 화면을 밀어 둘러보기','W A S D 이동 · F 이륙']
  };
  for(const locale of Object.keys(strings))strings[locale].push(...landings[locale]);
  const words=()=>strings[window.TempleI18n?.locale]||strings['zh-CN'];
@@ -1538,7 +1538,7 @@ window.TempleAirspace = (() => {
    const title=text+' ('+key+')';
    if(button.title!==title){button.title=title;button.setAttribute('aria-keyshortcuts',key);}
   };
-  const notices={unsafe:24,denied:25,waiting:26,shifted:27};
+  const notices={unsafe:24,waiting:26,shifted:27};
   let last=null;
   const reset=()=>{pressed.clear();last=null;};
   window.addEventListener('blur',reset);
@@ -1567,7 +1567,7 @@ window.TempleAirspace = (() => {
     tour.setAttribute('aria-pressed',String(auto));hold.setAttribute('aria-pressed',String(hover));
     const message=notices[notice]??(deck?(coarse?28:29):edge?15:coarse?13:14);
     const visible=notice||deck||edge||(early&&stage!=='return'&&stage!=='land'&&stage!=='exit');
-    hint.className=notice==='denied'||notice==='unsafe'?'sky-hint sky-alert':'sky-hint';
+    hint.className=notice==='unsafe'?'sky-hint sky-alert':'sky-hint';
     show(hint,visible?w[message]:'');hint.style.opacity=visible?'1':'0';
    },dispose(){window.removeEventListener('blur',reset);hud.remove();fade.remove();style.remove();}
   };
@@ -1588,7 +1588,7 @@ window.TempleAirspace = (() => {
   const pos=rig.position;
   let wing=0,size=0,riding=0;
   let destination='',notice='',noteTime=0,pending=false,epoch=0;
-  let entryYaw=0,dockU=0,dockV=0,deckFacing=0,boarding=false,departing=false;
+  let entryYaw=0,dockU=0,dockV=0,deckFacing=0,boarding=false;
   const departure=v();
   function note(value){notice=value;noteTime=3.5;}
   function deckTarget(){
@@ -1608,8 +1608,13 @@ window.TempleAirspace = (() => {
    if(stage!=='deck'||boarding)return;
    keys.clear();ui.reset();boarding=true;earlyReturn=goHome;
   }
-  function land(){
+  // F and the visibly labelled deck button may summon the crane. The
+  // landing shortcut itself must never start a new ride.
+  function toggleRide(){
    if(stage==='deck'){reboard(false);return true;}
+   return land();
+  }
+  function land(){
    if(stage!=='fly')return false;
    if(voyage.deckPose&&hypot(ship.x-pos.x,ship.z-pos.z)<31)return toShip();
    // Prefer exactly under the bird. For a tree or an uneven verge try a
@@ -1637,9 +1642,8 @@ window.TempleAirspace = (() => {
    }
    free();hover=true;throttle=speed=0;note('unsafe');return false;
   }
-  function departAgain(){
-   departing=destination==='ship';
-   if(departing)deckTarget();
+  function launchFromDeck(){
+   deckTarget();
    rig.visible=true;pos.copy(base);foot.copy(base);
    heading=cameraYaw=launchYaw;orbit=0;tilt=.3;
    launchLevel=max(35,base.y+18,air.floor(base.x,base.z,ship)+5);
@@ -1654,7 +1658,7 @@ window.TempleAirspace = (() => {
    const dz=boarding?-dockV:forward*cos(orbit)+side*sin(orbit);
    const len=hypot(dx,dz),step=dt*2.35/max(1e-5,boarding?len:max(1,len));
    if(boarding&&len<=dt*2.35+.005){
-    dockU=dockV=0;boarding=false;departAgain();return;
+    dockU=dockV=0;boarding=false;launchFromDeck();return;
    }
    const u=clamp(dockU+dx*step,b.uMin,b.uMax),v=clamp(dockV+dz*step,b.vMin,b.vMax);
    const moving=hypot(u-dockU,v-dockV)>.0001;
@@ -1671,17 +1675,21 @@ window.TempleAirspace = (() => {
    if(pending)return;
    const attempt=epoch;
    pending=true;note('waiting');
+   // The rider has already stepped off. Keep only the exit snapshot
+   // alive until the room confirms the new ground anchor.
+   rig.visible=false;wing=size=riding=speed=0;
+   player.root.position.copy(base);
+   player.root.rotation.set(0,angle(heading),0,'YXZ');
+   player.pose(age,false);
    const target={x:base.x,z:base.z,yaw:angle(heading)};
    const resolve=ok=>{
     if(attempt!==epoch||stage!=='exit')return;
     pending=false;
-    if(ok){
-     origin.copy(base);Object.assign(home,target);finish();
-    }else{
-     // No authoritative hand-off occurred. Stay at this clearing and
-     // take off here, keeping the previous verified anchor intact.
-     note('denied');departAgain();
-    }
+    // An unconfirmed position cannot replace the last ground anchor.
+    // Either outcome ends the ride, even with movement input held.
+    if(ok){origin.copy(base);Object.assign(home,target);}
+    finish();
+    if(!ok)toast(words()[25]);
    };
    try{
     if(!commitLanding){resolve(true);return;}
@@ -1724,7 +1732,7 @@ window.TempleAirspace = (() => {
    nearest();hover=false;auto=true;raised=false;linger=0;tilt=.30;
   }
   function nudge(sign){if(stage==='fly'){raised=true;level=clamp(pos.y+sign*4,-20,78);}}
-  const ui=display(host,{back,hover:hold,tour,nudge,land,ship:toShip});
+  const ui=display(host,{back,hover:hold,tour,nudge,land:toggleRide,ship:toShip});
   function reset(){ui.reset();linger=0;}
   function valid(x,z,yaw){
    if(!air.launch(x,z,ship))return false;
@@ -1766,7 +1774,7 @@ window.TempleAirspace = (() => {
    hiddenPet=pets.companion?.anchor;
    if(hiddenPet)hiddenPet.visible=false;
    entryYaw=launchYaw=heading;departure.copy(base);
-   epoch++;pending=boarding=departing=false;destination=notice='';noteTime=0;rig.visible=true;
+   epoch++;pending=boarding=false;destination=notice='';noteTime=0;rig.visible=true;
    age=0;roll=nose=0;cameraYaw=heading;orbit=linger=edge=0;tilt=.30;
    launchLevel=max(base.y+18,air.floor(pos.x,pos.z,ship)+4,35);
    level=launchLevel;throttle=speed=0;
@@ -1774,12 +1782,23 @@ window.TempleAirspace = (() => {
    ui.reset();ui.fade.style.opacity='1';keys.clear();host.classList.add('crane-flight');
    change('board');player.hideProps();update(0,0);return true;
   }
+  function dismount(){
+   // Preserve held walk controls through a delayed landing response.
+   for(const code of keys)if(!/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(code))keys.delete(code);
+   if(pets.activeId==='crane'){
+    // The companion uses a separate, reusable model from the mount.
+    if(hiddenPet)hiddenPet.visible=true;
+    hiddenPet=null;pets.setActive('crane',false);
+   }
+  }
   function finish(){
    if(!stage)return;
-   epoch++;pending=false;rig.removeFromParent();change('');
+   epoch++;pending=boarding=false;rig.removeFromParent();change('');
+   destination=notice='';speed=wing=size=riding=0;
+   dismount();
    if(hiddenPet)hiddenPet.visible=true;
    hiddenPet=null;
-   host.classList.remove('crane-flight');ui.reset();keys.clear();
+   host.classList.remove('crane-flight');ui.reset();
    player.root.position.copy(origin);player.root.rotation.set(0,home.yaw,0,'YXZ');
    player.pose(age,false);player.root.userData.craneBlend=0;
    pets.afterLanding?.(player.root);
@@ -1870,9 +1889,16 @@ window.TempleAirspace = (() => {
     blend=smooth((k-.30)/.67);f=0;
     if(u>=1){
      if(!board){
-      if(destination==='ground'){confirmGround();if(!stage||stage!=='exit')return;}
+      if(destination==='ground'){
+       if(!pending)confirmGround();
+       if(pending){
+        player.pose(age,false);
+        ui.draw(stage,false,false,0,age,false,destination,notice);
+       }
+       return;
+      }
       else if(destination==='ship'){
-       change('deck');rig.visible=false;dockU=dockV=deckFacing=orbit=0;keys.clear();tilt=.23;walkDeck(0);return;
+       change('deck');rig.visible=false;dismount();dockU=dockV=deckFacing=orbit=0;tilt=.23;walkDeck(0);return;
       }else{finish();return;}
      }
      if(board)change('lift');
@@ -1882,7 +1908,7 @@ window.TempleAirspace = (() => {
     f=smooth(u/.32);pos.y=base.y+(launchLevel-base.y)*smooth((u-.05)/.95);
     nose=-.14*sin(PI*u);
     if(u>=1){
-     destination='';departing=false;change('fly');if(earlyReturn){earlyReturn=false;back();}
+     destination='';change('fly');if(earlyReturn){earlyReturn=false;back();}
     }
    }else if(stage==='land'){
     const u=clamp(timer/3.15);
@@ -1936,13 +1962,11 @@ window.TempleAirspace = (() => {
    watch.y+=.48-ground*.17;
    camera.lookAt(watch);camera.updateMatrixWorld();
   }
-  return {begin,update,sample,cameraView,drag,back,land,toShip,hold,tour,reset,finish,home,
+  return {begin,update,sample,cameraView,drag,back,land,toggleRide,toShip,hold,tour,reset,finish,home,
    get origin(){return origin;},get active(){return !!stage;},state:()=>({active:!!stage,stage,x:pos.x,y:pos.y,z:pos.z,speed,auto,hover,heading,clearance,destination,notice}),
    dispose(){finish();crane?.dispose();ui.dispose();}};
  }
- // The crane steps to the side as the saddle empties. A rejected
- // landing reverses this movement when boarding again. The first
- // boarding starts with the player already beside the bird.
+ // The crane steps aside as the rider dismounts on land.
  const stepAside=1.19;
  function birdStep(stage,age,blend,ship){
   return !ship&&(stage==='exit'||stage==='board'&&age>1.76)
@@ -2011,10 +2035,10 @@ window.TempleAirspace = (() => {
     if(Number.isFinite(y))rig.position.y=y;
    }
    const distance=cameraPosition?.distanceToSquared(rig.position)??0;
-   if(p.stage==='deck'){
+   if(p.stage==='deck'||(p.stage==='exit'&&p.blend===0&&p.growth===0)){
     if(proxy){proxy.release();proxy=null;}
     if(crane){crane.dispose();crane=null;rig.removeFromParent();}
-    root.position.copy(rig.position);root.rotation.set(0,p.heading,0,'YXZ');
+    root.position.set(p.x,p.y,p.z);root.rotation.set(0,p.heading,0,'YXZ');
     root.visible=distance<75*75;root.userData.craneBlend=0;
     if(root.visible)actor.pose?.(p.age,p.speed>.05);
     return distance;
@@ -6583,7 +6607,7 @@ window.TempleAirspace = (() => {
       muted=gate?.muted??muted;audio?.setMuted(muted);updateSoundButton();
     });
     function callCrane(){
-      if(flight.active){flight.land();return;}
+      if(flight.active){flight.toggleRide();return;}
       if(!readyToPet()||care.active){toast(window.TempleFlight.words()[12]);return;}
       if(!flight.begin(peerFlights.slot(network?.status.id)))return;
       if(villa.approaching)villa.cancelApproach();
