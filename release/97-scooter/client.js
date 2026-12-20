@@ -7430,11 +7430,76 @@ window.TempleAirspace = (() => {
       button.setAttribute('aria-busy',String(busy));
       label.dataset.i18n=key;label.textContent=t(key);
     }
+    // Use the active actor and the game's own frame, camera and controls.
+    let chamber=null,chamberPending=false,returnLook=null;
+    const chamberKey=document.createElement('button');
+    chamberKey.type='button';chamberKey.className='icon-button';chamberKey.id='temple-enter-halls';
+    chamberKey.textContent='入殿';chamberKey.setAttribute('aria-label','进入布达拉宫殿内');
+    const chamberGate=()=>document.querySelector('.clean-menu-utility')||document.querySelector('.top-actions');
+    chamberGate()?.prepend(chamberKey);
+    const entrance=document.createElement('button');
+    entrance.type='button';entrance.textContent='进红宫';entrance.hidden=true;
+    entrance.style.cssText='position:absolute;z-index:12;top:max(env(safe-area-inset-top),14px);left:50%;transform:translateX(-50%);background:#142c25db;border:1px solid #e0c08988;border-radius:22px;color:#ffe5ad;font-size:15px;padding:9px 17px;pointer-events:auto';
+    $('game').appendChild(entrance);
+    function leaveChamber(){
+      if(!chamber)return;
+      chamber.close();chamber=null;keys.clear();motion.reset();
+      yaw=returnLook.yaw;pitch=returnLook.pitch;distance=returnLook.distance;
+      nextPromptUpdate=0;lastTime=performance.now();audioEnvironment.palaceView=false;
+      audio?.setHallActive(insideRitualHall());updateCamera(.016,true);updatePrompt();
+    }
+    async function enterChamber(place){
+      if(!started||paused||chamber||chamberPending)return;
+      if(flight.active||companions.mountSubject||motion?.busy||prayer||rituals.active||chess?.isBusy||roomActivities?.isBusy||profileOpen){toast('请先结束当前动作再进殿');return}
+      chamberPending=true;chamberKey.disabled=entrance.disabled=true;entrance.textContent='进殿中…';
+      releaseLook();keys.clear();$('temple-menu')?.removeAttribute('open');setOverview(0);
+      
+      try{
+       const rooms=await import(new URL('potala-tour/chambers.js?v=f1970a8f4f818f71753b',document.baseURI).href);
+       chamber=await rooms.createInterior({T,rig:player,eye:camera,entry:place,exit:leaveChamber,notice:msg=>toast(msg)});
+       returnLook={yaw,pitch,distance};yaw=0;pitch=.11;keys.clear();isMoving=false;
+       if(paused){leaveChamber();return}
+       entrance.hidden=true;audio?.setHallActive(false);
+       $('toast').classList.remove('visible');
+      }catch(e){console.warn('Palace interior',e);toast('进殿未完成，请重试')}
+      finally{chamberPending=false;chamberKey.disabled=entrance.disabled=false;entrance.textContent='进红宫'}
+    }
+    entrance.onclick=()=>enterChamber('red');
+    chamberKey.onclick=()=>enterChamber('south');
+    document.addEventListener('keydown',event=>{
+      if(!chamber||paused||event.isComposing||event.target?.closest?.('input,textarea,select'))return;
+      if(event.code==='Escape'||event.code==='KeyE'||['KeyF','KeyH','KeyB','KeyT'].includes(event.code)){
+       event.preventDefault();event.stopImmediatePropagation();
+       if(!event.repeat&&event.code==='Escape')leaveChamber();
+       else if(!event.repeat&&event.code==='KeyE')chamber.interact();
+      }
+    },true);
+    function presentChamber(now,dt){
+     const stick=window.TempleTouchInput;
+     const axis=(a,b)=>+(keys.has(a)||keys.has(b));
+     const side=axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft')+(stick?.x||0);
+     const forward=axis('KeyW','ArrowUp')-axis('KeyS','ArrowDown')-(stick?.y||0);
+     if(!paused)clock+=dt;
+     const area=chamber;
+     try{
+      const output=area.tick(now,paused||profileOpen?0:dt,{motion,clock,heading:yaw,pitch,side,forward,speed:navigation.PLAYER_MOTION?.runSpeed||4});
+      yaw=output.look;isMoving=output.move;
+      if(isMoving&&(footsteps+=dt)>.4){footsteps=0;audio?.step()}
+      if(network?.canRoam)network.sendState({x:area.origin.x,z:area.origin.z,yaw:area.facing,action:'idle',progress:0});
+      audioEnvironment.palaceView=true;audioEnvironment.active=!paused;
+      audioEnvironment.position=area.origin;audioEnvironment.indoors=true;
+      audio?.update(dt,false,audioEnvironment);
+      if(clock>toastUntil)$('toast').classList.remove('visible');
+      surface.present(output.scene,camera,detailScale,now);
+     }catch(e){console.error('Chamber frame',e);leaveChamber();toast('已回到进殿处')}
+     finally{area.restore()}
+    }
     function finishEntry() {
       entryPending=false;entryLabel('welcome.resume',false);
       started = true; paused = false; lastTime = performance.now();
       audio?.setHallActive(!flight.active&&insideRitualHall());
       $('overlay').hidden = true; $('start').blur(); $('pause').textContent = 'Ⅱ'; updatePrompt();
+      if(gate?.enterPalace){gate.enterPalace=false;enterChamber('south')}
     }
     function updateEntry(status){
       if(status.canRoam&&!document.hidden){finishEntry();return;}
@@ -7947,6 +8012,8 @@ window.TempleAirspace = (() => {
       if(paused)nextBackdropFrame=now+(started?500:200);
       const frameMs=Math.max(0,now-lastTime);
       const dt=Math.min(frameMs/1000,.05);lastTime=now;
+      if(chamber){presentChamber(now,dt);return}
+      entrance.hidden=!(false);
       if(started&&!paused){windowLongest=Math.max(windowLongest,frameMs);if(frameMs>50)windowOver50++;}
       if(!pageVisible)return;
       if (!paused && pageVisible) {
