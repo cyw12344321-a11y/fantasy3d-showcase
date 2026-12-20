@@ -7197,6 +7197,7 @@ window.TempleAirspace = (() => {
       }
     }
     function reconcilePosition(confirmed,preserve){
+      if(wing?.attached)return;
       if(flight.active&&confirmed)flight.finish();
       if(!confirmed||![confirmed.x,confirmed.z,confirmed.yaw].every(Number.isFinite))return;
       const position=player.root.position;
@@ -7269,7 +7270,11 @@ window.TempleAirspace = (() => {
       onOpen:()=>{keys.clear();isMoving=false;releaseLook();},
       onClose:()=>{keys.clear();isMoving=false;updatePrompt();}
     })||null;
-    motion=window.TemplePlayerMotion.create({player,navigation,bedRequest:()=>villa.requestBed(),soakRequest:()=>villa.requestSoak(),isMounted:()=>!!companions.mountSubject||motorcycle.active(),canStart:kind=>!motorcycle.active()&&!rebirth.busy&&!flight.active&&(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
+    const poseNav=Object.create(navigation,{
+      templeCanStand:{value:(x,z,...args)=>wing?.attached?wing.stand(x,z):navigation.templeCanStand(x,z,...args)},
+      templeGroundHeight:{value:(x,z,...args)=>wing?.floor(x,z)??navigation.templeGroundHeight(x,z,...args)}
+    });
+    motion=window.TemplePlayerMotion.create({player,navigation:poseNav,bedRequest:()=>villa.requestBed(),soakRequest:()=>villa.requestSoak(),isMounted:()=>!!companions.mountSubject||motorcycle.active(),canStart:kind=>!motorcycle.active()&&!rebirth.busy&&!flight.active&&(!companions.mountSubject||(kind==='run'&&!companions.transitioning))&&started&&!paused&&!profileOpen&&!shengbei?.isOpen&&!shengbei?.isAnimating&&!rituals.active&&!roomActivities?.isBusy&&!chess?.isBusy&&!network?.status.pendingComplete&&(!onlineMode||network?.canRoam),onRequest:stopPrayer,notice:toast});
     // Local chess match; no new room endpoint or server seat lease.
     chess=window.TempleStoneChessUI?.create({player,props:stoneChessProps,groundHeight,findPath,
       canMove:(x,z,id)=>!blocked(x,z,true,id),isAwaitingMovementAck:awaitingMovementAck,
@@ -7430,78 +7435,54 @@ window.TempleAirspace = (() => {
       button.setAttribute('aria-busy',String(busy));
       label.dataset.i18n=key;label.textContent=t(key);
     }
-    // Use the active actor and the game's own frame, camera and controls.
-    let chamber=null,chamberPending=false,returnLook=null;
-    const chamberKey=document.createElement('button');
-    chamberKey.type='button';chamberKey.className='icon-button';chamberKey.id='temple-enter-halls';
-    chamberKey.textContent='入殿';chamberKey.setAttribute('aria-label','进入布达拉宫殿内');
-    const chamberGate=()=>document.querySelector('.clean-menu-utility')||document.querySelector('.top-actions');
-    chamberGate()?.prepend(chamberKey);
-    const entrance=document.createElement('button');
-    entrance.type='button';entrance.textContent='进红宫';entrance.hidden=true;
-    entrance.style.cssText='position:absolute;z-index:12;top:max(env(safe-area-inset-top),14px);left:50%;transform:translateX(-50%);background:#142c25db;border:1px solid #e0c08988;border-radius:22px;color:#ffe5ad;font-size:15px;padding:9px 17px;pointer-events:auto';
-    $('game').appendChild(entrance);
-    function leaveChamber(){
-      if(!chamber)return;
-      chamber.close();chamber=null;keys.clear();motion.reset();
-      yaw=returnLook.yaw;pitch=returnLook.pitch;distance=returnLook.distance;
-      nextPromptUpdate=0;lastTime=performance.now();audioEnvironment.palaceView=false;
-      audio?.setHallActive(insideRitualHall());updateCamera(.016,true);updatePrompt();
-    }
-    async function enterChamber(place){
-      if(!started||paused||chamber||chamberPending)return;
-      if(flight.active||companions.mountSubject||motion?.busy||prayer||rituals.active||chess?.isBusy||roomActivities?.isBusy||profileOpen){toast('请先结束当前动作再进殿');return}
-      chamberPending=true;chamberKey.disabled=entrance.disabled=true;entrance.textContent='进殿中…';entrance.hidden=false;
-      releaseLook();keys.clear();$('temple-menu')?.removeAttribute('open');setOverview(0);
-      
-      try{
-       const rooms=await import(new URL('potala-tour/chambers.js?v=d2c33d281d0da639ba1e',document.baseURI).href);
-       chamber=await rooms.createInterior({T,rig:player,eye:camera,entry:place,exit:leaveChamber,notice:msg=>toast(msg)});
-       returnLook={yaw,pitch,distance};yaw=0;pitch=.11;keys.clear();isMoving=false;
-       // A tab switch can pause the game while a room is still being read.
-       // Keep the completed room mounted until play resumes or the player exits.
-       entrance.hidden=true;audio?.setHallActive(false);
-       $('toast').classList.remove('visible');
-      }catch(e){console.warn('Palace interior',e);toast('进殿未完成，请重试')}
-      finally{chamberPending=false;chamberKey.disabled=entrance.disabled=false;entrance.textContent='进红宫'}
-    }
-    entrance.onclick=()=>enterChamber('red');
-    chamberKey.onclick=()=>enterChamber('south');
-    document.addEventListener('keydown',event=>{
-      if(!chamber||paused||event.isComposing||event.target?.closest?.('input,textarea,select'))return;
-      if(event.code==='Escape'||event.code==='KeyE'||['KeyF','KeyH','KeyB','KeyT'].includes(event.code)){
-       event.preventDefault();event.stopImmediatePropagation();
-       if(!event.repeat&&event.code==='Escape')leaveChamber();
-       else if(!event.repeat&&event.code==='KeyE')chamber.interact();
+
+    // Stream the extension into the existing island. Movement and camera remain
+    // attached to player.root, including when crossing the north doorway.
+    let wing=null,wingLoading=false,wingRetry=0,wingHidden=false;
+    function requestWing(){
+      if(wing||wingLoading)return;
+      if(performance.now()<wingRetry){
+        if(entryPending&&gate?.enterPalace)setTimeout(requestWing,3600);
+        return;
       }
-    },true);
-    function presentChamber(now,dt){
-     const stick=window.TempleTouchInput;
-     const axis=(a,b)=>+(keys.has(a)||keys.has(b));
-     const side=axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft')+(stick?.x||0);
-     const forward=axis('KeyW','ArrowUp')-axis('KeyS','ArrowDown')-(stick?.y||0);
-     if(paused)return;
-     clock+=dt;
-     const area=chamber;
-     try{
-      const output=area.tick(now,paused||profileOpen?0:dt,{motion,clock,heading:yaw,pitch,side,forward,speed:navigation.PLAYER_MOTION?.runSpeed||4});
-      yaw=output.look;isMoving=output.move;
-      if(isMoving&&(footsteps+=dt)>.4){footsteps=0;audio?.step()}
-      if(network?.canRoam)network.sendState({x:area.origin.x,z:area.origin.z,yaw:area.facing,action:'idle',progress:0});
-      audioEnvironment.palaceView=true;audioEnvironment.active=!paused;
-      audioEnvironment.position=area.origin;audioEnvironment.indoors=true;
-      audio?.update(dt,false,audioEnvironment);
-      if(clock>toastUntil)$('toast').classList.remove('visible');
-      surface.present(output.scene,camera,detailScale,now);
-     }catch(e){console.error('Chamber frame',e);leaveChamber();toast('已回到进殿处')}
-     finally{area.restore()}
+      wingLoading=true;
+      import(new URL('potala-tour/chambers.js?v=d3f53c768945afaa9c2b',document.baseURI).href).then(m=>{
+        wing=m.extend({T,scene:world.scene,layout:navigation.palaceLayout,mainland:true,notify:toast});
+      }).catch(e=>{wingRetry=performance.now()+3500;console.warn('北廊',e)}).finally(()=>{
+        wingLoading=false;
+        if(gate?.enterPalace&&entryPending&&!document.hidden){
+          if(!wing){entryPending=false;gate.enterPalace=false;entryLabel('welcome.enter',false);toast('宫殿资源加载失败，请重试');return}
+          if(!onlineMode||network?.canRoam)finishEntry();
+        }
+      });
     }
-    function finishEntry() {
+    function syncWing(dt,now){
+      const p=player.root.position;
+      if(started&&(gate?.enterPalace||p.z< -45))requestWing();
+      if(!wing)return;
+
+      wing.tick(p,camera.position,dt,now);
+
+    }
+    function correctFloor(){
+      const p=player.root.position;
+      p.y=wing?.floor(p.x,p.z)??groundHeight(p.x,p.z);
+    }
+     function finishEntry() {
+      if(gate?.enterPalace&&!wing){
+        entryPending=true;entryLabel('online.connecting',true);
+        requestWing();return;
+      }
+      if(gate?.enterPalace&&wing){
+        gate.enterPalace=false;wing.spawn(player.root.position);
+        yaw=Math.PI/2;player.root.rotation.y=-Math.PI/2;pitch=.12;
+        wing.tick(player.root.position,camera.position,0,performance.now());
+      }
       entryPending=false;entryLabel('welcome.resume',false);
       started = true; paused = false; lastTime = performance.now();
       audio?.setHallActive(!flight.active&&insideRitualHall());
       $('overlay').hidden = true; $('start').blur(); $('pause').textContent = 'Ⅱ'; updatePrompt();
-      if(gate?.enterPalace){gate.enterPalace=false;enterChamber('south')}
+
     }
     function updateEntry(status){
       if(status.canRoam&&!document.hidden){finishEntry();return;}
@@ -7777,6 +7758,12 @@ window.TempleAirspace = (() => {
       if(cache){cache.result.copy(point);cache.obstructed=safe<length;cache.valid=true;}
     }
     function updateCamera(dt, immediate = false) {
+      if(wing?.attached&&!flight.active&&!overview){
+        player.root.visible=wing.follow(player.root.position,camera,yaw,pitch,distance,dt);
+        wingHidden=!player.root.visible;playerRing.visible=player.root.visible;
+        return;
+      }
+      if(wingHidden){player.root.visible=true;wingHidden=false}
       const p = player.root.position;
       const lookingUp=overview===4,exteriorView=flight.active||overview>0&&!lookingUp;
       const indoor=lookingUp||!!navigation?.templeIndoorArea(reviewCamera?.position[0]??p.x,reviewCamera?.position[2]??p.z);
@@ -7896,7 +7883,7 @@ window.TempleAirspace = (() => {
     }
     function updatePlayer(dt) {
       if(flight.active){isMoving=false;flight.update(dt,clock);return;}
-      player.root.position.y=groundHeight(player.root.position.x,player.root.position.z);
+      correctFloor();
       const stick = window.TempleTouchInput;
       if(motorcycle.active()){
         const can=(!onlineMode||network?.canRoam)&&!profileOpen&&!guide.isOpen&&!wishes.isOpen&&!shengbei?.isOpen&&!$('game').classList.contains('chat-open');
@@ -7965,8 +7952,10 @@ window.TempleAirspace = (() => {
         const vz = (-forward * Math.cos(yaw) - side * Math.sin(yaw)) * moveSpeed * dt;
         const position = player.root.position;
         const fromX=position.x,fromZ=position.z;
+        if(!wing?.move(position,vx,vz)){
         if (!blocked(position.x + vx, position.z) && companions.canRideTo(position.x+vx,position.z,player.root.rotation.y)) position.x += vx;
         if (!blocked(position.x, position.z + vz) && companions.canRideTo(position.x,position.z+vz,player.root.rotation.y)) position.z += vz;
+        }
         const facing = Math.atan2(vx, vz);
         const difference = Math.atan2(Math.sin(facing - player.root.rotation.y), Math.cos(facing - player.root.rotation.y));
         const nextYaw=player.root.rotation.y+difference*Math.min(1,dt*12);
@@ -7976,7 +7965,7 @@ window.TempleAirspace = (() => {
         if(isMoving)footsteps += dt;
         if (footsteps > .40) { footsteps = 0; audio && audio.step(); }
       }
-      player.root.position.y=groundHeight(player.root.position.x,player.root.position.z);
+      correctFloor();
       if(companions.mountSubject)return;
       if(!motion.pose(running)){player.hideProps();player.pose(clock,isMoving);}
     }
@@ -8014,8 +8003,6 @@ window.TempleAirspace = (() => {
       if(paused)nextBackdropFrame=now+(started?500:200);
       const frameMs=Math.max(0,now-lastTime);
       const dt=Math.min(frameMs/1000,.05);lastTime=now;
-      if(chamber){presentChamber(now,dt);return}
-      entrance.hidden=paused||(!chamberPending&&!(false));
       if(started&&!paused){windowLongest=Math.max(windowLongest,frameMs);if(frameMs>50)windowOver50++;}
       if(!pageVisible)return;
       if (!paused && pageVisible) {
@@ -8031,10 +8018,10 @@ window.TempleAirspace = (() => {
         }
         updatePlayer(dt);
       }
-      audioEnvironment.position=player.root.position;audioEnvironment.indoors=!flight.active&&!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
+      audioEnvironment.position=player.root.position;audioEnvironment.indoors=wing?.indoors||!flight.active&&!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
       audio?.update(dt,audioEnvironment.active&&!flight.active&&insideRitualHall(),audioEnvironment);
       if(network?.canRoam&&network.status.flightProtocol===1)network.sendFlight?.(flight.active?flight.sample():null);
-      if(network?.canRoam){network.sendState(flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?(villa.approaching?'walk':'run'):'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress});}
+      if(network?.canRoam){network.sendState(wing?.anchor|| (flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?(villa.approaching?'walk':'run'):'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress}));}
       if (!paused && now>=nextWorshipperPose) {
        nextWorshipperPose=now+50;
        npcs.forEach(npc => {
@@ -8073,7 +8060,7 @@ window.TempleAirspace = (() => {
       motion?.render();
       rebirth.update(started&&!paused?dt:0,now,freeVisit);
       if(!flight.active)playerRing.visible=!rebirth.active;
-      updateCamera(dt); updateLabels();
+      syncWing(dt,now);updateCamera(dt); updateLabels();
       if(rebirth.active)$('player-label').style.display='none';
       if(now>=nextPromptUpdate){updatePrompt();nextPromptUpdate=now+100;}
       exterior?.focusShadows(camera.position);
