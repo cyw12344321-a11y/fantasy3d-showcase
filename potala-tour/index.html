@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#191f22">
+<link rel="icon" href="data:,">
+<title>布达拉宫 · 三维漫游</title>
+<style>
+:root{color-scheme:dark;--paper:#fff8e9;--gold:#f2cd85;--line:#f5dcad52;--veil:#16201ee0;--serif:"Songti SC","STSong","Noto Serif CJK SC","Yu Mincho","PMingLiU",serif;--safe:clamp(16px,2.3vw,36px);--left:max(var(--safe),env(safe-area-inset-left));--right:max(var(--safe),env(safe-area-inset-right));--foot:max(20px,env(safe-area-inset-bottom))}
+*{box-sizing:border-box}
+html,body,main,#viewport{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{font:14px/1.36 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#1c2227;color:var(--paper);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+button,select{font:inherit;color:inherit;border:0;margin:0;background:none;cursor:pointer;touch-action:manipulation;border-radius:6px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;min-width:42px;padding:0 11px;white-space:nowrap;transition:background .18s,color .18s}
+button:focus-visible,canvas:focus-visible,select:focus-visible{outline:2px solid #f8c963;outline-offset:-2px}
+button:disabled{opacity:.5;cursor:default}
+button:active{background:#f9e1ad2b}
+@media(hover:hover){button:enabled:hover{background:#efe6c61e;color:#ffe0a5}}
+main{position:relative;isolation:isolate}
+canvas{width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+canvas.hold{cursor:grabbing}
+[hidden]{display:none!important}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px;flex:none;pointer-events:none}
+#symbols{display:none}
+.shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#081124a6 0,transparent 22%,transparent 72%,#071116a1 100%)}
+header{display:flex;align-items:center;gap:18px;position:absolute;left:var(--left);right:var(--right);top:max(23px,env(safe-area-inset-top));pointer-events:none}
+header>*{pointer-events:auto}
+h1{font:600 clamp(23px,2.1vw,34px)/1.24 var(--serif);margin:2px 0 0;letter-spacing:.052em}
+#title{margin-right:auto;min-width:0;text-shadow:0 1px 8px #091417aa;pointer-events:none}
+#kicker{display:block;font-size:12px;letter-spacing:.17em;color:#ffdaa0;font-weight:580}
+.glass{background:var(--veil);border:1px solid var(--line);box-shadow:0 6px 20px #0c070e24,inset 0 1px 1px #ffe6ae10;border-radius:9px}
+#back{padding-inline:14px;min-height:44px}
+#beauty{color:#ffdda2}
+.tools{display:flex;align-items:center;gap:5px;padding:2px}
+.tools>button+button{margin-left:0}
+#dock{position:absolute;bottom:var(--foot);left:var(--left);right:var(--right);display:flex;flex-direction:column;gap:13px;pointer-events:none}
+#rail{display:flex;gap:2px;padding:4px;align-self:center;max-width:100%;pointer-events:auto}
+#rail button{font-size:14px;padding-inline:clamp(12px,1.35vw,23px);letter-spacing:.044em;position:relative}
+#rail button[aria-current=true]{background:linear-gradient(155deg,#ffe3af,#e7bb72);color:#372515;text-shadow:none;font-weight:650;box-shadow:inset 0 0 0 1px #ffe2a5}
+#rail button+button:not([aria-current=true])::before{content:"";width:1px;height:13px;background:#e8c99838;position:absolute;left:-2px;top:calc(50% - 6.5px)}
+#rail button[aria-current=true]+button::before{display:none}
+#rail button:first-child svg{width:22px;height:22px}
+#controls{display:flex;gap:11px;align-items:center;justify-content:space-between}
+#controls>*,#zoom,#clean{pointer-events:auto}
+#steps{display:flex;align-items:center;gap:4px;padding:2px;font-variant-numeric:tabular-nums}
+#steps button{padding:0}
+#stepCount{display:inline-flex;align-items:center;gap:6px;padding:0 1px;font-size:13px;white-space:nowrap}
+#stepWord{color:var(--gold);font-weight:570}
+.rule{width:1px;height:19px;background:var(--line);margin:0 2px}
+#help{font-size:12px;letter-spacing:.04em;color:#fff5e4;text-shadow:0 1px 6px #000,0 0 3px #000;padding:6px 0;pointer-events:none;transition:opacity .28s,visibility .28s}
+#help.quiet{visibility:hidden;opacity:0}
+#mini{position:relative;min-height:48px;padding:0 10px;align-items:center;gap:10px;display:none;font-weight:580}
+#mini select{position:absolute;inset:0;height:100%;width:100%;opacity:0}
+#mini select option{color:#f9eed7;background:#192325}
+#zoom{display:flex;flex-direction:column;position:absolute;right:var(--right);bottom:calc(var(--foot) + 130px);padding:2px}
+#zoom button{padding:0}
+#zoom .rule{height:1px;width:23px;margin:0 auto}
+#clean{width:44px;padding:0}
+main.clear #dock,main.clear .shade,main.clear #zoom,main.clear header>:not(#clean){display:none}
+main.clear #clean{opacity:.49;margin-left:auto}
+main.clear #clean:is(:hover,:focus){opacity:1}
+#loading{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 34%,#354546 0,#1d2b2d 45%,#101a20 100%);display:grid;place-items:center;transition:opacity .35s;pointer-events:auto}
+#loading.done{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .35s,visibility .35s}
+#wait{display:flex;flex-direction:column;align-items:center;width:min(400px,84%);padding:8px;gap:12px;text-align:center}
+#art{width:min(266px,58vw);height:auto;stroke-width:1.2;color:var(--gold)}
+#status{font:500 18px/1.5 var(--serif);letter-spacing:.08em}
+#phase{color:#edd1a3;font-size:13px;letter-spacing:.045em;min-height:1.45em}
+#progress{height:2px;width:min(210px,68%);overflow:hidden;background:#d3b78845}
+#progress::before{content:"";display:block;width:38%;height:100%;background:linear-gradient(90deg,transparent,#ffe3a4,transparent);animation:load 1.5s ease-in-out infinite}
+@keyframes load{0%{transform:translateX(-110%)}100%{transform:translateX(265%)}}
+#retry{font-size:14px;background:#efca86;color:#231711;min-width:106px}
+#retry:hover{color:#231711;background:#ffdda0}
+#touch{display:none}
+:lang(en) h1{letter-spacing:0}
+:lang(en) #rail button{font-size:13px;letter-spacing:0;padding-inline:clamp(9px,1.14vw,19px)}
+:lang(ja) #rail button,:lang(ko) #rail button{letter-spacing:0;padding-inline:clamp(9px,1.15vw,20px)}
+@media(pointer:coarse){#touch{display:inline}#mouse{display:none}}
+@media(max-width:980px){header{gap:10px}button{padding-inline:9px}#help{font-size:11px}#rail button{font-size:13px;padding-inline:10px}}
+@media(max-width:820px),(max-height:485px){
+ :root{--safe:14px;--foot:max(13px,env(safe-area-inset-bottom))}
+ header{gap:9px;top:max(12px,env(safe-area-inset-top))}
+ #help,#rail{display:none}
+ #mini{display:flex;color:#ffdc9e}
+ #controls{justify-content:center}#zoom{bottom:var(--foot);height:48px;flex-direction:row}
+ #zoom .rule{width:1px;height:20px}
+ #back{min-width:44px;padding:0}
+ #back span,.tools span{display:none}
+ .tools{gap:0}
+ .tools button{padding:0}
+ #kicker{font-size:11px;letter-spacing:.09em}
+ #title h1{font-size:21px}
+}
+@media(max-width:625px){
+ #title h1{font-size:clamp(16px,4.5vw,20px)}
+ #zoom{display:none}
+ #steps{gap:0}
+ #stepCount{font-size:12px;gap:4px}
+ #mini{font-size:12px;gap:7px;min-width:0;padding:0 8px}
+ #miniLabel{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #controls{gap:6px}
+ #mini:focus-within{outline:2px solid var(--gold)}
+ #mini svg:first-child{display:none}
+ #kicker{font-size:10px}
+ main:not(.clear) #clean{display:none}
+ #dock{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right))}
+}
+@media(max-width:370px){#stepWord{display:none}#mini{padding:0 6px;gap:3px}}
+@media(max-height:410px){#wait{gap:7px}#art{width:155px}#status{font-size:15px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+#rail,#mini{display:none!important}
+#controls{justify-content:space-between;align-items:center;width:100%;gap:12px}
+#placesBar{display:flex;align-items:center;pointer-events:auto;padding:2px;white-space:nowrap;gap:2px}
+#showIndex{color:#ffe4ac;padding:0 12px;font-weight:550}
+#climb{color:var(--gold);font-size:14px;padding:0 12px}
+#placesBar button{font-size:14px}
+#showIndex svg{width:19px}
+#prevPlace,#nextPlace{padding:0}
+#visited{font-size:13px;color:#e9ddc7;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#help{flex:1;text-align:center}
+#directory{width:min(1080px,94vw);max-width:none;height:min(785px,90dvh);max-height:none;padding:0;border-radius:18px;overflow:hidden;background:#142222;border:1px solid #d6b7776e;color:#fdf2da;box-shadow:0 18px 90px #0009}
+#directory::backdrop{background:#0a1316b8}
+#directory .layout{height:100%;display:flex;flex-direction:column;min-height:0}
+#directory .dTop{display:flex;align-items:center;gap:14px;padding:17px 21px 11px}
+#directoryTitle{font:600 clamp(21px,2vw,29px)/1.16 var(--serif);margin:0 auto 0 0}
+#filter{height:42px;color:inherit;background:#0c1718;border:1px solid #7f8276;font:inherit;border-radius:8px;padding:0 13px;width:clamp(200px,28vw,335px);outline-color:#fedea2}
+#filter::placeholder{color:#beccbf}
+#hideIndex{font-size:27px}
+#sections{display:flex;gap:6px;padding:0 20px 13px;overflow:auto;flex:none;border-bottom:1px solid #e1c58729}
+#sections button{font-size:14px;min-width:auto}
+#sections button[aria-pressed=true]{background:#f3d499;color:#312815}
+/* A JS-free intrinsic row height keeps the whole thumbnail selectable even when
+   all art and captions are absolutely positioned and the dialog is short. */
+#places{display:grid;flex:1 1 0;min-height:0;grid-auto-rows:max-content;scrollbar-gutter:stable;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding:16px 22px 28px;overflow-y:auto;align-content:start;overscroll-behavior:contain;scrollbar-color:#b79761 #142222}
+#places button{position:relative;display:block;padding:0;align-self:start;box-sizing:border-box;width:100%;height:auto;min-width:0;min-height:106px;text-align:left;white-space:normal;overflow-wrap:anywhere;overflow:hidden;background:#273635;outline-offset:-3px}
+#places button::before{content:"";display:block;padding-top:56.497175%}
+#places img{pointer-events:none;display:block;inset:0;position:absolute;width:100%;height:100%;object-fit:cover}
+#places span{pointer-events:none;position:absolute;inset:auto 0 0;display:grid;gap:4px;background:linear-gradient(transparent,#0a0e11e6);padding:44px 14px 12px;text-shadow:0 1px 4px #000}
+#places small{font:500 13px/1.2 system-ui;color:#ffe1a7}
+#places strong{font:600 clamp(16px,1.3vw,20px)/1.19 var(--serif);color:white}
+#places button:is(:hover,[aria-current=true]){outline:2px solid var(--gold)}
+#directory p{padding:24px}
+@media(max-width:930px){#places{grid-template-columns:repeat(2,minmax(0,1fr))}#help{display:none}#zoom{top:47%;bottom:auto;height:auto;flex-direction:column;right:var(--right)}}
+@media(max-width:650px){
+ #places{gap:9px;padding:12px}#directory{height:95dvh}
+ #places span{padding:32px 9px 9px}
+ #places small{font-size:12px}#places strong{font-size:15px}
+ #directory .dTop{gap:5px;padding:10px}#filter{width:47%;font-size:16px}
+ #sections{padding:0 12px 6px}#directoryTitle{font-size:18px}
+ #controls{flex-wrap:wrap;justify-content:center;gap:6px}
+ #placesBar{max-width:100%}#placesBar button{font-size:14px}#placesBar #climb{padding:0 8px}#showIndex{padding:0 6px}#steps{padding:0 2px}
+ #title h1{overflow-wrap:anywhere}#kicker{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+}
+@media(max-width:480px){#places{grid-template-columns:minmax(0,1fr)}#title h1{font-size:16px}#directory .dTop{flex-wrap:wrap}#placesBar #visited{font-size:12px}}
+@media(max-height:465px){#places{grid-template-columns:repeat(3,minmax(0,1fr))}#directory .dTop{padding:4px 10px}#sections{padding:0 12px 4px}#placesBar #visited,#help{display:none}#places{padding-top:8px}#dock{bottom:6px}}
+
+#measure[aria-pressed=true]{background:#f3d499;color:#1f231f}
+#measureLine{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none;filter:drop-shadow(0 1px 3px #141518)}
+#measureLine line{stroke:#ffe18b;stroke-width:2.5}
+#measureLine circle{fill:#fff0ae;stroke:#422811;stroke-width:2}
+#metric{position:absolute;left:50%;top:calc(var(--safe) + 70px);transform:translateX(-50%);padding:8px 15px;white-space:nowrap;font-weight:600;color:#ffe5a4;pointer-events:none;font-variant-numeric:tabular-nums}
+#scene.ranging{cursor:crosshair}
+main.clear #measureLine,main.clear #metric{display:none!important}
+@media(max-width:1010px){#measureLabel{display:none}}
+@media(max-width:520px){header{gap:5px}header .tools{gap:0}header .tools button{min-width:34px;padding:0}#title h1{font-size:14px}#metric{top:85px}}
+</style>
+</head>
+<body>
+<svg id="symbols" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M19 12H5M11 5l-7 7 7 7"/></symbol>
+ <symbol id="source" viewBox="0 0 24 24"><path d="M3 4q5-1 9 2 4-3 9-2v15q-5-1-9 2-4-3-9-2zM12 6v15M6 8h3M6 11h3M15 8h3M15 11h3"/></symbol>
+ <symbol id="photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.7"/><path d="M3 17l5-4 3 3 5-6 5 6"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+ <symbol id="shrink" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
+ <symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+ <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+ <symbol id="home" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2.6 7M3 5v6h6"/><circle cx="12" cy="12" r="2.8"/></symbol>
+ <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+ <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+ <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+ <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+ <symbol id="peak" viewBox="0 0 24 24"><path d="m2 18 6-10 4 5 5-8 6 13zM6 11l2 1 2-1M14 10l3 1 2-2"/></symbol>
+</svg>
+<main id="tour">
+ <div id="viewport"><canvas id="scene" tabindex="0"></canvas></div>
+ <div class="shade"></div>
+ <section id="loading">
+  <div id="wait" role="status" aria-live="polite">
+   <svg id="art" viewBox="0 0 252 84" aria-hidden="true">
+    <circle cx="163" cy="27" r="22" stroke="#dbc695" opacity=".48"/>
+    <path d="M3 63L36 37 51 46 83 22 99 33M159 41L189 31 206 43 216 37 249 63" opacity=".42"/>
+    <g stroke-linejoin="miter"><path d="M9 78h234M21 78l20-10 7-12h22l3-14h13l3-13h19l1-5h29l1 7h16l3 11h17l1 8h20l5 13h13l17 15M76 77l5-20h47l3 20M83 48h77M91 29l-3 19m68 0-3-17m-46-7-2 23m35 1-3-23M69 56l-1 9H42m134-15 2 13h22M138 78l3-17h26l2 17M95 78l2-14h12l2 14M113 24v-5h20v5m-23-6 8-3h10l8 3m-13-9v6M87 29v-4h15v4m-18-5 7-2h7l7 2m-10-6v4M142 30v-4h11v4m-14-5 6-2h5l6 2m-9-7v5"/>
+    <path d="M94 35h7m-8 5h8m10-10h23m-23 5h23m-23 5h23m9-5h8m-8 5h8M51 61h13m82 6h16m-16 5h16m20-17h11m-11 5h11" stroke-width="2" stroke-dasharray="1 3"/></g>
+   </svg>
+   <div id="status"></div><div id="progress"></div><div id="phase"></div><button type="button" id="retry" hidden></button>
+  </div>
+ </section>
+ <svg id="measureLine" aria-hidden="true"><line id="ml"/><circle id="ma" r="5"/><circle id="mb" r="5"/></svg>
+ <output id="metric" class="glass" hidden></output>
+ <header>
+  <button class="glass" type="button" id="back"><svg><use href="#arrow"/></svg><span></span></button>
+  <div id="title"><span id="kicker"></span><h1 id="name"></h1></div>
+  <div class="tools glass">
+   <button type="button" id="measure" aria-pressed="false" hidden><svg viewBox="0 0 24 24"><path d="M2.5 15.5l13-13 6 6-13 13zM6 12l2 2m1-5 3 3m0-6 2 2"/></svg><span id="measureLabel"></span></button>
+   <button type="button" id="beauty"  hidden><svg><use href="#photo"/></svg><span></span></button>
+   <button type="button" id="credits" hidden><svg><use href="#source"/></svg><span></span></button>
+  </div>
+  <button type="button" id="clean" class="glass"><svg><use href="#expand"/></svg></button>
+ </header>
+ <div id="zoom" class="glass"><button type="button" id="closer"><svg><use href="#plus"/></svg></button><i class="rule"></i><button type="button" id="farther"><svg><use href="#minus"/></svg></button></div>
+ <footer id="dock">
+  <div id="controls">
+   <div class="glass" id="placesBar">
+    <button id="prevPlace" type="button"><svg><use href="#prev"/></svg></button>
+    <button id="showIndex" type="button" aria-haspopup="dialog"><svg><use href="#layers"/></svg><span id="placeLabel"></span><span id="visited"></span></button>
+    <button id="nextPlace" type="button"><svg><use href="#next"/></svg></button><i class="rule"></i>
+    <button type="button" id="climb"></button>
+   </div>
+   <div id="mini" class="glass"><svg><use href="#layers"/></svg><span id="miniLabel"></span><svg><use href="#chev"/></svg><select id="switch"></select></div>
+   <div id="help"><span id="mouse"></span><span id="touch"></span></div>
+   <div id="steps" class="glass">
+    <button type="button" id="older"><svg><use href="#prev"/></svg></button>
+    <div id="stepCount"><span id="stepWord"></span><span id="counter">– / –</span></div>
+    <button type="button" id="newer"><svg><use href="#next"/></svg></button><i class="rule"></i>
+    <button type="button" id="reset"><svg><use href="#home"/></svg></button>
+   </div>
+  </div>
+  <nav id="rail" class="glass"></nav>
+ </footer>
+</main>
+<dialog id="directory" aria-labelledby="directoryTitle"><div class="layout">
+ <div class="dTop"><h2 id="directoryTitle"></h2><input id="filter" type="search" autocomplete="off"><button id="hideIndex" type="button" autofocus>×</button></div>
+ <a id="journey178" href="step178/walk.html?v=180" style="display:block;color:#392418;background:#f1d29c;margin:8px 12px;padding:10px;border-radius:7px">全宫步行 · 从南门出发　↗</a><a id="step178-link" href="step178/index.html?v=180" style="display:block;color:#ffe1a0;margin:6px 12px;padding:8px 10px;border:1px solid #cfa5678c;border-radius:7px">分层试走 · 殿室与附属建筑　↗</a><a id="survey172-link" href="survey172/index.html?v=175" style="display:block;color:#ffe3a8;margin:6px 12px 0;padding:6px 10px;border:1px solid #d9b47066;border-radius:7px">布达拉宫 · 分层量距与楼梯漫游　↗</a><a id="fictional-side-gallery" style="display:inline-block;margin:10px 0;color:inherit" href="x01/index.html">夾壁暗廊（虛構支線）</a><div id="sections"></div><div id="places"></div>
+</div></dialog>
+<script defer src="vendor/three.offline.js?v=d7a1c63d7c65ad82540b"></script>
+<script defer src="revision.js?v=8ee664e58ef1816cb741"></script>
+<script defer src="potala-index.js?v=455763a32a96fde6e980"></script>
+<script defer src="potala-data.js?v=a28636cbc3351ad196eb"></script>
+<script defer src="potala-safety.js?v=d45cbf57dcf9df900b50"></script>
+<script defer src="asset-loader.js?v=d836ead186c166a400db"></script>
+<script defer src="palace-raster.js?v=d30d5c862a0208ddea32"></script>
+<script defer src="palace-altars.js?v=32670a92e9f7d180554b"></script>
+<script defer src="potala-decoration-loader.js?v=01634985a0dba082e587"></script>
+<script defer src="potala-tour.js?v=5c98c9126c1acc91c574"></script>
+<script defer src="potala-info.js?v=c19cd59c9df7e60ecb80"></script>
+</body>
+</html>
