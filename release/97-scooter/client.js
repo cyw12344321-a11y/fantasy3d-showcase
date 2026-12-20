@@ -7214,7 +7214,14 @@ window.TempleAirspace = (() => {
       if(!wing?.attached)return null;
       const {x,y,z}=player.root.position;
       const action=['sit','lie','greet','jump'].includes(motion?.action)?motion.action:isMoving&&!paused?'run':'idle';
-      return {stage:'palace',zone:wing.zone,x,y,z,heading:player.root.rotation.y,action};
+      return {stage:'palace',zone:wing.zone,x:x-palaceShift(z,wing.zone),y,z,heading:player.root.rotation.y,action};
+    }
+    // Keep room coordinates in the original town grid. Apply the inverse
+    // before interpolation so an observer on a different terrace sees the
+    // same world point. The four mountain landings use this identical shear.
+    function palaceShift(z,zone){
+      const t=zone==='causeway'?(-94-z)/106.05:(z+556.15)/126;
+      return 37.6*Math.max(0,Math.min(1,t));
     }
     function receiveScene(msg){
       const r=remotes.get(msg.id),s=msg.flight;
@@ -7226,7 +7233,7 @@ window.TempleAirspace = (() => {
           r.palace={steps:[]};
         }
         const q=r.palace.steps,t=performance.now();
-        q.push({...s,t});if(q.length>8)q.shift();
+        q.push({...s,x:s.x+palaceShift(s.z,s.zone),t});if(q.length>8)q.shift();
         return;
       }
       if(r.palace){
@@ -7493,7 +7500,7 @@ window.TempleAirspace = (() => {
         return;
       }
       wingLoading=true;
-      import(new URL('potala-tour/chambers.js?v=cc0193bf66ba35affaf7',document.baseURI).href).then(m=>{
+      import(new URL('potala-tour/chambers.js?v=1115c53ead2a46b8a847',document.baseURI).href).then(m=>{
         wing=m.extend({T,scene:world.scene,layout:navigation.palaceLayout,mainland:true,notify:toast});
       }).catch(e=>{wingRetry=performance.now()+3500;console.warn('北廊',e)}).finally(()=>{
         wingLoading=false;
