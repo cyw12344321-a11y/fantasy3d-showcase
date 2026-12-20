@@ -7208,10 +7208,57 @@ window.TempleAirspace = (() => {
       if(companions.mountSubject)companions.reconcileRide(player,preserve&&nearby);
       if(motorcycle.active())motorcycle.park();
     }
+    // The island journal stays on its validated last step. The scene stream
+    // owns the avatar only until a newer ground/ride frame or timeout.
+    function palaceSample(){
+      if(!wing?.attached)return null;
+      const {x,y,z}=player.root.position;
+      const action=['sit','lie','greet','jump'].includes(motion?.action)?motion.action:isMoving&&!paused?'run':'idle';
+      return {stage:'palace',zone:wing.zone,x,y,z,heading:player.root.rotation.y,action};
+    }
+    function receiveScene(msg){
+      const r=remotes.get(msg.id),s=msg.flight;
+      if(!r)return;
+      if(s?.stage==='palace'){
+        if(!r.palace){
+          peerFlights.clear(r);
+          r.petFollower?.dispose();r.petFollower=null;r.displayedPet=null;
+          r.palace={steps:[]};
+        }
+        const q=r.palace.steps,t=performance.now();
+        q.push({...s,t});if(q.length>8)q.shift();
+        return;
+      }
+      if(r.palace){
+        r.palace=null;
+        const root=r.anchor||r.actor.root;
+        root.position.copy(r.target);root.rotation.y=r.yaw;root.visible=true;r.action='idle';
+        if(r.from){r.from.copy(r.target);r.fromYaw=r.yaw;r.motionMs=0;}
+        if(r.pathQueue)r.pathQueue.length=0;
+        if(r.poses?.length>1)r.poses.splice(0,r.poses.length-1);
+        r.nextPoseAt=0;r.lieBlend=0;
+      }
+      peerFlights.receive(msg);
+    }
+    function drawScenePeer(r,now){
+      const q=r.palace.steps,root=r.anchor||r.actor.root;
+      if(r.pathQueue)r.pathQueue.length=0;
+      const t=now-125;
+      while(q.length>1&&q[1].t<=t)q.shift();
+      const a=q[0],b=q[1]||a,u=a===b?1:Math.max(0,Math.min(1,(t-a.t)/Math.max(1,b.t-a.t)));
+      root.position.set(a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u,a.z+(b.z-a.z)*u);
+      root.rotation.y=a.heading+Math.atan2(Math.sin(b.heading-a.heading),Math.cos(b.heading-a.heading))*u;
+      r.action=a.action;r.progress=0;r.drawUpper=false;
+      const here=wing?.zone||'',there=u<.5?a.zone:b.zone;
+      const near=player.root.position.distanceToSquared(root.position);
+      // Adjacent thresholds overlap only while both avatars share headroom.
+      const meet=here.split('>').some(k=>there.split('>').includes(k));
+      return near<75*75&&(meet||near<7*7&&Math.abs(player.root.position.y-root.position.y)<2.15);
+    }
     const peerFlights=window.TempleFlight.createPeers(T,world,remotes,camera,gpuBudget);
     if(window.TempleNetwork&&onlineMode){
       network=new TempleNetwork({
-        onFlight:peerFlights.receive,
+        onFlight:receiveScene,
         onWelcome:msg=>{
           if(flight.active)flight.finish();
           for(const r of remotes.values())peerFlights.clear(r);
@@ -7446,7 +7493,7 @@ window.TempleAirspace = (() => {
         return;
       }
       wingLoading=true;
-      import(new URL('potala-tour/chambers.js?v=4e79f48c3467c16519b4',document.baseURI).href).then(m=>{
+      import(new URL('potala-tour/chambers.js?v=cc0193bf66ba35affaf7',document.baseURI).href).then(m=>{
         wing=m.extend({T,scene:world.scene,layout:navigation.palaceLayout,mainland:true,notify:toast});
       }).catch(e=>{wingRetry=performance.now()+3500;console.warn('北廊',e)}).finally(()=>{
         wingLoading=false;
@@ -8020,7 +8067,7 @@ window.TempleAirspace = (() => {
       }
       audioEnvironment.position=player.root.position;audioEnvironment.indoors=wing?.indoors||!flight.active&&!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
       audio?.update(dt,audioEnvironment.active&&!flight.active&&insideRitualHall(),audioEnvironment);
-      if(network?.canRoam&&network.status.flightProtocol===1)network.sendFlight?.(flight.active?flight.sample():null);
+      if(network?.canRoam&&network.status.flightProtocol===1)network.sendFlight?.(flight.active?flight.sample():palaceSample());
       if(network?.canRoam){network.sendState(wing?.anchor|| (flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?(villa.approaching?'walk':'run'):'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress}));}
       if (!paused && now>=nextWorshipperPose) {
        nextWorshipperPose=now+50;
@@ -8084,6 +8131,7 @@ window.TempleAirspace = (() => {
       for(const r of remotes.values()){
         if(r.ride){if(r.pathQueue)r.pathQueue.length=0;peerFlights.draw(r,dt,now,exterior);rebirth.drawPeer(r,dt,now);continue;}
         const root=r.anchor,position=root.position;
+        const palaceVisible=r.palace?drawScenePeer(r,now):true;
         const q=r.pathQueue;
         if(q?.length){
           while(q.length>1&&q[1].t<=now)q.shift();
@@ -8105,7 +8153,7 @@ window.TempleAirspace = (() => {
         if(planting||r.action!=='incense')r.incenseOrigin=null;
         if(planting){rituals.insertIncense(navigation.templeIndoorArea(r.target.x,r.target.z)==='wenchang'?world.rituals.wenchangIncense.burner:navigation.templeIndoorArea(r.target.x,r.target.z)==='tea'?world.rituals.wealthIncense.burner:undefined,hand);r.inserted=true;}if(r.action!=='incense')r.inserted=false;
         if(r.speech&&now>r.speech.expires){r.speech.element.remove();r.speech=null;}
-        const visible=mayShowRemote(r), actor=r.detail;
+        const visible=palaceVisible&&mayShowRemote(r), actor=r.detail;
         root.visible=visible;
         if(!visible){if(actor)rebirth.drawPeer(r,dt,now);r.label.hidden=true;if(r.speech)r.speech.element.hidden=true;continue;}
         const jumpHeight=r.action==='jump'?navigation.templeJumpHeight(Math.min(1,r.progress+(clock-(r.receivedAt??clock))/navigation.PLAYER_MOTION.jumpSeconds)):0;

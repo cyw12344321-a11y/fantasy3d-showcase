@@ -2077,7 +2077,10 @@
          !Number.isSafeInteger(frame.at)||!finite(now)||frame.at>now+1000||
          frame.at<=(this._flights.get(id)?.at??0))return;
       const f=frame.flight;
-      if(f!==null&&(!record(f)||!['board','lift','fly','return','land','exit','deck'].includes(f.stage)||
+      if(f?.stage==='palace'){
+        if(typeof f.zone!=='string'||f.zone.length>18||![f.x,f.y,f.z,f.heading].every(finite)||
+           !['walk','run','idle','sit','lie','jump','greet'].includes(f.action))return;
+      }else if(f!==null&&(!record(f)||!['board','lift','fly','return','land','exit','deck'].includes(f.stage)||
          ![f.x,f.y,f.z,f.heading,f.nose,f.roll,f.speed,f.age,f.wing,f.growth,f.blend].every(finite)))return;
       const remaining=2800-Math.max(0,now-frame.at);
       const flight=remaining>0?f:null;
