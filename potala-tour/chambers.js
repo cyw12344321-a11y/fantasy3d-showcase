@@ -405,8 +405,10 @@ function build(row,data){
  function floorOK(k,x,z){
   if(k===vault)return x>=-182.67&&x<=-129.33&&Math.abs(z+185.6)<.72;
   if(k===yard)return !!ground&&exterior?.ok([x,0,z]);
-  if(k===pass)return Math.abs(x-gateX)<=.75&&z<=wallZ+.86&&z>=tip-.03;
-  if(k===island)return z+dz<=-94&&z+dz>=-200.05&&Math.abs(x-track(z+dz))<1.65;
+  // The first simulation substep may still lie on the old floor when
+  // a slow frame straddles the sill. Overlap by one frame of running.
+  if(k===pass)return Math.abs(x-gateX)<=.75&&z<=wallZ+1.95&&z>=tip-.03;
+  if(k===island)return z+dz<=-92.85&&z+dz>=-200.05&&Math.abs(x-track(z+dz))<1.65;
   if(k===home){
    const X=x+dx,Z=z+dz;
    return X>=-117&&X<=64.5&&Z>=-592&&Z<=-530&&legacy.layout.stand(X,Z)&&!legacy.walk.blocks(X,Z)
@@ -443,7 +445,7 @@ function build(row,data){
   if(k===home&&Math.abs(u-gateX)<=.74&&v<wallZ+.78&&v<z)return pass;
   if(mainland&&k===island){
    if(v<32.4&&!ground&&v<z)return null;
-   if(v+dz> -94)return '';
+   if(v+dz> -94&&v>z)return '';
    if(v<=32&&Math.abs(u)<1.65&&floorOK(yard,u,v))return yard;
    return floorOK(k,u,v)?k:null
   }
@@ -480,7 +482,7 @@ function build(row,data){
  }
  function move(p,vx,vz){
   if(!active){
-   const lip=!mainland&&!p.upper&&Math.abs(p.y-baseY)<.45&&Math.abs(p.x+vx-port)<.73&&p.z>=-591.25&&p.z+vz< -591.25;
+   const lip=!mainland&&!p.upper&&Math.abs(p.y-baseY)<.45&&Math.abs(p.x+vx-port)<=.74&&p.z>=-591.25&&p.z+vz< -591.25;
    const shore=mainland&&Math.abs(p.x+vx+6)<1.5&&p.z>=-94&&p.z+vz< -94;
    if(!lip&&!shore)return false;
    anchor={x:p.x,z:p.z,yaw:0,action:'idle',progress:0};
