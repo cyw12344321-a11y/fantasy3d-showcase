@@ -456,7 +456,12 @@ function needs(){
 }
 async function nav(c){
  if(!plans[c])return;
- for(let [i,r]of plans[c].levels.entries())if(!J.F.has(r.key))J.add(c,i,await bytes(r.key+'.nav'));
+ 
+ const list=plans[c].levels;
+ for(let n=0;n<list.length;n+=4)await Promise.all(list.slice(n,n+4).map(async(r,i)=>{
+  if(!J.F.has(r.key))J.add(c,n+i,await bytes(r.key+'.nav'));
+ }));
+ 
 }
 
 function title(c,i){return c==='@'?'地下室 · 推演':plans[c]?plans[c].name+(plans[c].site?'':plans[c].levels[i].inferred?' · 推定廊层':' · '+(i+1)+'层'):c==='SECRET'?'暗道东口':'南门外'}

@@ -7451,14 +7451,15 @@ window.TempleAirspace = (() => {
     async function enterChamber(place){
       if(!started||paused||chamber||chamberPending)return;
       if(flight.active||companions.mountSubject||motion?.busy||prayer||rituals.active||chess?.isBusy||roomActivities?.isBusy||profileOpen){toast('请先结束当前动作再进殿');return}
-      chamberPending=true;chamberKey.disabled=entrance.disabled=true;entrance.textContent='进殿中…';
+      chamberPending=true;chamberKey.disabled=entrance.disabled=true;entrance.textContent='进殿中…';entrance.hidden=false;
       releaseLook();keys.clear();$('temple-menu')?.removeAttribute('open');setOverview(0);
       
       try{
-       const rooms=await import(new URL('potala-tour/chambers.js?v=f1970a8f4f818f71753b',document.baseURI).href);
+       const rooms=await import(new URL('potala-tour/chambers.js?v=d2c33d281d0da639ba1e',document.baseURI).href);
        chamber=await rooms.createInterior({T,rig:player,eye:camera,entry:place,exit:leaveChamber,notice:msg=>toast(msg)});
        returnLook={yaw,pitch,distance};yaw=0;pitch=.11;keys.clear();isMoving=false;
-       if(paused){leaveChamber();return}
+       // A tab switch can pause the game while a room is still being read.
+       // Keep the completed room mounted until play resumes or the player exits.
        entrance.hidden=true;audio?.setHallActive(false);
        $('toast').classList.remove('visible');
       }catch(e){console.warn('Palace interior',e);toast('进殿未完成，请重试')}
@@ -7479,7 +7480,8 @@ window.TempleAirspace = (() => {
      const axis=(a,b)=>+(keys.has(a)||keys.has(b));
      const side=axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft')+(stick?.x||0);
      const forward=axis('KeyW','ArrowUp')-axis('KeyS','ArrowDown')-(stick?.y||0);
-     if(!paused)clock+=dt;
+     if(paused)return;
+     clock+=dt;
      const area=chamber;
      try{
       const output=area.tick(now,paused||profileOpen?0:dt,{motion,clock,heading:yaw,pitch,side,forward,speed:navigation.PLAYER_MOTION?.runSpeed||4});
@@ -8013,7 +8015,7 @@ window.TempleAirspace = (() => {
       const frameMs=Math.max(0,now-lastTime);
       const dt=Math.min(frameMs/1000,.05);lastTime=now;
       if(chamber){presentChamber(now,dt);return}
-      entrance.hidden=!(false);
+      entrance.hidden=paused||(!chamberPending&&!(false));
       if(started&&!paused){windowLongest=Math.max(windowLongest,frameMs);if(frameMs>50)windowOver50++;}
       if(!pageVisible)return;
       if (!paused && pageVisible) {
