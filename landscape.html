@@ -52,6 +52,7 @@
       var game = new URL('play.html', location.href);
       game.search = location.search;
       game.hash = location.hash;
+      game.searchParams.set('palace','191');
       function showWide(enabled) {
         document.documentElement.classList.toggle('wide', enabled);
         button.setAttribute('aria-pressed', String(enabled));
