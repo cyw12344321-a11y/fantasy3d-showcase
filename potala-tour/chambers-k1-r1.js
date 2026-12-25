@@ -409,6 +409,23 @@ async function r5PierPair(row){
   return {mesh,row:base.row,nav};
  }catch{return base}
 }
+
+// R1 Fig52 dormitory label 7 is not a pillar. Remove only the verified 108T visual component.
+// Navigation deliberately remains the original R1 bytes, including the old blocked footprint.
+async function r1DormLabelFix(data,row){
+ try{
+  if(!globalThis.crypto?.subtle||data?.length!==2207516||row?.key!=='R1'||row.tri!==59020||row.parts?.[5]?.[0]!=='独柱与柱头 · 样式推拟'||row.parts[5][2]!==4212)return null;
+  const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await sha(data)!=='6a93cd43efa33d4b211cb88e1da6439731cad2dccb1c95159463d9229f3e6e08')return null;
+  const old=new DataView(data.buffer,data.byteOffset,data.byteLength);if(old.getUint32(0,true)!==110184||old.getUint32(4,true)!==59020)return null;
+  const r=await palaceRead('parts/R1-dorm7-label-false-post-a7ca19fa5f77d3ab.mesh.gz?v=a7ca19fa5f77d3ab75ed');if(!r.ok)return null;
+  const z=new Uint8Array(await r.arrayBuffer());let b=z;
+  if(z[0]===31&&z[1]===139){if(await sha(z)!=='a7ca19fa5f77d3ab75edc89c23cf9b9ea8c0494a7728f56cbdceed546ed921f8')return null;b=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+  if(b.length!==2205896||await sha(b)!=='13cdfc54e221b4b116f74303ebcfc6a94aff307dfd4731667fc4b246ebde572a')return null;
+  const hd=new DataView(b.buffer,b.byteOffset,b.byteLength);if(hd.getUint32(0,true)!==110184||hd.getUint32(4,true)!==58912)return null;
+  return {mesh:b,row:{...row,tri:58912,parts:row.parts.map((part,i)=>i===5?[part[0],part[1],4104]:part)}};
+ }catch{return null}
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -1473,7 +1490,7 @@ function updateDoors(){
    const rear=k==='R5'?await r5PierPair(r):null;
    const [data,nav]=rear?[rear.mesh,rear.nav]:pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
    if(nav&&!rear)J.add(c,i,nav);
-   const obj=build(rear?.row??r,data);if(k==='R5')newBridge(obj);
+   const dorm=k==='R1'?await r1DormLabelFix(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
    for(const child of obj.children)if(child.name.includes('回填'))child.visible=false;
    obj.position.add(new T.Vector3(...offset(c)));obj.visible=false;
    const doors=doorSet(obj,g,r),passage=makePassage180(T,obj,g,r);

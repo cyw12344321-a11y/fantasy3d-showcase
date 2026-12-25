@@ -37,7 +37,7 @@ main{bottom:9px;left:8px;padding:10px;width:272px;gap:6px;grid-template-columns:
 <body>
 <canvas id="scene"></canvas>
 <header class="surface"><span id="mark">一<br>念</span><div><h1>布达拉宫</h1><small>全宫步行　·　漫游版 180　含推绘</small></div></header>
-<div id="actions" class="surface"><button id="camera">切换俯视</button><button id="speed">常速</button><a id="atlas" hidden href="index.html?v=be36ff325639e982c55a">查图纸</a><button id="exit" hidden>返回</button></div>
+<div id="actions" class="surface"><button id="camera">切换俯视</button><button id="speed">常速</button><a id="atlas" hidden href="index.html?v=30881869f8e22f1e74db">查图纸</a><button id="exit" hidden>返回</button></div>
 <canvas class="surface" id="map" width="560" height="804" title="点击放大宫城路线图"></canvas>
 <main class="surface">
 <div class="wide line"><span id="where">南门外</span><span id="dist"></span></div>
@@ -1511,6 +1511,23 @@ async function r5PierPair(row){
   return {mesh,row:base.row,nav};
  }catch{return base}
 }
+
+// R1 Fig52 dormitory label 7 is not a pillar. Remove only the verified 108T visual component.
+// Navigation deliberately remains the original R1 bytes, including the old blocked footprint.
+async function r1DormLabelFix(data,row){
+ try{
+  if(!globalThis.crypto?.subtle||data?.length!==2207516||row?.key!=='R1'||row.tri!==59020||row.parts?.[5]?.[0]!=='独柱与柱头 · 样式推拟'||row.parts[5][2]!==4212)return null;
+  const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await sha(data)!=='6a93cd43efa33d4b211cb88e1da6439731cad2dccb1c95159463d9229f3e6e08')return null;
+  const old=new DataView(data.buffer,data.byteOffset,data.byteLength);if(old.getUint32(0,true)!==110184||old.getUint32(4,true)!==59020)return null;
+  const r=await palaceRead('parts/R1-dorm7-label-false-post-a7ca19fa5f77d3ab.mesh.gz?v=a7ca19fa5f77d3ab75ed');if(!r.ok)return null;
+  const z=new Uint8Array(await r.arrayBuffer());let b=z;
+  if(z[0]===31&&z[1]===139){if(await sha(z)!=='a7ca19fa5f77d3ab75edc89c23cf9b9ea8c0494a7728f56cbdceed546ed921f8')return null;b=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+  if(b.length!==2205896||await sha(b)!=='13cdfc54e221b4b116f74303ebcfc6a94aff307dfd4731667fc4b246ebde572a')return null;
+  const hd=new DataView(b.buffer,b.byteOffset,b.byteLength);if(hd.getUint32(0,true)!==110184||hd.getUint32(4,true)!==58912)return null;
+  return {mesh:b,row:{...row,tri:58912,parts:row.parts.map((part,i)=>i===5?[part[0],part[1],4104]:part)}};
+ }catch{return null}
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -1589,7 +1606,7 @@ async function model(c,i){
  if(loading.has(k))return loading.get(k);
  let task=(async()=>{
   const rear=k==='R5'?await r5RearSelection(r):null;const data=rear?.mesh??await bytes(k+'.mesh');
-  const obj=build(rear?.row??r,data);
+  const dorm=k==='R1'?await r1DormLabelFix(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);
   for(let child of obj.children)if(child.name.includes('回填'))child.visible=false;
   obj.position.add(new T.Vector3(...J.reg(c)));
   obj.visible=false;world.add(obj);
