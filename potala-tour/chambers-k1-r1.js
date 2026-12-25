@@ -1,6 +1,6 @@
 import {fort2Pair} from './fort-native-ground2.js?v=87a5ca1f323d6e02b59a';
 import {loadFort,bit138,track138,bitX142,bitT144,bitH146,bitV148,bitJ151,bitA152,bitB154,bitE159,bitC160,bitS160} from './fort-native-batch.js?v=12bb7ed02363f5c4da19';
-import {connectCourt} from './courtyard190.js?v=6fe186d79fc04e3e33a0';
+import {connectCourt} from './courtyard190.js?v=6dc7e934812d5cd73a02';
 // All floor surfaces live in the original island's metre grid. No secondary
 // player, render loop or scene. A surface changes only across its physical edge.
 export function extend({T,scene,layout,mainland,notify}){
@@ -1875,20 +1875,22 @@ function qtKDoorBlocks(k,x,z,u,v){
    }
   }
   const low=k===vault||typeof k==='object'&&k.high===vault;
-  const outdoor=k===yard||k===island||low||gates.has(k);
+  const exteriorPreview=mainland&&!k&&player.z+dz< -64;
+   const outdoor=k===yard||k===island||low||gates.has(k)||exteriorPreview;
   if(k===pass||!k||k===home){
    if(Math.abs(player.x-gateX)<24&&player.z<wallZ+32)nearFloor('R5');
   }
   else if(typeof k==='object'){show(k.low);show(k.high)}
   else nearFloor(k);
   const door=gates.get(k);
-  const beyond=k===yard||k===island||!!door&&Math.hypot(player.x-door.x,player.z-door.z)<10;
+  const beyondPhysical=k===yard||k===island||!!door&&Math.hypot(player.x-door.x,player.z-door.z)<10;
+   const beyond=beyondPhysical||exteriorPreview;
   if(!ground&&(outdoor||cells.get(k)?.i===1||typeof k==='object'&&gates.has(k.low)))terrain();
   if(ground){
   ground.children[0].visible=ground.children[2].visible=outdoor&&k!==vault;
   ground.children[1].visible=low||k===yard&&player.z<-145&&player.z>-213;
   }
-  if(beyond){
+  if(beyondPhysical){
    const distances=Array.from(gates,([id,g])=>[Math.hypot(player.x-g.x,player.z-g.z),id]).sort((a,b)=>a[0]-b[0]);
    for(const [d,id] of distances)if(d<95||d<190&&'RWZN'.includes(id[0])){show(id);front.add(id)}
    for(const [d,id] of distances){
@@ -1924,15 +1926,18 @@ function qtKDoorBlocks(k,x,z,u,v){
   const inDoor=Math.abs(p.x-port)<22&&Math.abs(p.z+592)<42&&Math.abs(p.y-baseY)<5;
   const inHall=active===home||active===pass||(!active&&inDoor);
   hall.visible=inHall||active==='R5';if(hall.visible)slide(p);
-  if(legacy){
-   legacy.mountain.root.visible=active===home||active===pass;
-   if(legacy.mountain.root.visible)legacy.mountain.update(clock,eye,0,p,[]);
-  }
+  const approach=mainland&&(!active||active===island);
   const near=!!active||inDoor||(mainland&&p.z< -64);
-  world.visible=near;
-  if(!near)return;
-  if(!J){prepare();return}
-  if(dirty||now>refresh){dirty=false;refresh=now+180;stream(now)}
+  if(near){if(!J)prepare();else if(dirty||now>refresh){dirty=false;refresh=now+180;stream(now)}}
+  const oldSkyline=approach;
+  // Keep the original distant skyline throughout the island and bridge. Switch on entering the actual courtyard; never overlap old/new exteriors.
+  world.visible=near&&!oldSkyline;
+  if(legacy){
+   legacy.mountain.preview(oldSkyline,clock,eye,p);
+   legacy.mountain.root.visible=oldSkyline||active===home||active===pass;
+   if(!oldSkyline&&legacy.mountain.root.visible)legacy.mountain.update(clock,eye,0,p,[]);
+  }
+  if(!near||!J)return;
   for(const o of loaded.values())if(o.obj.visible)o.passage?.update(player,dt);
   updateDoors()
  }

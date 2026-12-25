@@ -7221,29 +7221,33 @@ window.NorthLandscape=function northLandscape(data,lean,spans){
    const data=await decode(await res.arrayBuffer());
    return install(key,data);
   }
-  let due=0,near=false,detail=false,queued=false,mounted=false;
+  let due=0,near=false,detail=false,queued=false,mounted=false,previewChildren=null;
   const retry=new Map();
-  function update(clock,eye,view,player,remotes){
-   gate.update(clock,eye,player,remotes);
+  function update(clock,eye,view,player,remotes,skylineOnly=false){
+    if(skylineOnly){
+     if(!previewChildren)previewChildren=new Map();
+     for(const o of group.children)if(o!==parts.get('skyline')&&!previewChildren.has(o)){previewChildren.set(o,o.visible);o.visible=false;}
+    }else{
+     if(previewChildren){for(const [o,v] of previewChildren)o.visible=v;previewChildren=null;}
+     gate.update(clock,eye,player,remotes);
+    }
    const z=Math.min(eye.z,player?.z??Infinity),preview=view===7||view===8;
    const close=preview||z< -125;
    near=close||near&&z< -96;
    detail=preview||z< -264||detail&&z< -236;
-   if(!mounted&&detail&&parts.has('skyline')&&window.TempleAssets?.texture){
+   if(!skylineOnly&&!mounted&&detail&&parts.has('skyline')&&window.TempleAssets?.texture){
     mountGuardians(T,parts.get('skyline'));mounted=true;
    }
    const foliage=preview||z< -208;
    for(const [key,obj] of parts){
-    obj.visible=key==='skyline'||(key==='steps'?near:key==='grove'?foliage:detail);
+    obj.visible=key==='skyline'||!skylineOnly&&(key==='steps'?near:key==='grove'?foliage:detail);
    }
    if(state.busy||clock<due&&!preview)return;
    // Yield the first interactive frame to the temple. Entering the north
    // route or selecting either overview always takes priority.
    if(!queued&&!close&&clock<1.2)return;
    const needs=['skyline'];
-   if(near)needs.push('steps');
-   if(detail)needs.push('gilt');
-   if(foliage&&!lean)needs.push('grove');
+   if(!skylineOnly){if(near)needs.push('steps');if(detail)needs.push('gilt');if(foliage&&!lean)needs.push('grove');}
    const key=needs.find(k=>!parts.has(k)&&!(retry.get(k)>clock));
    if(!key)return;
    queued=state.busy=true;
@@ -8087,7 +8091,17 @@ window.NorthLandscape=function northLandscape(data,lean,spans){
    walk?.update(t,eye,view,player,peers);
    peaks.visible=!(eye.z< -326&&eye.z> -346&&abs(eye.x)<2.9&&eye.y>48&&eye.y<52.2);
   }
-  return {root,cameraObstacles,update,blocks,walk,shol,gates,protect(eye,end){palace.protect(eye,end);plaza?.protect(eye,end);walk?.protect(eye,end);gates?.protect(eye,end);},state:palace.state};
+  let exteriorPreview=false,hiddenPreviewChildren=null;
+   function preview(enable,t,eye,player){
+    if(enable){
+     if(!exteriorPreview){hiddenPreviewChildren=new Map(root.children.filter(o=>o!==palace.group).map(o=>[o,o.visible]));for(const o of hiddenPreviewChildren.keys())o.visible=false;exteriorPreview=true;}
+     root.visible=true;palace.group.visible=true;
+     palace.update(t,eye,0,player,[],true);
+    }else if(exteriorPreview){
+     for(const [o,v] of hiddenPreviewChildren)o.visible=v;hiddenPreviewChildren=null;exteriorPreview=false;
+    }
+   }
+   return {root,cameraObstacles,update,preview,blocks,walk,shol,gates,protect(eye,end){palace.protect(eye,end);plaza?.protect(eye,end);walk?.protect(eye,end);gates?.protect(eye,end);},state:palace.state};
  }
  window.TempleMountain={approach,create};
 })();

@@ -7500,7 +7500,7 @@ window.TempleAirspace = (() => {
         return;
       }
       wingLoading=true;
-      import(new URL('potala-tour/chambers-k1-r1.js?v=75bdb4abe022ddc64a1e',document.baseURI).href).then(m=>{
+      import(new URL('potala-tour/chambers-k1-r1.js?v=c05eb35f2ad41172bb10',document.baseURI).href).then(m=>{
         wing=m.extend({T,scene:world.scene,layout:navigation.palaceLayout,mainland:true,notify:toast});
       }).catch(e=>{wingRetry=performance.now()+3500;console.warn('北廊',e)}).finally(()=>{
         wingLoading=false;
@@ -7512,7 +7512,7 @@ window.TempleAirspace = (() => {
     }
     function syncWing(dt,now){
       const p=player.root.position;
-      if(started&&(gate?.enterPalace||p.z< -45))requestWing();
+      if(started)requestWing();
       if(!wing)return;
 
       wing.tick(p,camera.position,dt,now);
