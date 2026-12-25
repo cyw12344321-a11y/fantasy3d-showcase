@@ -309,7 +309,28 @@ async function r5RearPair(row){
 
 let r5RearSelected=null;
 function r5RearSelection(row){
- return r5RearSelected??=(r5RearPair(row).catch(e=>{r5RearSelected=null;throw e}));
+ return r5RearSelected??=(r5PierPair(row).catch(e=>{r5RearSelected=null;throw e}));
+}
+
+// P16 middle south inner wall: immutable geometry/navigation pair, maintaining the already accepted P17/P15 repairs.
+// On any failure preserve the complete immediately preceding pair.
+async function r5PierPair(row){
+ const base=await r5RearPair(row);
+ try{
+  if(!globalThis.crypto?.subtle)return base;
+  const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await sha(base.mesh)!=='8a9ff4794c3b6bb9886388b60b7ae33bdda33babe610c9cb82e2cbae009b4b0b'||await sha(base.nav)!=='a34b4f43656096bb6c7c3d55d67608503eff5c29baa1c1666b728fc9f96c7a95'||base.row.tri!==52162||base.row.parts[1][2]!==30600)return base;
+  async function exact(file,zipSHA,rawSHA,size){
+   const r=await palaceRead('parts/'+file+'?v='+zipSHA.slice(0,20));if(!r.ok)throw Error(file);
+   const z=new Uint8Array(await r.arrayBuffer());let b=z;
+   if(z[0]===31&&z[1]===139){if(await sha(z)!==zipSHA)throw Error(file);b=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+   if(b.length!==size||await sha(b)!==rawSHA)throw Error(file);
+   return b;
+  }
+  const [mesh,nav]=await Promise.all([exact('R5-p15-p17-p16-pier-29b874ab1465689c.mesh.gz','29b874ab1465689c061f3c84696e3820fbac4f9386fefb4cc1c358308ee3250c','2a00325481da14159ad0509ca992bfe4fc45f93703ddae4e1ed056c5a01d0512',1805462),exact('R5-p17-p16-pier-594cd4686f48b5f0.nav.gz','594cd4686f48b5f0925afc3ffdb606b2993c4a3202240fcb8592e0340ded009c','7b4b160283a7d701563746ad0f43ae814a4e9f2b40242af1e6af4d877d7895a1',928125)]);
+  const hd=new DataView(mesh.buffer,mesh.byteOffset,mesh.byteLength);if(hd.getUint32(0,true)!==85252||hd.getUint32(4,true)!==52162)return base;
+  return {mesh,row:base.row,nav};
+ }catch{return base}
 }
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
