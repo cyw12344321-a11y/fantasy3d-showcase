@@ -462,6 +462,25 @@ async function r7P25Feet(data,row){
   return {mesh:out,row:{...row,tri:nt,parts:row.parts.map((p,i)=>i===5?[p[0],p[1],11692]:p)}};
  }catch{return null}
 }
+// Fig164/166: remove two verified non-column drafting-line misreads; preserve original collision.
+const zFalsePostSpec={"Z4":{"group":6,"v0":63688,"v1":63760,"t0":34292,"t1":34400,"oldRawSHA":"40f015b8f86c194f3aff2598ef2ab7ec8cd31cba5d58288853b72eee683cc160","newRawSHA":"cc33cd9a2e5c55f699c82d56f7e894c218d49bd3e892acf4590b4280b7ece707","oldV":64536,"newV":64464,"oldT":35564,"newT":35456,"oldBytes":1307900,"newBytes":1305416,"delta":"z4-falsepost-dc6f0e50c0f52241ab73.delta.bin","deltaSHA":"dc6f0e50c0f52241ab735bf8f39ea0db0858d2192fb8daa9fd3057c66143781f"},"Z6":{"group":5,"v0":68520,"v1":68592,"t0":34836,"t1":34944,"oldRawSHA":"6581cd8b52d933b073bd3bf1d9b095fde0fb68e46090597ae4b88347c1631f98","newRawSHA":"437c212fd628af03ec1abdfe381ef0e3565c242a9f2f0ea99a48bc23e82389ab","oldV":69264,"newV":69192,"oldT":35952,"newT":35844,"oldBytes":1370456,"newBytes":1367972,"delta":"z6-falsepost-1bad8e489b74d052ac0c.delta.bin","deltaSHA":"1bad8e489b74d052ac0c4e0c6d28e632aa6f9c352b85c7b3db7126325009092e"}};
+async function zFalsePost(data,row){
+ try{
+  const s=zFalsePostSpec[row?.key];if(!s||!globalThis.crypto?.subtle||data?.length!==s.oldBytes||row.tri!==s.oldT||!row.parts?.[s.group])return null;
+  const H=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await H(data)!==s.oldRawSHA)return null;
+  const n=s.oldV,t=s.oldT,v0=s.v0,v1=s.v1,t0=s.t0,t1=s.t1,nn=s.newV,nt=s.newT;
+  const dv=new DataView(data.buffer,data.byteOffset,data.byteLength);if(dv.getUint32(0,true)!==n||dv.getUint32(4,true)!==t)return null;
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),4500);let b;try{const r=await palaceRead('parts/'+s.delta+'?v='+s.deltaSHA.slice(0,20),{signal:ctl.signal});if(!r.ok)return null;b=new Uint8Array(await r.arrayBuffer())}finally{clearTimeout(timer)}
+  if(b.length!==24||await H(b)!==s.deltaSHA)return null;
+  const d=new DataView(b.buffer);if(String.fromCharCode(...b.slice(0,4))!=='ZF01'||[v0,v1,t0,t1,s.group].some((x,i)=>d.getUint32(4+4*i,true)!==x))return null;
+  const out=new Uint8Array(s.newBytes),o=new DataView(out.buffer),ob=8+n*12,oc=ob+t*12,nb=8+nn*12,nc=nb+nt*12;
+  o.setUint32(0,nn,true);o.setUint32(4,nt,true);out.set(data.subarray(8,8+v0*12),8);out.set(data.subarray(8+v1*12,ob),8+v0*12);
+  let j=0;for(let i=0;i<t;i++){if(i>=t0&&i<t1)continue;for(let a=0;a<3;a++){const k=dv.getUint32(ob+i*12+a*4,true);if(k>=n||k>=v0&&k<v1)return null;o.setUint32(nb+j*12+a*4,k>=v1?k-(v1-v0):k,true)}out.set(data.subarray(oc+i*3,oc+i*3+3),nc+j*3);j++}
+  if(j!==nt||await H(out)!==s.newRawSHA)return null;
+  return {mesh:out,row:{...row,tri:nt,parts:row.parts.map((p,i)=>i===s.group?[p[0],p[1]-(v1-v0),p[2]-(t1-t0)]:p)}};
+ }catch{return null}
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -1667,7 +1686,7 @@ function updateDoors(){
    const rear=k==='R5'?await r5PierPair(r):null;
    const [data,nav]=rear?[rear.mesh,rear.nav]:pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
    if(nav&&!rear)J.add(c,i,nav);
-   const dorm=k==='R1'?await r1DormLabelFix(data,r):k==='R3'?await r3Fig54Core(data,r):k==='R7'?await r7P25Feet(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
+   const dorm=k==='R1'?await r1DormLabelFix(data,r):k==='R3'?await r3Fig54Core(data,r):k==='R7'?await r7P25Feet(data,r):k==='Z4'||k==='Z6'?await zFalsePost(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
    if(k==='B4'&&b154?.W45)obj.add(build({y:0,parts:[['图186/187 西上梯试配201',168,252]]},b154.W45));
    if(k==='B3'&&b154?.W34)obj.add(build({y:0,parts:[['图185/186 中西栏梯试配',168,252]]},b154.W34));
    if(k==='B2'&&b154?.NW156&&b154?.NE156){obj.add(build({y:0,parts:[['图184/185 西北栏梯试配',168,252]]},b154.NW156));obj.add(build({y:0,parts:[['图184/185 东北栏梯试配',168,252]]},b154.NE156));}
