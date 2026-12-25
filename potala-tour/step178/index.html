@@ -282,6 +282,35 @@ async function r5SeatWallFig66(old,row){
   const parts=row.parts.slice();parts[1]=[...row.parts[1].slice(0,2),30600];return {mesh:b,row:{...row,tri:52162,parts}};
  }catch{return null}
 }
+
+// R5 P17 east inner face: immutable geometry+navigation transaction based on the accepted P15 pair.
+// Either both exact new assets activate, or retain the current P15 mesh and original navigation.
+async function r5RearPair(row){
+ const [old,nav]=await Promise.all([bytes('R5.mesh'),bytes('R5.nav')]);
+ const p15=await r5SeatWallFig66(old,row);
+ const base={mesh:p15?.mesh??old,row:p15?.row??row,nav};
+ try{
+  if(!p15||!globalThis.crypto?.subtle)return base;
+  const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await sha(base.mesh)!=='5e78afc6f73fa2c55b0f138db57dd22cae1d0998fd91f852992b9455f8e99e5a'||await sha(nav)!=='fafda0a25533e129be8cb68a82c102d9c07335fbf6d62e5cf78bd741c983d599'||base.row.tri!==52162||base.row.parts[1][2]!==30600)return base;
+  async function exact(file,zipSHA,rawSHA,size){
+   const r=await palaceRead('parts/'+file+'?v='+zipSHA.slice(0,20));if(!r.ok)throw Error(file);
+   const z=new Uint8Array(await r.arrayBuffer());let b=z;
+   if(z[0]===31&&z[1]===139){if(await sha(z)!==zipSHA)throw Error(file);b=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+   if(b.length!==size||await sha(b)!==rawSHA)throw Error(file);
+   return b;
+  }
+  const [mesh,newNav]=await Promise.all([exact('R5-p15-p17-rear-382443203e926795.mesh.gz','382443203e926795eee58f9201fb4982d6d05a37cf3c7d31bc86c8d52d593788','8a9ff4794c3b6bb9886388b60b7ae33bdda33babe610c9cb82e2cbae009b4b0b',1804838),exact('R5-p17-rear-6fd20847bfe4b91b.nav.gz','6fd20847bfe4b91b61bcae931f110e22c4fefe642a44c119ca6052d1e4a7e366','a34b4f43656096bb6c7c3d55d67608503eff5c29baa1c1666b728fc9f96c7a95',928125)]);
+  const hd=new DataView(mesh.buffer,mesh.byteOffset,mesh.byteLength);
+  if(hd.getUint32(0,true)!==85200||hd.getUint32(4,true)!==52162)return base;
+  return {mesh,row:base.row,nav:newNav};
+ }catch{return base}
+}
+
+let r5RearSelected=null;
+function r5RearSelection(row){
+ return r5RearSelected??=(r5RearPair(row).catch(e=>{r5RearSelected=null;throw e}));
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -370,12 +399,12 @@ function map(ctxCanvas){
 async function openFloor(c,i,spawn=null,carry=false){
  const token=++seq;stop();busy=true;travel=false;keys.clear();msg('正在读取楼层…');
  const g=plans[c],r=g.levels[i];
- const [b,t]=await Promise.all([bytes(r.key+'.nav'),renderer?bytes(r.key+'.mesh'):null]);
- const seatFix=renderer&&r.key==='R5'?await r5SeatWallFig66(t,r):null;
+ const rear=r.key==='R5'?await r5RearSelection(r):null;
+ const [b,t]=rear?[rear.nav,renderer?rear.mesh:null]:await Promise.all([bytes(r.key+'.nav'),renderer?bytes(r.key+'.mesh'):null]);
  if(token!==seq)return;
  passage?.material.dispose();passage=null;discard(model);discard(extra);extra=null;model=null;
  F=grid176(g,r,b);code=c;index=i;
- if(renderer){model=build(seatFix?.row??r,seatFix?.mesh??t);passage=makePassage180(T,model,g,r);world.add(model)}
+ if(renderer){model=build(rear?.row??r,t);passage=makePassage180(T,model,g,r);world.add(model)}
  if(!carry)mode='orbit';
  actor=new T.Vector3(...F.pos(spawn||r.spawn||r.pads[0]||r.hit[0]));
  el('building').value=c;el('steps').replaceChildren();el('target').replaceChildren();
@@ -420,8 +449,8 @@ async function transfer(dir){
  walkTo(pad,async()=>{
   const token=seq;travel=true;msg(bridge?'穿过推定回廊':up?'沿室内楼梯上行':'沿室内楼梯下行');
   if(renderer){
-   const b=await bytes(other.key+'.mesh');const seatFix=other.key==='R5'?await r5SeatWallFig66(b,other):null;if(token!==seq)return;
-   extra=build(seatFix?.row??other,seatFix?.mesh??b);hideCut(extra,false);
+   const rear=other.key==='R5'?await r5RearSelection(other):null;const b=rear?.mesh??await bytes(other.key+'.mesh');if(token!==seq)return;
+   extra=build(rear?.row??other,b);hideCut(extra,false);
    if(bridge){const sign=code==='R'?1:-1;extra.position.set(75*sign,F.row.y+.87*sign,sign)}
    world.add(extra)
   }

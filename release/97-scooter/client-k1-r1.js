@@ -7500,7 +7500,7 @@ window.TempleAirspace = (() => {
         return;
       }
       wingLoading=true;
-      import(new URL('potala-tour/chambers-k1-r1.js?v=f6340c69fb2e138116b0',document.baseURI).href).then(m=>{
+      import(new URL('potala-tour/chambers-k1-r1.js?v=33fd6095451867326704',document.baseURI).href).then(m=>{
         wing=m.extend({T,scene:world.scene,layout:navigation.palaceLayout,mainland:true,notify:toast});
       }).catch(e=>{wingRetry=performance.now()+3500;console.warn('北廊',e)}).finally(()=>{
         wingLoading=false;

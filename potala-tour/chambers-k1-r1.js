@@ -364,6 +364,30 @@ async function r5SeatWallFig66(old,row){
   const parts=row.parts.slice();parts[1]=[...row.parts[1].slice(0,2),30600];return {mesh:b,row:{...row,tri:52162,parts}};
  }catch{return null}
 }
+
+// R5 P17 east inner face: immutable geometry+navigation transaction based on the accepted P15 pair.
+// Either both exact new assets activate, or retain the current P15 mesh and original navigation.
+async function r5RearPair(row){
+ const [old,nav]=await Promise.all([bytes('R5.mesh'),bytes('R5.nav')]);
+ const p15=await r5SeatWallFig66(old,row);
+ const base={mesh:p15?.mesh??old,row:p15?.row??row,nav};
+ try{
+  if(!p15||!globalThis.crypto?.subtle)return base;
+  const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await sha(base.mesh)!=='5e78afc6f73fa2c55b0f138db57dd22cae1d0998fd91f852992b9455f8e99e5a'||await sha(nav)!=='fafda0a25533e129be8cb68a82c102d9c07335fbf6d62e5cf78bd741c983d599'||base.row.tri!==52162||base.row.parts[1][2]!==30600)return base;
+  async function exact(file,zipSHA,rawSHA,size){
+   const r=await palaceRead('parts/'+file+'?v='+zipSHA.slice(0,20));if(!r.ok)throw Error(file);
+   const z=new Uint8Array(await r.arrayBuffer());let b=z;
+   if(z[0]===31&&z[1]===139){if(await sha(z)!==zipSHA)throw Error(file);b=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+   if(b.length!==size||await sha(b)!==rawSHA)throw Error(file);
+   return b;
+  }
+  const [mesh,newNav]=await Promise.all([exact('R5-p15-p17-rear-382443203e926795.mesh.gz','382443203e926795eee58f9201fb4982d6d05a37cf3c7d31bc86c8d52d593788','8a9ff4794c3b6bb9886388b60b7ae33bdda33babe610c9cb82e2cbae009b4b0b',1804838),exact('R5-p17-rear-6fd20847bfe4b91b.nav.gz','6fd20847bfe4b91b61bcae931f110e22c4fefe642a44c119ca6052d1e4a7e366','a34b4f43656096bb6c7c3d55d67608503eff5c29baa1c1666b728fc9f96c7a95',928125)]);
+  const hd=new DataView(mesh.buffer,mesh.byteOffset,mesh.byteLength);
+  if(hd.getUint32(0,true)!==85200||hd.getUint32(4,true)!==52162)return base;
+  return {mesh,row:base.row,nav:newNav};
+ }catch{return base}
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -1425,14 +1449,14 @@ function updateDoors(){
   const task=(async()=>{
    const {r,c,g,i}=f;
    const pair=k==='K1'?qtKBound:k==='L1'||k==='L2'?qtLBound?.[k]:k==='Q1'?qtQ1Bound:null;
-   const [data,nav]=pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
-   if(nav)J.add(c,i,nav);
-   const seatFix=k==='R5'?await r5SeatWallFig66(data,r):null;
-   const obj=build(seatFix?.row??r,seatFix?.mesh??data);if(k==='R5')newBridge(obj);
+   const rear=k==='R5'?await r5RearPair(r):null;
+   const [data,nav]=rear?[rear.mesh,rear.nav]:pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
+   if(nav&&!rear)J.add(c,i,nav);
+   const obj=build(rear?.row??r,data);if(k==='R5')newBridge(obj);
    for(const child of obj.children)if(child.name.includes('回填'))child.visible=false;
    obj.position.add(new T.Vector3(...offset(c)));obj.visible=false;
    const doors=doorSet(obj,g,r),passage=makePassage180(T,obj,g,r);
-   stairSigns(obj,f);loaded.set(k,{obj,doors,passage,used:performance.now()});world.add(obj);dirty=true;
+   stairSigns(obj,f);if(rear)J.add(c,i,rear.nav);loaded.set(k,{obj,doors,passage,used:performance.now()});world.add(obj);dirty=true;
   })().catch(e=>{failures.set(k,performance.now()+2800);console.warn('楼层重试',k,e);dirty=true}).finally(()=>loading.delete(k));
   loading.set(k,task);return task
  }
