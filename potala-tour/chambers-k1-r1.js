@@ -444,6 +444,24 @@ async function r3Fig54Core(data,row){
   return {mesh:b,row:{...row,tri:44988,parts:row.parts.map((part,i)=>i===1?[part[0],part[1],35992]:i===2?[part[0],part[1],2700]:part)}};
  }catch{return null}
 }
+// P25 Fig76/77: eight measured column feet; preserve original shaft/cap and collision.
+async function r7P25Feet(data,row){
+ try{
+  if(!globalThis.crypto?.subtle||data?.length!==2930672||row?.key!=='R7'||row.tri!==104408||row.parts?.[5]?.[0]!=='独柱与柱头 · 样式推拟'||row.parts[5][1]!==7848||row.parts[5][2]!==11772)return null;
+  const H=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await H(data)!=='b6cb6335c036f26418438fd72649a1cfbb11306752bee2ebe63aaa7426d23f98')return null;
+  const n=113712,t=104408,nt=104328,vh=8+n*12,co=vh+t*12,nco=vh+nt*12;
+  const a=new DataView(data.buffer,data.byteOffset,data.byteLength);if(a.getUint32(0,true)!==n||a.getUint32(4,true)!==t)return null;
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),4500);let b;try{const r=await palaceRead('parts/r7-p25-feet-9539d2596177b6e4f5ad.delta.bin?v=9539d2596177b6e4f5ad',{signal:ctl.signal});if(!r.ok)return null;b=new Uint8Array(await r.arrayBuffer());}finally{clearTimeout(timer)};
+  if(b.length!==2636||await H(b)!=='9539d2596177b6e4f5ad1598341d08a7094f79579b912ab46eb7bc7be7424b93')return null;const d=new DataView(b.buffer);if(String.fromCharCode(...b.slice(0,4))!=='P25F'||d.getUint32(4,true)!==192||d.getUint32(8,true)!==80)return null;
+  const out=new Uint8Array(2929472),v=new DataView(out.buffer);out.set(data.slice(0,vh));v.setUint32(4,nt,true);let prev=-1;
+  for(let j=0;j<192;j++){const i=12+j*12,k=d.getUint32(i,true),x=d.getFloat32(i+4,true),z=d.getFloat32(i+8,true);if(k<=prev||k>=n||!Number.isFinite(x)||!Number.isFinite(z))return null;prev=k;v.setFloat32(8+k*12,x,true);v.setFloat32(8+k*12+8,z,true);}
+  const rm=new Set();prev=-1;for(let j=0;j<80;j++){const k=d.getUint32(12+192*12+j*4,true);if(k<=prev||k>=t)return null;prev=k;rm.add(k);}
+  let j=0;for(let i=0;i<t;i++){if(rm.has(i))continue;out.set(data.subarray(vh+i*12,vh+i*12+12),vh+j*12);out.set(data.subarray(co+i*3,co+i*3+3),nco+j*3);j++;}
+  if(j!==nt||await H(out)!=='0404ce7f6af00b9ec2208c646a0d03001e628dd9a11fc2ab7693637644d0e7f2')return null;
+  return {mesh:out,row:{...row,tri:nt,parts:row.parts.map((p,i)=>i===5?[p[0],p[1],11692]:p)}};
+ }catch{return null}
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -1649,7 +1667,7 @@ function updateDoors(){
    const rear=k==='R5'?await r5PierPair(r):null;
    const [data,nav]=rear?[rear.mesh,rear.nav]:pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
    if(nav&&!rear)J.add(c,i,nav);
-   const dorm=k==='R1'?await r1DormLabelFix(data,r):k==='R3'?await r3Fig54Core(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
+   const dorm=k==='R1'?await r1DormLabelFix(data,r):k==='R3'?await r3Fig54Core(data,r):k==='R7'?await r7P25Feet(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
    if(k==='B4'&&b154?.W45)obj.add(build({y:0,parts:[['图186/187 西上梯试配201',168,252]]},b154.W45));
    if(k==='B3'&&b154?.W34)obj.add(build({y:0,parts:[['图185/186 中西栏梯试配',168,252]]},b154.W34));
    if(k==='B2'&&b154?.NW156&&b154?.NE156){obj.add(build({y:0,parts:[['图184/185 西北栏梯试配',168,252]]},b154.NW156));obj.add(build({y:0,parts:[['图184/185 东北栏梯试配',168,252]]},b154.NE156));}
