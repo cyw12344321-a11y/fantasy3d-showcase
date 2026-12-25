@@ -1,3 +1,4 @@
+import {fort2Pair} from './fort-native-ground2.js?v=87a5ca1f323d6e02b59a';
 import {loadFort,bit138,track138,bitX142,bitT144,bitH146,bitV148,bitJ151,bitA152,bitB154,bitE159,bitC160,bitS160} from './fort-native-batch.js?v=12bb7ed02363f5c4da19';
 import {connectCourt} from './courtyard190.js?v=6fe186d79fc04e3e33a0';
 // All floor surfaces live in the original island's metre grid. No secondary
@@ -473,6 +474,7 @@ function build(row,data){
  const player=new T.Vector3(),test=new T.Vector3(),ahead=new T.Vector3();
  let ground,exterior,J,dirty=true,refresh=-1,active='',anchor=null,legacy=null,clock=0,retry=0;
  const cells=new Map(),failures=new Map(),links=new Map(),gates=new Map(),rails=[];
+ const fort2=new Map();
  let d138=null,dGates138=[],dRoof139=null,x142=null,xRoof142=null,xGate142=null,t144=null,tRoof144=null,tGates144=[],h146=null,hRoof146=null,hGate146=null,v148=null,vGate148=null,j151=null,jGate151=null,a152=null,aGates152=[],b154=null,bGate154=null,e159=null,eGate159=null,c160=null,cGate160=null,s160=null,sGate160=null;
  const home='gallery',pass='corridor',yard='square',vault='cellar',island='causeway';
  const key=(c,i)=>plans[c]?.levels[i]?.key;
@@ -1297,8 +1299,9 @@ function updateDoors(){
   if(c==='X'&&x142){const q=new T.Group();q.name='毕悉住宅 · 测绘外墙（不重复近景）';for(const k of ['X1','X2']){const a=x142[k+'shell'],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
   if(c==='D'&&d138){const q=new T.Group();q.name='僧官东坡住宅 · 测绘外壁（不重复近景）';for(const k of ['D1','D2']){const a=d138.roof[k+'shell'];const o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
   const g=plans[c],[ox,oy,oz]=offset(c);
-  return paintedMesh(g.name+' · 外墙与窗檐',quad=>{
+  const q=paintedMesh(g.name+' · 外墙与窗檐',quad=>{
    for(const [ix,r] of g.levels.entries()){
+    if(ix===0&&fort2.has(c+'1'))continue;
     const s=elevations[r.key];if(!s)continue;
     const base=oy+r.y,h=r.h,top=base+h,cap=ix===g.levels.length-1;
     for(let i=0;i<s.length;i+=5){
@@ -1348,7 +1351,9 @@ function updateDoors(){
      }
     }
    }
-  })
+  });
+  if(fort2.has(c+'1')){const a=fort2.get(c+'1'),o=build(g.levels[0],a.mesh);o.name=c+'1';o.position.add(new T.Vector3(...offset(c)));for(const m of o.children)if(m.name.includes('回填')||m.name.includes('补配 · 室内梯'))m.visible=false;q.add(o);}
+  return q;
  }
  // Structural backing behind the measured run of the west upper gallery.
  // Its ends rest on the second storey, high above all ground circulation.
@@ -1640,7 +1645,7 @@ function updateDoors(){
   if(loading.has(k))return loading.get(k);if(!f||ready(k)||!J||performance.now()<(failures.get(k)||0))return;
   const task=(async()=>{
    const {r,c,g,i}=f;
-   const pair=d138&&k[0]==='D'&&/^[1-5]$/.test(k.slice(1))?d138[k]:x142&&k[0]==='X'&&/^[1-5]$/.test(k.slice(1))?x142[k]:t144&&k[0]==='T'&&/^[1-5]$/.test(k.slice(1))?t144[k]:h146&&k[0]==='H'&&/^[1-5]$/.test(k.slice(1))?h146[k]:v148&&k[0]==='V'&&/^[1-5]$/.test(k.slice(1))?v148[k]:j151&&k[0]==='J'&&/^[1-5]$/.test(k.slice(1))?j151[k]:a152&&k[0]==='A'&&/^[1-5]$/.test(k.slice(1))?a152[k]:b154&&k[0]==='B'&&/^[1-5]$/.test(k.slice(1))?b154[k]:e159&&k[0]==='E'&&/^[1-5]$/.test(k.slice(1))?e159[k]:c160&&k[0]==='C'&&/^[1-5]$/.test(k.slice(1))?c160[k]:s160&&k[0]==='S'&&/^[1-5]$/.test(k.slice(1))?s160[k]:k==='K1'?qtKBound:k==='L1'||k==='L2'?qtLBound?.[k]:k==='Q1'?qtQ1Bound:null;
+   const pair=fort2.get(k)??(d138&&k[0]==='D'&&/^[1-5]$/.test(k.slice(1))?d138[k]:x142&&k[0]==='X'&&/^[1-5]$/.test(k.slice(1))?x142[k]:t144&&k[0]==='T'&&/^[1-5]$/.test(k.slice(1))?t144[k]:h146&&k[0]==='H'&&/^[1-5]$/.test(k.slice(1))?h146[k]:v148&&k[0]==='V'&&/^[1-5]$/.test(k.slice(1))?v148[k]:j151&&k[0]==='J'&&/^[1-5]$/.test(k.slice(1))?j151[k]:a152&&k[0]==='A'&&/^[1-5]$/.test(k.slice(1))?a152[k]:b154&&k[0]==='B'&&/^[1-5]$/.test(k.slice(1))?b154[k]:e159&&k[0]==='E'&&/^[1-5]$/.test(k.slice(1))?e159[k]:c160&&k[0]==='C'&&/^[1-5]$/.test(k.slice(1))?c160[k]:s160&&k[0]==='S'&&/^[1-5]$/.test(k.slice(1))?s160[k]:k==='K1'?qtKBound:k==='L1'||k==='L2'?qtLBound?.[k]:k==='Q1'?qtQ1Bound:null);
    const rear=k==='R5'?await r5PierPair(r):null;
    const [data,nav]=rear?[rear.mesh,rear.nav]:pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
    if(nav&&!rear)J.add(c,i,nav);
@@ -1654,7 +1659,7 @@ function updateDoors(){
    if(k==='V1'&&v148?.NE)obj.add(build({y:0,parts:[['图196/197 北廊攀梯试配',152,228]]},v148.NE));
    if(k==='H1'&&h146?.NE)obj.add(build({y:0,parts:[['图194/195 东北室攀梯试配',160,240]]},h146.NE));
    if(k==='T1'&&t144?.nw)obj.add(build({y:0,parts:[['图211/212 西北攀梯试配',136,204]]},t144.nw));
-   for(const child of obj.children)if(child.name.includes('回填'))child.visible=false;
+   for(const child of obj.children)if(child.name.includes('回填')||fort2.has(k)&&child.name.includes('补配 · 室内梯'))child.visible=false;
    obj.position.add(new T.Vector3(...offset(c)));obj.visible=false;
    const doors=doorSet(obj,g,r),passage=makePassage180(T,obj,g,r);
    stairSigns(obj,f);if(rear)J.add(c,i,rear.nav);loaded.set(k,{obj,doors,passage,used:performance.now()});world.add(obj);dirty=true;
@@ -1797,6 +1802,17 @@ function qtKDoorBlocks(k,x,z,u,v){
    {const p=await Promise.all([loadFort('A'),loadFort('B')]);if(p[0])bindA152(p[0]);if(p[1])bindB154(p[1]);}
    {const p=await Promise.all([loadFort('E'),loadFort('C')]);if(p[0])bindE159(p[0]);if(p[1])bindC160(p[1]);}
    {const p=await Promise.all([loadFort('S')]);if(p[0])bindS160(p[0]);}
+   for(const cc of [['JI','LO'],['MA','GF'],['YI','KA']]){
+    const a=await Promise.all(cc.map(c=>fort2Pair(c,cells.get(c+'1').r,plans[c],bytes)));
+    for(let j=0;j<cc.length;j++){const c=cc[j],p=a[j],k=c+'1',f=cells.get(k);if(!p)continue;
+     const old=grid176(f.g,f.r,p.oldNav),nr={...f.r,parts:p.parts,tri:p.tri},next=grid176(f.g,nr,p.nav),entry=land.anchors[c].local;
+     if(!old.ok(entry)||!next.ok(entry))continue;
+     const r=next.path(entry,entry);if(!r)continue;
+     f.g.levels[0]=nr;f.r=nr;fort2.set(k,p);
+     f.g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(rails[i].low===k&&rails[i].high===c+'2')rails.splice(i,1);
+     for(const id of [k,c+'2'])links.set(id,(links.get(id)||[]).filter(q=>!(q.low===k&&q.high===c+'2')));
+    }
+   }
    J=journey178(plans,land,exterior);dirty=true
   }).catch(e=>{retry=performance.now()+2100;console.warn('宫城地形重试',e)}).finally(()=>waiting=null)
  }
@@ -1858,7 +1874,7 @@ function qtKDoorBlocks(k,x,z,u,v){
     const [x,z]=land.anchors[c].goal,d=Math.hypot(player.x-x,player.z-z);
     const near=beyond&&(d<145||['R','W','Z','N','U'].includes(c)||c==='S');
     if(near&&!fronts.has(c))fronts.set(c,trimOutside(c));
-    if(fronts.has(c)){const q=fronts.get(c);if(c==='D'&&d138||c==='X'&&x142||c==='T'&&t144||c==='H'&&h146||c==='V'&&v148||c==='J'&&j151||c==='A'&&a152||c==='B'&&b154||c==='E'&&e159||c==='C'&&c160||c==='S'&&s160)syncDShell139(q,near);else q.visible=near;}
+    if(fronts.has(c)){const q=fronts.get(c);if(c==='D'&&d138||c==='X'&&x142||c==='T'&&t144||c==='H'&&h146||c==='V'&&v148||c==='J'&&j151||c==='A'&&a152||c==='B'&&b154||c==='E'&&e159||c==='C'&&c160||c==='S'&&s160)syncDShell139(q,near);else {q.visible=near;if(fort2.has(c+'1')){const o=q.children.find(o=>o.name===c+'1');if(o)o.visible=near&&!loaded.get(c+'1')?.obj.visible;}}}
    }
   }
   for(let j=3;ground&&j<ground.children.length;j++){
