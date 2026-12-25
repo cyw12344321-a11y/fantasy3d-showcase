@@ -349,6 +349,21 @@ async function bytes(name){
  if(data[0]!==31||data[1]!==139)return data;
  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 }
+async function r5SeatWallFig66(old,row){
+ // Only a byte-exact original public R5 can activate this measured local visual correction.
+ // Retain original navigation, floor, all other groups and the original packed mesh for fallback.
+ try{
+  const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(!globalThis.crypto?.subtle||await sha(old)!=='328e8395f9429294539fda7489e4cea70cc406d04e286bd9fdad455373baa423'||row.tri!==52242||row.parts[1][0]!=='墙线 · 推定层高'||row.parts[1][2]!==30680)return null;
+  const response=await palaceRead('parts/R5-p15-seat-wall-fig66-80497be227ffd80a.mesh.gz?v=80497be227ffd80a7ba4');if(!response.ok)return null;
+  const z=new Uint8Array(await response.arrayBuffer());let b=z;
+  if(z[0]===31&&z[1]===139){if(await sha(z)!=='80497be227ffd80a7ba4d9b4b3a8ff57ca59250f801a8621b633d7269062d5d8')return null;b=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+  // The browser may already have removed HTTP Content-Encoding. Validate exact raw below.
+  if(b.length!==1804166||await sha(b)!=='5e78afc6f73fa2c55b0f138db57dd22cae1d0998fd91f852992b9455f8e99e5a')return null;
+  const hd=new DataView(b.buffer,b.byteOffset,b.byteLength);if(hd.getUint32(0,true)!==85144||hd.getUint32(4,true)!==52162)return null;
+  const parts=row.parts.slice();parts[1]=[...row.parts[1].slice(0,2),30600];return {mesh:b,row:{...row,tri:52162,parts}};
+ }catch{return null}
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -1412,7 +1427,8 @@ function updateDoors(){
    const pair=k==='K1'?qtKBound:k==='L1'||k==='L2'?qtLBound?.[k]:k==='Q1'?qtQ1Bound:null;
    const [data,nav]=pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
    if(nav)J.add(c,i,nav);
-   const obj=build(r,data);if(k==='R5')newBridge(obj);
+   const seatFix=k==='R5'?await r5SeatWallFig66(data,r):null;
+   const obj=build(seatFix?.row??r,seatFix?.mesh??data);if(k==='R5')newBridge(obj);
    for(const child of obj.children)if(child.name.includes('回填'))child.visible=false;
    obj.position.add(new T.Vector3(...offset(c)));obj.visible=false;
    const doors=doorSet(obj,g,r),passage=makePassage180(T,obj,g,r);
