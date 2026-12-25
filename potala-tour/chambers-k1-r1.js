@@ -426,6 +426,22 @@ async function r1DormLabelFix(data,row){
   return {mesh:b,row:{...row,tri:58912,parts:row.parts.map((part,i)=>i===5?[part[0],part[1],4104]:part)}};
  }catch{return null}
 }
+
+// R3 Fig54: remove verified false T wall and cap; measured square core only. Original nav unchanged.
+async function r3Fig54Core(data,row){
+ try{
+  if(!globalThis.crypto?.subtle||data?.length!==1692704||row?.key!=='R3'||row.tri!==45288||row.parts?.[1]?.[0]!=='墙线 · 推定层高'||row.parts[1][2]!==36248||row.parts[2][2]!==2744)return null;
+  const sha=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(await sha(data)!=='dbb3268324a68b5a55396cbd5dd4992438748b450667d687798c2fe224d7396f')return null;
+  const old=new DataView(data.buffer,data.byteOffset,data.byteLength);if(old.getUint32(0,true)!==84448||old.getUint32(4,true)!==45288)return null;
+  const r=await palaceRead('parts/R3-fig54-square-core-6388f544e4bb966a.mesh.gz?v=6388f544e4bb966ac167');if(!r.ok)return null;
+  const z=new Uint8Array(await r.arrayBuffer());let b=z;
+  if(z[0]===31&&z[1]===139){if(await sha(z)!=='6388f544e4bb966ac167614d8ff76bb87f4199b071179ffa05f7cbfda2f8709f')return null;b=new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
+  if(b.length!==1688300||await sha(b)!=='fd6d46faa3ec736e1065c1170f505929978985232b61cc6cddfaaad959e68e36')return null;
+  const hd=new DataView(b.buffer,b.byteOffset,b.byteLength);if(hd.getUint32(0,true)!==84456||hd.getUint32(4,true)!==44988)return null;
+  return {mesh:b,row:{...row,tri:44988,parts:row.parts.map((part,i)=>i===1?[part[0],part[1],35992]:i===2?[part[0],part[1],2700]:part)}};
+ }catch{return null}
+}
 function build(row,data){
  const v=new DataView(data.buffer),n=v.getUint32(0,true),m=v.getUint32(4,true),pts=new Float32Array(data.buffer,8,n*3);
  const tri=new Uint32Array(data.buffer,8+n*12,m*3),rgb=new Uint8Array(data.buffer,8+n*12+m*12,m*3);
@@ -1490,7 +1506,7 @@ function updateDoors(){
    const rear=k==='R5'?await r5PierPair(r):null;
    const [data,nav]=rear?[rear.mesh,rear.nav]:pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
    if(nav&&!rear)J.add(c,i,nav);
-   const dorm=k==='R1'?await r1DormLabelFix(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
+   const dorm=k==='R1'?await r1DormLabelFix(data,r):k==='R3'?await r3Fig54Core(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
    for(const child of obj.children)if(child.name.includes('回填'))child.visible=false;
    obj.position.add(new T.Vector3(...offset(c)));obj.visible=false;
    const doors=doorSet(obj,g,r),passage=makePassage180(T,obj,g,r);
