@@ -1,3 +1,4 @@
+import {loadFort,bit138,track138,bitX142,bitT144,bitH146,bitV148,bitJ151,bitA152,bitB154,bitE159,bitC160,bitS160} from './fort-native-batch.js?v=12bb7ed02363f5c4da19';
 import {connectCourt} from './courtyard190.js?v=6fe186d79fc04e3e33a0';
 // All floor surfaces live in the original island's metre grid. No secondary
 // player, render loop or scene. A surface changes only across its physical edge.
@@ -472,6 +473,7 @@ function build(row,data){
  const player=new T.Vector3(),test=new T.Vector3(),ahead=new T.Vector3();
  let ground,exterior,J,dirty=true,refresh=-1,active='',anchor=null,legacy=null,clock=0,retry=0;
  const cells=new Map(),failures=new Map(),links=new Map(),gates=new Map(),rails=[];
+ let d138=null,dGates138=[],dRoof139=null,x142=null,xRoof142=null,xGate142=null,t144=null,tRoof144=null,tGates144=[],h146=null,hRoof146=null,hGate146=null,v148=null,vGate148=null,j151=null,jGate151=null,a152=null,aGates152=[],b154=null,bGate154=null,e159=null,eGate159=null,c160=null,cGate160=null,s160=null,sGate160=null;
  const home='gallery',pass='corridor',yard='square',vault='cellar',island='causeway';
  const key=(c,i)=>plans[c]?.levels[i]?.key;
  const offset=c=>land.anchors[c].registration;
@@ -533,11 +535,12 @@ function build(row,data){
   for(const k of [low,high]){if(!links.has(k))links.set(k,[]);links.get(k).push(s)}
   rails.push(s)
  }
- const along=(s,x,z)=>(x-s.a[0])*s.nx+(z-s.a[2])*s.nz;
- const side=(s,x,z)=>s.oblique?Math.abs(z-s.b[2]-(s.c[2]-s.b[2])*clamp((x-s.b[0])/(s.c[0]-s.b[0]))):Math.abs((x-s.a[0])*s.nz-(z-s.a[2])*s.nx);
+ const along=(s,x,z)=>s.path?track138(s.path,x,z).t:(x-s.a[0])*s.nx+(z-s.a[2])*s.nz;
+ const side=(s,x,z)=>s.path?track138(s.path,x,z).d:s.oblique?Math.abs(z-s.b[2]-(s.c[2]-s.b[2])*clamp((x-s.b[0])/(s.c[0]-s.b[0]))):Math.abs((x-s.a[0])*s.nz-(z-s.a[2])*s.nx);
  const clamp=(t,a=0,b=1)=>Math.min(b,Math.max(a,t));
  function height(state,x,z){
   if(typeof state==='object'){
+   if(state.path)return track138(state.path,x,z).y;
    const f=clamp((along(state,x,z)-state.start)/(state.end-state.start));
    return state.a[1]+f*(state.d[1]-state.a[1])
   }
@@ -548,8 +551,114 @@ function build(row,data){
   if(state===island)return (6.143-dy)*(1-clamp((-94-z-dz)/106.05));
   return cells.get(state).y
  }
+ function installDRoof139(){if(!d138||!ground||dRoof139)return;dRoof139=new T.Group();dRoof139.name='僧官东坡住宅 · 试配屋盖';for(const k of ['lower','upper']){const a=d138.roof[k],part=build({parts:a.row.parts,y:0},a.mesh);part.name=k;dRoof139.add(part);}dRoof139.position.add(new T.Vector3(...offset('D')));world.add(dRoof139);for(const o of ground.children)if(o.name==='檐 D 0'||o.name==='檐 D 1')o.visible=false;}
+ function installXRoof142(){if(!x142||!ground||xRoof142)return;const a=x142.Xroof;xRoof142=build({parts:a.row.parts,y:a.row.y},a.mesh);xRoof142.name='毕悉住宅 · 测绘屋盖试配';xRoof142.position.add(new T.Vector3(...offset('X')));world.add(xRoof142);for(const o of ground.children)if(/^檐 X /.test(o.name))o.visible=false;}
+ function installTRoof144(){if(!t144||!ground||tRoof144)return;const a=t144.Troof;tRoof144=build({parts:a.row.parts,y:a.row.y},a.mesh);tRoof144.name='德聂住宅 · 测绘屋盖试配';tRoof144.position.add(new T.Vector3(...offset('T')));world.add(tRoof144);for(const o of ground.children)if(/^檐 T /.test(o.name))o.visible=false;}
+ function installHRoof146(){if(!h146||!ground||hRoof146)return;const a=h146.Hroof;hRoof146=build({parts:a.row.parts,y:a.row.y},a.mesh);hRoof146.name='马厩及奶牛院 · 测绘屋盖试配';hRoof146.position.add(new T.Vector3(...offset('H')));world.add(hRoof146);for(const o of ground.children)if(/^檐 H /.test(o.name))o.visible=false;}
+ function hideVRoof148(){if(v148&&ground)for(const o of ground.children)if(/^檐 V /.test(o.name))o.visible=false;}
+ function hideJRoof151(){if(j151&&ground)for(const o of ground.children)if(/^檐 J /.test(o.name))o.visible=false;}
+ function hideARoof152(){if(a152&&ground)for(const o of ground.children)if(/^檐 A /.test(o.name))o.visible=false;}
+ function hideBRoof154(){if(b154&&ground)for(const o of ground.children)if(/^檐 B /.test(o.name))o.visible=false;}
+ function hideERoof159(){if(e159&&ground)for(const o of ground.children)if(/^檐 E /.test(o.name))o.visible=false;}
+ function hideCRoof160(){if(c160&&ground)for(const o of ground.children)if(/^檐 C /.test(o.name))o.visible=false;}
+ function hideSRoof160(){if(s160&&ground)for(const o of ground.children)if(/^檐 S /.test(o.name))o.visible=false;}
+ function bindD138(p){if(!p||d138)return false;const g=plans.D,reg=offset('D');for(const k of ['D1','D2']){const f=cells.get(k),rr={...f.r,parts:p[k].row.parts,tri:p[k].row.nt,y:p[k].row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ d138=p;for(let i=rails.length-1;i>=0;i--)if(rails[i].low==='D1'&&rails[i].high==='D2')rails.splice(i,1);for(const k of ['D1','D2'])links.set(k,(links.get(k)||[]).filter(q=>!(q.low==='D1'&&q.high==='D2')));
+ dGates138=[{x:reg[0]-11.246,z:reg[2]-2.092,ax:0,az:-1,w:.974,c:'D'},{x:reg[0]+10.602,z:reg[2]+.488,ax:-1,az:0,w:.872,c:'D'}];
+ gates.set('D1',{...dGates138[0],u:reg[0]-11.246,v:reg[2]-1.95});
+ const add=(pts,width)=>{const path=pts.map(q=>plus(q,reg));const [a,b]=path,d=path.at(-1),c=path.at(-2),track=track138(path,a[0],a[2]),D=track.D,start=Math.hypot(b[0]-a[0],b[2]-a[2]),end=D-Math.hypot(c[0]-d[0],c[2]-d[2]),q={low:'D1',high:'D2',a,b,c,d,D,start,end,half:width,path};links.get('D1').push(q);links.get('D2').push(q);rails.push(q);};
+ add([[2.87,0,.43],[2.87,0,.035],[2.87,3.25,-1.94],[2.87,3.25,-2.34]],.02);
+ add([[8.23,0,.78],[7.85,0,.78],[6.62,3.25*3/11,.78],[6.62,3.25*3/11,.46],[6.62,3.25,-1.33],[6.62,3.25,-1.74]],.045);
+ installDRoof139();return true;}
+ function bindX142(p){if(!p||x142)return false;const g=plans.X,reg=offset('X');if(g.origin[0]!==-18||g.origin[1]!==-15||g.size[0]!==360||g.size[1]!==330||!cells.has('X1')||!cells.has('X2'))return false;
+ for(const k of ['X1','X2']){const f=cells.get(k),a=p[k],rr={...f.r,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ x142=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(rails[i].low==='X1'&&rails[i].high==='X2')rails.splice(i,1);for(const k of ['X1','X2'])links.set(k,(links.get(k)||[]).filter(q=>!(q.low==='X1'&&q.high==='X2')));
+ xGate142={x:reg[0]+11.720292715196257,z:reg[2]+.19928364981402336,ax:-1,az:0,w:1.458823529411765,c:'X',u:reg[0]+11.90,v:reg[2]+.19928364981402336};gates.set('X1',xGate142);
+ // Upper floor remains closed: no approved stair route.
+ installXRoof142();return true;}
+ function bindT144(p){if(!p||t144)return false;const g=plans.T,reg=offset('T');if(g.origin[0]!==-17||g.origin[1]!==-17||g.size[0]!==380||g.size[1]!==440||!cells.has('T1')||!cells.has('T2'))return false;
+ for(const k of ['T1','T2']){const f=cells.get(k),a=p[k],rr={...f.r,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ t144=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(rails[i].low==='T1'&&rails[i].high==='T2')rails.splice(i,1);for(const k of ['T1','T2'])links.set(k,(links.get(k)||[]).filter(q=>!(q.low==='T1'&&q.high==='T2')));
+ tGates144=[{x:reg[0]+.1,z:reg[2]+19.5444444444,ax:0,az:-1,half:.22,w:1.2444444444,c:'T',u:reg[0]+.1,v:reg[2]+20.1},{x:reg[0]-9.5,z:reg[2]+10.655556,ax:1,az:0,half:.055,w:.889,c:'T',u:reg[0]-10.2,v:reg[2]+10.655556}];gates.set('T1',tGates144[0]);
+ if(t144.nw){const path=[[-3.88,0,-3.23],[-3.88,0,-4.455556],[-3.88,3.2,-5.535556],[-3.88,3.2,-5.955556],[-3.88,3.2,-6.45]].map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={low:'T1',high:'T2',a,b,c,d,D,start:1.225556,end:D-.494444,half:.025,path,nx:0,nz:-1,climbTrial:true};links.get('T1').push(q);links.get('T2').push(q);rails.push(q);}
+ installTRoof144();return true;}
+ function bindH146(p){if(!p||h146)return false;const g=plans.H,reg=offset('H');if(g.origin[0]!==-36||g.origin[1]!==-37||g.size[0]!==700||g.size[1]!==770||!cells.has('H1')||!cells.has('H2'))return false;
+ for(const k of ['H1','H2']){const f=cells.get(k),a=p[k],rr={...f.r,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ h146=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(rails[i].low==='H1'&&rails[i].high==='H2')rails.splice(i,1);for(const k of ['H1','H2'])links.set(k,(links.get(k)||[]).filter(q=>!(q.low==='H1'&&q.high==='H2')));
+ hGate146={x:reg[0]+.493586167,z:reg[2]+31.865006164,ax:0,az:-1,half:.85,w:2.964922,c:'H',u:reg[0]+.493586167,v:reg[2]+32.6};gates.set('H1',hGate146);
+ if(h146.NE){const path=[[11.13,0,-19.48],[13.415,0,-19.48],[14.955,3.35,-19.48],[15.40,3.35,-19.48],[16.28,3.35,-19.48]].map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={low:'H1',high:'H2',a,b,c,d,D,start:2.285,end:D-.88,half:.015,path,nx:1,nz:0,climbTrial:true};links.get('H1').push(q);links.get('H2').push(q);rails.push(q);}
+ installHRoof146();return true;}
+ function bindV148(p){if(!p||v148)return false;const g=plans.V,reg=offset('V');if(g.origin[0]!==-16||g.origin[1]!==-24||g.size[0]!==320||g.size[1]!==450)return false;
+ for(const k of ['V1','V2']){const f=cells.get(k),a=p[k],rr={...f.r,fig:a.row.fig,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ v148=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(/^V[12]$/.test(rails[i].low)&&/^V[12]$/.test(rails[i].high))rails.splice(i,1);for(const k of ['V1','V2'])links.set(k,(links.get(k)||[]).filter(q=>!(/^V[12]$/.test(q.low)&&/^V[12]$/.test(q.high))));
+ vGate148={x:reg[0]-.1146247463,z:reg[2]+14.1348729728,ax:0,az:-1,half:.16,w:1.05,c:'V',u:reg[0]-.1146247463,v:reg[2]+14.7848729728};gates.set('V1',vGate148);
+ if(v148.NE){const path=[[-3.00,0,-6.30],[-4.02,0,-6.30],[-5.26,3.30,-6.30],[-5.26,3.30,-6.79],[-5.26,3.30,-7.40]].map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={low:'V1',high:'V2',a,b,c,d,D,start:1.02,end:D-.61,half:.025,path,nx:-1,nz:0,climbTrial:true};links.get('V1').push(q);links.get('V2').push(q);rails.push(q);}
+ hideVRoof148();return true;}
+ function bindJ151(p){if(!p||j151)return false;const g=plans.J,reg=offset('J');if(g.origin[0]!==-30||g.origin[1]!==-22||g.size[0]!==590||g.size[1]!==410)return false;
+ for(const k of ['J1','J2']){const f=cells.get(k),a=p[k],rr={...f.r,fig:a.row.fig,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ j151=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(/^J[12]$/.test(rails[i].low)&&/^J[12]$/.test(rails[i].high))rails.splice(i,1);for(const k of ['J1','J2'])links.set(k,(links.get(k)||[]).filter(q=>!(/^J[12]$/.test(q.low)&&/^J[12]$/.test(q.high))));
+ jGate151={x:reg[0]-22.587283,z:reg[2]-4.905528,ax:1,az:0,half:.20,w:1.68936,c:'J',u:reg[0]-23.237283,v:reg[2]-4.905528};gates.set('J1',jGate151);land.anchors.J.gate=[787,2460];land.anchors.J.goal=[jGate151.u,jGate151.v];hideJRoof151();return true;}
+ function bindA152(p){if(!p||a152)return false;const g=plans.A,reg=offset('A');if(g.origin[0]!==-28||g.origin[1]!==-17||g.size[0]!==540||g.size[1]!==370)return false;
+ reg[1]+=1.97;for(const k of ['A1','A2']){const f=cells.get(k),a=p[k],rr={...f.r,fig:a.row.fig,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ a152=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(/^A[12]$/.test(rails[i].low)&&/^A[12]$/.test(rails[i].high))rails.splice(i,1);for(const k of ['A1','A2'])links.set(k,(links.get(k)||[]).filter(q=>!(/^A[12]$/.test(q.low)&&/^A[12]$/.test(q.high))));
+ aGates152=[{x:reg[0]-20.883642136,z:reg[2]-4.277033509,ax:1,az:0,half:.12,w:1.67979,c:'A',u:reg[0]-21.533642136,v:reg[2]-4.277033509},{x:reg[0]+18.565981209,z:reg[2]-4.312402354,ax:-1,az:0,half:.12,w:1.57798,c:'A',u:reg[0]+19.215981209,v:reg[2]-4.312402354}];gates.set('A1',aGates152[1]);land.anchors.A.gate=[1278,2513];land.anchors.A.goal=[aGates152[1].u,aGates152[1].v];land.anchors.A.height=reg[1];
+ if(a152.E){const path=[[12.87,0,.80],[12.87,0,1.84],[12.87,3.20,2.94],[12.87,3.20,3.40],[12.87,3.20,4.0]].map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={low:'A1',high:'A2',a,b,c,d,D,start:1.04,end:D-.60,half:.025,path,nx:0,nz:1,climbTrial:true};links.get('A1').push(q);links.get('A2').push(q);rails.push(q);}
+ if(a152.W){const path=[[-14.94,0,-0.45],[-14.94,0,0.82],[-14.94,3.2,2.25],[-14.94,3.2,2.55],[-14.94,3.2,3.15]].map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={low:'A1',high:'A2',a,b,c,d,D,start:1.27,end:D-.60,half:.025,path,nx:0,nz:1,climbTrial:true};links.get('A1').push(q);links.get('A2').push(q);rails.push(q);}
+ hideARoof152();return true;}
+ function bindB154(p){if(!p||b154)return false;const g=plans.B,reg=offset('B');if(g.origin[0]!==-43||g.origin[1]!==-28||g.size[0]!==870||g.size[1]!==560)return false;
+ for(const k of ['B1','B2','B3','B4','B5']){const f=cells.get(k),a=p[k],rr={...f.r,fig:a.row.fig,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ b154=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(/^B[1-5]$/.test(rails[i].low)&&/^B[1-5]$/.test(rails[i].high))rails.splice(i,1);for(const k of ['B1','B2','B3','B4','B5'])links.set(k,(links.get(k)||[]).filter(q=>!(/^B[1-5]$/.test(q.low)&&/^B[1-5]$/.test(q.high))));
+ bGate154={x:reg[0]+.8125527554,z:reg[2]+4.3487014183,ax:0,az:-1,half:.18,w:1.64739,c:'B',u:reg[0]+.8125527554,v:reg[2]+4.9987014183};gates.set('B1',bGate154);land.anchors.B.gate=[1443,2409];land.anchors.B.goal=[bGate154.u,bGate154.v];
+ if(b154.W&&b154.E){for(const [pts,start,after,nx]of [[[[-23,0,-5.20],[-21.20,0,-5.20],[-19.78,3.64,-5.20],[-19.22,3.64,-5.20],[-18.50,3.64,-5.20]],1.80,.72,1],[[[24,0,-4.98],[22.48,0,-4.98],[20.59,3.64,-4.98],[20.05,3.64,-4.98],[19.20,3.64,-4.98]],1.52,.85,-1]]){const path=pts.map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={low:'B1',high:'B2',a,b,c,d,D,start,end:D-after,half:.025,path,nx,nz:0,climbTrial:true};links.get('B1').push(q);links.get('B2').push(q);rails.push(q);}}
+ if(b154.NW156&&b154.NE156){for(const [pts,start,after,nx]of [[[[-26.38,3.64,-11.66],[-27.35,3.64,-11.66],[-29.45,7.02,-11.66],[-30.03,7.02,-11.66],[-30.35,7.02,-11.66]],.97,.32,-1],[[[30.41,3.64,-11.16],[29.58,3.64,-11.16],[27.18,7.02,-11.16],[26.63,7.02,-11.16],[26.19,7.02,-11.16]],.83,.44,-1]]){const path=pts.map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={low:'B2',high:'B3',a,b,c,d,D,start,end:D-after,half:.025,path,nx,nz:0,climbTrial:true};links.get('B2').push(q);links.get('B3').push(q);rails.push(q);}}
+ if(b154.W34){const pts=[[-11.51,7.02,-14.85],[-11.51,7.02,-15.58],[-11.51,10.30,-17.68],[-11.51,10.30,-18.085],[-11.51,10.30,-18.65]],path=pts.map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={id:'W34',low:'B3',high:'B4',a,b,c,d,D,start:.73,end:D-.565,half:.025,path,nx:0,nz:-1,climbTrial:true};links.get('B3').push(q);links.get('B4').push(q);rails.push(q);}
+ if(b154.W45){const pts=[[-12.6,10.3,-18.85],[-12.6,10.3,-18.28],[-12.6,13.63,-15.05],[-12.6,13.63,-14.55],[-12.6,13.63,-14.0]],path=pts.map(q=>plus(q,reg)),a=path[0],b=path[1],c=path.at(-2),d=path.at(-1),D=track138(path,a[0],a[2]).D;const q={id:'W45',low:'B4',high:'B5',a,b,c,d,D,start:.57,end:D-.55,half:.025,path,nx:0,nz:1,climbTrial:true};links.get('B4').push(q);links.get('B5').push(q);rails.push(q);}
+ hideBRoof154();return true;}
+ function bindE159(p){if(!p||e159)return false;const g=plans.E,reg=offset('E');if(g.origin[0]!==-33||g.origin[1]!==-15||g.size[0]!==580||g.size[1]!==300)return false;
+ for(const k of ['E1','E2']){const f=cells.get(k),a=p[k],rr={...f.r,fig:a.row.fig,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ e159=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(/^E[12]$/.test(rails[i].low)&&/^E[12]$/.test(rails[i].high))rails.splice(i,1);for(const k of ['E1','E2'])links.set(k,(links.get(k)||[]).filter(q=>!(/^E[12]$/.test(q.low)&&/^E[12]$/.test(q.high))));
+ // Keep the existing map seam as an open approach, not a reconstructed historical gate or door.
+ const old=gates.get('E1');eGate159={...old,x:reg[0]-12.45,z:reg[2]-2.75,ax:1,az:0,half:.20,w:1.7,c:'E'};gates.set('E1',eGate159);hideERoof159();return true;}
+ function bindC160(p){if(!p||c160)return false;const g=plans.C,reg=offset('C');if(g.origin[0]!==-19||g.origin[1]!==-16||g.size[0]!==380||g.size[1]!==330)return false;
+ for(const k of ['C1','C2']){const f=cells.get(k),a=p[k],rr={...f.r,fig:a.row.fig,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ c160=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(/^C[12]$/.test(rails[i].low)&&/^C[12]$/.test(rails[i].high))rails.splice(i,1);for(const k of ['C1','C2'])links.set(k,(links.get(k)||[]).filter(q=>!(/^C[12]$/.test(q.low)&&/^C[12]$/.test(q.high))));
+ // Keep the existing map seam as an open approach, not a reconstructed historical gate or door.
+ const old=gates.get('C1');cGate160={...old,x:reg[0]-.8055128849919981,z:reg[2]-9.533220004235389,ax:0,az:1,half:.18,w:1.3308,c:'C'};gates.set('C1',cGate160);land.anchors.C.gate=[1924,3051];land.anchors.C.goal=[cGate160.x,cGate160.z-.65];hideCRoof160();return true;}
+ function bindS160(p){if(!p||s160)return false;const g=plans.S,reg=offset('S');if(g.origin[0]!==-30||g.origin[1]!==-20||g.size[0]!==610||g.size[1]!==390)return false;
+ for(const k of ['S1','S2']){const f=cells.get(k),a=p[k],rr={...f.r,fig:a.row.fig,parts:a.row.parts,tri:a.row.nt,y:a.row.y,gate:null,doors:[],pads:[],hit:[]};g.levels[f.i]=rr;f.r=rr;f.y=reg[1]+rr.y;}
+ s160=p;g.stairs=[];for(let i=rails.length-1;i>=0;i--)if(/^S[12]$/.test(rails[i].low)&&/^S[12]$/.test(rails[i].high))rails.splice(i,1);for(const k of ['S1','S2'])links.set(k,(links.get(k)||[]).filter(q=>!(/^S[12]$/.test(q.low)&&/^S[12]$/.test(q.high))));
+ // Keep the existing map seam as an open approach, not a reconstructed historical gate or door.
+ const old=gates.get('S1');sGate160={...old,x:reg[0]+.15694257712399207,z:reg[2]+11.875251981421997,ax:0,az:-1,half:1.50,w:6.21,c:'S'};gates.set('S1',sGate160);land.anchors.S.gate=[1190,3231];land.anchors.S.goal=[sGate160.x,sGate160.z+.65];hideSRoof160();return true;}
  function floorOK(k,x,z){
   if(k===vault)return x>=townX-182.67&&x<=townX-129.33&&Math.abs(z+185.6)<.72;
+  if(d138&&(k==='D1'||k==='D2')){const r=offset('D');return ready(k)&&bit138(d138[k].fine,x-r[0],z-r[2],50,1900,1600);}
+  if(v148&&/^V[12]$/.test(k)){const r=offset('V');return ready(k)&&bitV148(v148[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&v148){const r=offset('V'),g=vGate148;const lat=Math.abs(x-g.x);if(bitV148(v148.footprint,x-r[0],z-r[2],false)&&!(lat<=g.half+1e-8&&z>g.z))return false;if(Math.abs(z-g.z)<.45&&lat<1.1&&lat>g.half+1e-8)return false;}
+  if(j151&&/^J[12]$/.test(k)){const r=offset('J');return ready(k)&&bitJ151(j151[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&j151){const r=offset('J'),g=jGate151;const lat=Math.abs(z-g.z);if(bitJ151(j151.footprint,x-r[0],z-r[2],false)&&!(lat<=g.half+1e-8&&x<g.x))return false;if(Math.abs(x-g.x)<.38&&lat<1.1&&lat>g.half+1e-8)return false;}
+  if(a152&&/^A[12]$/.test(k)){const r=offset('A');return ready(k)&&bitA152(a152[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&a152){const r=offset('A');if(bitA152(a152.footprint,x-r[0],z-r[2],false)){const g=aGates152.find(g=>Math.abs((x-g.x)*g.az-(z-g.z)*g.ax)<=g.half+1e-8&&(x-g.x)*g.ax+(z-g.z)*g.az<0);if(!g)return false;}for(const g of aGates152){const q=(x-g.x)*g.ax+(z-g.z)*g.az,lat=Math.abs((x-g.x)*g.az-(z-g.z)*g.ax);if(Math.abs(q)<.38&&lat<1.1&&lat>g.half+1e-8)return false;}}
+  if(e159&&/^E[12]$/.test(k)){const r=offset('E');return ready(k)&&bitE159(e159[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&e159){const r=offset('E'),g=eGate159;const lat=Math.abs(z-g.z);if(bitE159(e159.footprint,x-r[0],z-r[2],false)&&!(lat<=g.half+1e-8&&x<g.x))return false;if(Math.abs(x-g.x)<.4&&lat<1.1&&lat>g.half+1e-8)return false;}
+  if(c160&&/^C[12]$/.test(k)){const r=offset('C');return ready(k)&&bitC160(c160[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&c160){const r=offset('C'),g=cGate160;const lat=Math.abs(x-g.x);if(bitC160(c160.footprint,x-r[0],z-r[2],false)&&!(lat<=g.half+1e-8&&z<g.z+.35))return false;if(Math.abs(z-g.z)<.4&&lat<1.1&&lat>g.half+1e-8)return false;}
+  if(s160&&/^S[12]$/.test(k)){const r=offset('S');return ready(k)&&bitS160(s160[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&s160){const r=offset('S'),g=sGate160;const lat=Math.abs(x-g.x);if(bitS160(s160.footprint,x-r[0],z-r[2],false)&&!(lat<=g.half+1e-8&&z>g.z-.35))return false;if(Math.abs(z-g.z)<.4&&lat<1.1&&lat>g.half+1e-8)return false;}
+  if(b154&&/^B[1-5]$/.test(k)){const r=offset('B'),u=x-r[0],v=z-r[2];
+   if(k==='B2'&&b154.W&&b154.E){for(const [a,b,c,d] of [[-21.648,-5.801,-19.219,-4.687],[20.094,-5.625,23.018,-4.430]]){const dx=Math.max(a-u,0,u-c),dz=Math.max(b-v,0,v-d);if(Math.hypot(dx,dz)<.34)return false;}}
+   if(k==='B3'&&b154.NW156&&b154.NE156){for(const [a,b,c,d] of [[-29.984,-12.067,-26.934,-11.159],[26.678,-11.758,30.059,-10.768]]){const dx=Math.max(a-u,0,u-c),dz=Math.max(b-v,0,v-d);if(Math.hypot(dx,dz)<.34)return false;}}
+   if(k==='B4'&&b154.W34){const dx=Math.max(-11.974-u,0,u+11.017),dz=Math.max(-18.049-v,0,v+15.614);if(Math.hypot(dx,dz)<.34)return false;}
+   if(k==='B5'&&b154.W45){const dx=Math.max(-13.32-u,0,u+11.89),dz=Math.max(-18.10-v,0,v+14.54);if(Math.hypot(dx,dz)<.34)return false;}
+   return ready(k)&&bitB154(b154[k].fine,u,v,true);}
+  if(k===yard&&b154){const r=offset('B'),g=bGate154;const lat=Math.abs(x-g.x);if(bitB154(b154.footprint,x-r[0],z-r[2],false)&&!(lat<=g.half+1e-8&&z>g.z))return false;if(Math.abs(z-g.z)<.38&&lat<1.1&&lat>g.half+1e-8)return false;}
+  if(h146&&(k==='H1'||k==='H2')){const r=offset('H');return ready(k)&&bitH146(h146[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&h146?.east259){const r=offset('H'),X=x-r[0],Z=z-r[2];if(X>=22.72&&X<=23.82&&Math.abs(Z+7.03963487344)<=.062)return true;}
+  if(k===yard&&h146){const r=offset('H'),g=hGate146;if(bitH146(h146.footprint,x-r[0],z-r[2],false)&&!(Math.abs(x-g.x)<=g.half+1e-8&&z>g.z))return false;}
+  if(t144&&(k==='T1'||k==='T2')){const r=offset('T');return ready(k)&&bitT144(t144[k].fine,x-r[0],z-r[2],true);}
+  if(k===yard&&t144){const r=offset('T');if(bitT144(t144.footprint,x-r[0],z-r[2],false)){const g=tGates144.find(g=>Math.abs((x-g.x)*g.az-(z-g.z)*g.ax)<=g.half+1e-8&&(x-g.x)*g.ax+(z-g.z)*g.az<0);if(!g)return false;}}
+  if(x142&&(k==='X1'||k==='X2')){const r=offset('X');return ready(k)&&bitX142(x142[k].fine,x-r[0],z-r[2],50,1800,1650);}
+  if(k===yard&&x142){const r=offset('X'),g=xGate142,lat=Math.abs(z-g.z),q=g.x-x;if(bitX142(x142.footprint,x-r[0],z-r[2],10,360,330)&&!(lat<=.30+1e-8&&q<0))return false;if(Math.abs(q)<.37&&lat<=1.2&&lat>.30+1e-8)return false;}
+  if(k===yard&&d138){const r=offset('D');if(bit138(d138.footprint,x-r[0],z-r[2],10,380,320)){const g=dGates138.find(g=>Math.abs((x-g.x)*g.az-(z-g.z)*g.ax)<=g.w/2-.34&&(x-g.x)*g.ax+(z-g.z)*g.az<-.001);if(!g)return false;}}
   if(k===yard)return !!ground&&exterior?.ok([x,0,z]);
   // The first simulation substep may still lie on the old floor when
   // a slow frame straddles the sill. Overlap by one frame of running.
@@ -604,15 +713,28 @@ function build(row,data){
    if(!near||side(s,u,v)>s.half)continue;
    if((up?t>prev:t<prev)&&ready(up?s.high:s.low))return s;
   }
+  if(v148&&(k===yard||k==='V1')){const g=vGate148,q=g.z-v,prev=g.z-z,lat=Math.abs(u-g.x);if(Math.abs(q)<.92&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.35&&floorOK('V1',u,v))return 'V1';if(k==='V1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(j151&&(k===yard||k==='J1')){const g=jGate151,q=u-g.x,prev=x-g.x,lat=Math.abs(v-g.z);if(Math.abs(q)<.92&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.35&&floorOK('J1',u,v))return 'J1';if(k==='J1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(a152&&(k===yard||k==='A1'))for(const g of aGates152){const q=(u-g.x)*g.ax+(v-g.z)*g.az,prev=(x-g.x)*g.ax+(z-g.z)*g.az,lat=Math.abs((u-g.x)*g.az-(v-g.z)*g.ax);if(Math.abs(q)<.92&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.35&&floorOK('A1',u,v))return 'A1';if(k==='A1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(e159&&(k===yard||k==='E1')){const g=eGate159,q=u-g.x,prev=x-g.x,lat=Math.abs(v-g.z);if(Math.abs(q)<.92&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.24&&floorOK('E1',u,v))return 'E1';if(k==='E1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(c160&&(k===yard||k==='C1')){const g=cGate160,q=v-g.z,prev=z-g.z,lat=Math.abs(u-g.x);if(Math.abs(q)<.92&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.24&&floorOK('C1',u,v))return 'C1';if(k==='C1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(s160&&(k===yard||k==='S1')){const g=sGate160,q=g.z-v,prev=g.z-z,lat=Math.abs(u-g.x);if(Math.abs(q)<.92&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.24&&floorOK('S1',u,v))return 'S1';if(k==='S1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(b154&&(k===yard||k==='B1')){const g=bGate154,q=g.z-v,prev=g.z-z,lat=Math.abs(u-g.x);if(Math.abs(q)<.92&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.35&&floorOK('B1',u,v))return 'B1';if(k==='B1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(h146?.east259&&(k===yard||k==='H1')){const r=offset('H'),gx=r[0]+22.788429818989,gz=r[2]-7.03963487344,q=gx-u,prev=gx-x,lat=Math.abs(v-gz);if(Math.abs(q)<.92&&lat<=.062){if(k===yard&&q>prev&&q>=-.10&&floorOK('H1',u,v))return 'H1';if(k==='H1'&&q<prev&&q<=-.03&&floorOK(yard,u,v))return yard;}}
+  if(h146&&(k===yard||k==='H1')){const g=hGate146,q=g.z-v,prev=g.z-z,lat=Math.abs(u-g.x);if(Math.abs(q)<.90&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.30&&floorOK('H1',u,v))return 'H1';if(k==='H1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(t144&&(k===yard||k==='T1'))for(const g of tGates144){const q=(u-g.x)*g.ax+(v-g.z)*g.az,prev=(x-g.x)*g.ax+(z-g.z)*g.az,lat=Math.abs((u-g.x)*g.az-(v-g.z)*g.ax);if(Math.abs(q)<.83&&lat<=g.half+1e-8){if(k===yard&&q>prev&&q>=-.30&&floorOK('T1',u,v))return 'T1';if(k==='T1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(x142&&(k===yard||k==='X1')){const g=xGate142,q=g.x-u,prev=g.x-x,lat=Math.abs(v-g.z);if(Math.abs(q)<.82&&lat<=.30+1e-8){if(k===yard&&q>prev&&q>=-.18&&floorOK('X1',u,v))return 'X1';if(k==='X1'&&q<prev&&q<=-.10&&floorOK(yard,u,v))return yard;}}
+  if(d138&&(k===yard||k==='D1'))for(const g of dGates138){const q=(u-g.x)*g.ax+(v-g.z)*g.az,prev=(x-g.x)*g.ax+(z-g.z)*g.az,lat=Math.abs((u-g.x)*g.az-(v-g.z)*g.ax);if(lat>g.w/2-.34||Math.abs(q)>.82)continue;if(k===yard&&q>prev&&floorOK('D1',u,v)&&q>=-(g.ax?.31:.12))return 'D1';if(k==='D1'&&q<prev&&floorOK(yard,u,v)&&q<=.04)return yard;}
   if(k===yard){
    for(const [name,g] of gates){
+    if(d138&&name==='D1'||x142&&name==='X1'||t144&&name==='T1'||h146&&name==='H1'||v148&&name==='V1'||j151&&name==='J1'||a152&&name==='A1'||b154&&name==='B1'||e159&&name==='E1'||c160&&name==='C1'||s160&&name==='S1')continue;
     if(Math.abs(g.x-u)>.9||Math.abs(g.z-v)>.9||!floorOK(name,u,v))continue;
     // The mint path skirts the armoury. Tangential movement outside
     // a recessed door must not capture a walker in the neighbouring room.
     const centred=Math.abs((u-g.x)*g.az-(v-g.z)*g.ax)<.41;
     if(!valid||(centred||g.c!=='GA'&&g.c!=='F')&&(u-g.x)*g.ax+(v-g.z)*g.az>.19&&insideGate(g,x,z,u,v))return name;
    }
-  }else if(gates.has(k)){
+  }else if(gates.has(k)&&!(d138&&k==='D1')&&!(x142&&k==='X1')&&!(t144&&k==='T1')&&!(h146&&k==='H1')&&!(v148&&k==='V1')&&!(j151&&k==='J1')&&!(a152&&k==='A1')&&!(b154&&k==='B1')&&!(e159&&k==='E1')&&!(c160&&k==='C1')&&!(s160&&k==='S1')){
    const g=gates.get(k);
    if(Math.hypot(g.x-u,g.z-v)<.9&&floorOK(yard,u,v)&&(!valid||((u-g.x)*g.ax+(v-g.z)*g.az<(g.threshold??-.06)&&insideGate(g,u,v,x,z))))return yard;
   }
@@ -624,6 +746,10 @@ function build(row,data){
  }
  function ready(k){return !cells.has(k)||loaded.has(k)&&J?.F.has(k)}
  function checkStep(k,x,z,u,v){
+  if(h146?.east259&&(k===yard||k==='H1')){const r=offset('H'),gx=r[0]+22.788429818989,gz=r[2]-7.03963487344,q=gx-u,prev=gx-x,lat0=Math.abs(z-gz),lat1=Math.abs(v-gz);if(Math.max(q,prev)>=-.40&&Math.min(q,prev)<=.40&&Math.min(lat0,lat1)<=1.1&&Math.max(lat0,lat1)>.062){if(!(k===yard&&q<prev&&q<0||k==='H1'&&q>prev&&q>0))return null;}}
+  if(h146&&(k===yard||k==='H1')){const g=hGate146,q=g.z-v,prev=g.z-z,lat0=Math.abs(x-g.x),lat1=Math.abs(u-g.x);if(Math.max(q,prev)>=-.37&&Math.min(q,prev)<=.37&&Math.min(lat0,lat1)<=1.2&&Math.max(lat0,lat1)>g.half+1e-8){if(!(k===yard&&q<prev&&q<0||k==='H1'&&q>prev&&q>0))return null;}}
+  if(t144&&(k===yard||k==='T1'))for(const g of tGates144){const q=(u-g.x)*g.ax+(v-g.z)*g.az,prev=(x-g.x)*g.ax+(z-g.z)*g.az,lat0=Math.abs((x-g.x)*g.az-(z-g.z)*g.ax),lat1=Math.abs((u-g.x)*g.az-(v-g.z)*g.ax);if(Math.max(q,prev)>=-.35&&Math.min(q,prev)<=.35&&Math.min(lat0,lat1)<=.95&&Math.max(lat0,lat1)>g.half+1e-8){if(!(k===yard&&q<prev&&q<0||k==='T1'&&q>prev&&q>0))return null;}}
+  if(x142&&(k===yard||k==='X1')){const g=xGate142,r=offset('X'),lo=r[0]+10.674,hi=r[0]+12.061,lat0=Math.abs(z-g.z),lat1=Math.abs(v-g.z);if(Math.max(x,u)>=lo&&Math.min(x,u)<=hi&&Math.min(lat0,lat1)<=1.2&&Math.max(lat0,lat1)>.30+1e-8){if(!(k===yard&&u>x&&u>=g.x||k==='X1'&&u<x&&u<=r[0]+11.01441036))return null;}}
   if(qtKDoorBlocks(k,x,z,u,v))return null;
   const leaf=loaded.get(k)?.passage;
   if(leaf&&leaf.blocks(test.set(x,height(k,x,z),z),ahead.set(u,height(k,x,z),v)))return null;
@@ -762,7 +888,7 @@ function updateDoors(){
  board(hall,'红宫北廊',-116.78,2.45+baseY,-567.17,2.02,Math.PI/2);
  function stairSigns(o,f){
   for(const s of links.get(f.r.key)||[]){
-   const up=s.low===f.r.key,pt=up?s.a:s.d;
+   if(s.climbTrial||s.path&&!Number.isFinite(s.nx))continue;const up=s.low===f.r.key,pt=up?s.a:s.d;
    const x=pt[0]-o.position.x,z=pt[2]-o.position.z;
    const label=s.low[0]!==s.high[0]?(up?'白宫三层':'红宫五层'):(up?'上行 · '+(f.i+2)+'层':'下行 · '+f.i+'层');
    const angle=Math.atan2(-s.nx,-s.nz)+(up?0:Math.PI);
@@ -1157,7 +1283,19 @@ function updateDoors(){
   panel(u-.026,u+.026,b+.084,y-.045,depth+.058,0xc6a57b);
   panel(x+.08,X-.08,b+h*.6,b+h*.6+.049,depth+.063,sun?gilt:0xbda888);
  }
+ function syncDShell139(q,near){q.visible=near;for(const o of q.children)o.visible=near&&!loaded.get(o.name)?.obj.visible;}
  function trimOutside(c){
+  if(c==='S'&&s160){const q=new T.Group();q.name='方城南门 · 测绘结构远景（不重复近景）';for(const k of ['S1','S2']){const a=s160[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='C'&&c160){const q=new T.Group();q.name='方城东南角楼 · 测绘结构远景（不重复近景）';for(const k of ['C1','C2']){const a=c160[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='E'&&e159){const q=new T.Group();q.name='方城东门 · 测绘结构远景（不重复近景）';for(const k of ['E1','E2']){const a=e159[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='B'&&b154){const q=new T.Group();q.name='藏军司令部 · 测绘结构远景（不重复近景）';for(const k of ['B1','B2','B3','B4','B5']){const a=b154[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='A'&&a152){const q=new T.Group();q.name='酒馆及慕加住宅 · 测绘结构远景（不重复近景）';for(const k of ['A1','A2']){const a=a152[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='J'&&j151){const q=new T.Group();q.name='雪城旧监狱 · 测绘结构远景（不重复近景）';for(const k of ['J1','J2']){const a=j151[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='V'&&v148){const q=new T.Group();q.name='运水骡院 · 测绘结构远景（不重复近景）';for(const k of ['V1','V2']){const a=v148[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='H'&&h146){const q=new T.Group();q.name='马厩及奶牛院 · 测绘结构远景（不重复近景）';for(const k of ['H1','H2']){const a=h146[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='T'&&t144){const q=new T.Group();q.name='德聂住宅 · 测绘结构远景（不重复近景）';for(const k of ['T1','T2']){const a=t144[k],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='X'&&x142){const q=new T.Group();q.name='毕悉住宅 · 测绘外墙（不重复近景）';for(const k of ['X1','X2']){const a=x142[k+'shell'],o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
+  if(c==='D'&&d138){const q=new T.Group();q.name='僧官东坡住宅 · 测绘外壁（不重复近景）';for(const k of ['D1','D2']){const a=d138.roof[k+'shell'];const o=build({parts:a.row.parts,y:a.row.y},a.mesh);o.name=k;q.add(o);}q.position.add(new T.Vector3(...offset(c)));world.add(q);return q;}
   const g=plans[c],[ox,oy,oz]=offset(c);
   return paintedMesh(g.name+' · 外墙与窗檐',quad=>{
    for(const [ix,r] of g.levels.entries()){
@@ -1502,11 +1640,20 @@ function updateDoors(){
   if(loading.has(k))return loading.get(k);if(!f||ready(k)||!J||performance.now()<(failures.get(k)||0))return;
   const task=(async()=>{
    const {r,c,g,i}=f;
-   const pair=k==='K1'?qtKBound:k==='L1'||k==='L2'?qtLBound?.[k]:k==='Q1'?qtQ1Bound:null;
+   const pair=d138&&k[0]==='D'&&/^[1-5]$/.test(k.slice(1))?d138[k]:x142&&k[0]==='X'&&/^[1-5]$/.test(k.slice(1))?x142[k]:t144&&k[0]==='T'&&/^[1-5]$/.test(k.slice(1))?t144[k]:h146&&k[0]==='H'&&/^[1-5]$/.test(k.slice(1))?h146[k]:v148&&k[0]==='V'&&/^[1-5]$/.test(k.slice(1))?v148[k]:j151&&k[0]==='J'&&/^[1-5]$/.test(k.slice(1))?j151[k]:a152&&k[0]==='A'&&/^[1-5]$/.test(k.slice(1))?a152[k]:b154&&k[0]==='B'&&/^[1-5]$/.test(k.slice(1))?b154[k]:e159&&k[0]==='E'&&/^[1-5]$/.test(k.slice(1))?e159[k]:c160&&k[0]==='C'&&/^[1-5]$/.test(k.slice(1))?c160[k]:s160&&k[0]==='S'&&/^[1-5]$/.test(k.slice(1))?s160[k]:k==='K1'?qtKBound:k==='L1'||k==='L2'?qtLBound?.[k]:k==='Q1'?qtQ1Bound:null;
    const rear=k==='R5'?await r5PierPair(r):null;
    const [data,nav]=rear?[rear.mesh,rear.nav]:pair?[pair.mesh.slice(),J.F.has(k)?null:pair.nav.slice()]:await Promise.all([bytes(k+'.mesh'),J.F.has(k)?null:bytes(k+'.nav')]);
    if(nav&&!rear)J.add(c,i,nav);
    const dorm=k==='R1'?await r1DormLabelFix(data,r):k==='R3'?await r3Fig54Core(data,r):null;const obj=build(dorm?.row??rear?.row??r,dorm?.mesh??data);if(k==='R5')newBridge(obj);
+   if(k==='B4'&&b154?.W45)obj.add(build({y:0,parts:[['图186/187 西上梯试配201',168,252]]},b154.W45));
+   if(k==='B3'&&b154?.W34)obj.add(build({y:0,parts:[['图185/186 中西栏梯试配',168,252]]},b154.W34));
+   if(k==='B2'&&b154?.NW156&&b154?.NE156){obj.add(build({y:0,parts:[['图184/185 西北栏梯试配',168,252]]},b154.NW156));obj.add(build({y:0,parts:[['图184/185 东北栏梯试配',168,252]]},b154.NE156));}
+   if(k==='B1'&&b154?.W&&b154?.E){obj.add(build({y:0,parts:[['图183/184 西栏梯试配',168,252]]},b154.W));obj.add(build({y:0,parts:[['图183/184 东栏梯试配',168,252]]},b154.E));}
+   if(k==='A1'&&a152?.W)obj.add(build({y:0,parts:[['图201/202 西侧攀梯试配200',152,228]]},a152.W));
+   if(k==='A1'&&a152?.E)obj.add(build({y:0,parts:[['图201/202 东侧攀梯试配',152,228]]},a152.E));
+   if(k==='V1'&&v148?.NE)obj.add(build({y:0,parts:[['图196/197 北廊攀梯试配',152,228]]},v148.NE));
+   if(k==='H1'&&h146?.NE)obj.add(build({y:0,parts:[['图194/195 东北室攀梯试配',160,240]]},h146.NE));
+   if(k==='T1'&&t144?.nw)obj.add(build({y:0,parts:[['图211/212 西北攀梯试配',136,204]]},t144.nw));
    for(const child of obj.children)if(child.name.includes('回填'))child.visible=false;
    obj.position.add(new T.Vector3(...offset(c)));obj.visible=false;
    const doors=doorSet(obj,g,r),passage=makePassage180(T,obj,g,r);
@@ -1644,6 +1791,12 @@ function qtKDoorBlocks(k,x,z,u,v){
    if(TK.status==='fulfilled')try{qtKBind(TK.value)}catch{}
    if(TQ.status==='fulfilled')try{qtQ1Bind(TQ.value)}catch{}
    if(TL.status==='fulfilled')try{qtLBind(TL.value)}catch{}
+   {const p=await Promise.all([loadFort('D'),loadFort('X')]);if(p[0])bindD138(p[0]);if(p[1])bindX142(p[1]);}
+   {const p=await Promise.all([loadFort('T'),loadFort('H')]);if(p[0])bindT144(p[0]);if(p[1])bindH146(p[1]);}
+   {const p=await Promise.all([loadFort('V'),loadFort('J')]);if(p[0])bindV148(p[0]);if(p[1])bindJ151(p[1]);}
+   {const p=await Promise.all([loadFort('A'),loadFort('B')]);if(p[0])bindA152(p[0]);if(p[1])bindB154(p[1]);}
+   {const p=await Promise.all([loadFort('E'),loadFort('C')]);if(p[0])bindE159(p[0]);if(p[1])bindC160(p[1]);}
+   {const p=await Promise.all([loadFort('S')]);if(p[0])bindS160(p[0]);}
    J=journey178(plans,land,exterior);dirty=true
   }).catch(e=>{retry=performance.now()+2100;console.warn('宫城地形重试',e)}).finally(()=>waiting=null)
  }
@@ -1651,7 +1804,7 @@ function qtKDoorBlocks(k,x,z,u,v){
  function terrain(){
   if(ground||terrainTask||performance.now()<terrainRetry)return terrainTask;
   return terrainTask=bytes('LAND.mesh').then(data=>{
-   ground=build({y:0,parts:land.model.groups},data);world.add(ground);returns=curveTerrain(ground);apron=parapets();roofTiles=roofBacking();
+   ground=build({y:0,parts:land.model.groups},data);world.add(ground);returns=curveTerrain(ground);installDRoof139();installXRoof142();installTRoof144();installHRoof146();hideVRoof148();hideJRoof151();hideARoof152();hideBRoof154();hideERoof159();hideCRoof160();hideSRoof160();apron=parapets();roofTiles=roofBacking();
    for(const v of [returns,apron,roofTiles])v.visible=false;
    dirty=true;
   }).catch(e=>{terrainRetry=performance.now()+2800;console.warn('院落重试',e)}).finally(()=>terrainTask=null)
@@ -1705,11 +1858,11 @@ function qtKDoorBlocks(k,x,z,u,v){
     const [x,z]=land.anchors[c].goal,d=Math.hypot(player.x-x,player.z-z);
     const near=beyond&&(d<145||['R','W','Z','N','U'].includes(c)||c==='S');
     if(near&&!fronts.has(c))fronts.set(c,trimOutside(c));
-    if(fronts.has(c))fronts.get(c).visible=near
+    if(fronts.has(c)){const q=fronts.get(c);if(c==='D'&&d138||c==='X'&&x142||c==='T'&&t144||c==='H'&&h146||c==='V'&&v148||c==='J'&&j151||c==='A'&&a152||c==='B'&&b154||c==='E'&&e159||c==='C'&&c160||c==='S'&&s160)syncDShell139(q,near);else q.visible=near;}
    }
   }
   for(let j=3;ground&&j<ground.children.length;j++){
-   const o=ground.children[j],[,c,i]=o.name.split(' ');o.visible=beyond&&(!!fronts.get(c)?.visible||!!loaded.get(key(c,+i))?.obj.visible)
+   const o=ground.children[j],[,c,i]=o.name.split(' ');if(/^檐 /.test(o.name)&&(c==='D'&&d138||c==='X'&&x142||c==='T'&&t144||c==='H'&&h146||c==='V'&&v148||c==='J'&&j151||c==='A'&&a152||c==='B'&&b154||c==='E'&&e159||c==='C'&&c160||c==='S'&&s160)){o.visible=false;continue;}o.visible=beyond&&(!!fronts.get(c)?.visible||!!loaded.get(key(c,+i))?.obj.visible)
   }
   for(const id of want){if(loading.size>=3)break;ensure(id)}
  }
