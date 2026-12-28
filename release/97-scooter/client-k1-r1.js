@@ -29,13 +29,14 @@
   const grips=[new T.Vector3(-.299,1.027,.530),new T.Vector3(.299,1.027,.529)];
   const gripLocal=grips.map(g=>g.clone());
   const baseY=(x,z)=>nav.templeGroundHeight(x,z);
-  const surface=(x,z)=>z>=20.5&&z<200&&!nav.templeIndoorArea(x,z)&&nav.templeCanStand(x,z);
+  // Use the original island mesh, doors and every physical step instead of a latitude cut.
+  const surface=(x,z)=>nav.templeCanStand(x,z)&&Number.isFinite(baseY(x,z));
   function footprint(x,z,yaw,ignoreActorStop=false){
    if(!surface(x,z)||(!ignoreActorStop&&blocked(x,z)))return false;
    const h=baseY(x,z),sn=Math.sin(yaw),cs=Math.cos(yaw);
    for(const [a,b] of [[0,1.08],[0,-.58],[-.27,.43],[.27,.43],[-.25,-.38],[.25,-.38]]){
     const px=x+a*cs+b*sn,pz=z-a*sn+b*cs;
-    if(!surface(px,pz)||Math.abs(baseY(px,pz)-h)>.24||(!ignoreActorStop&&blocked(px,pz,false)))return false;
+    if(!surface(px,pz)||Math.abs(baseY(px,pz)-h)>.25+.25*Math.abs(b)||(!ignoreActorStop&&blocked(px,pz,true,null,false)))return false;
    }
    return true;
   }
@@ -190,7 +191,7 @@
    }
    const ds=state.speed*dt;
    if(Math.abs(ds)>1e-6){
-    const slices=Math.ceil(Math.abs(ds)/.12);
+    const slices=Math.ceil(Math.abs(ds)/.095);
     for(let i=0;i<slices;i++){
      const delta=ds/slices,angle=wrap(state.heading+Math.tan(state.steer)*delta/1.38);
      const x=p.x+Math.sin(angle)*delta,z=p.z+Math.cos(angle)*delta;
@@ -210,7 +211,7 @@
   }
   const stageCopy=()=>stages[window.TempleI18n?.locale]||stages['zh-CN'];
   const button=()=>words()[active()?1:0],hint=()=>changing()?stageCopy()[{approach:0,mounting:1,dismounting:2}[state.stage]]:words()[active()?(matchMedia('(pointer: coarse)').matches?4:3):0];
-  return {ready,near,toggle,active,changing,button,hint,update,park, seated:()=>['riding','dismounting'].includes(state.stage),
+  return {ready,root,model:()=>model,near,toggle,active,changing,button,hint,update,park, seated:()=>['riding','dismounting'].includes(state.stage),
    diagnostics:()=>({...state,assetAttempts,position:root.position.toArray(),axles:!!front&&!!rear,light:lamp.intensity,roll:lean.rotation.z,riderRoll:player.root.rotation.z,gripError:player.root.userData.scooterGripError??null,worldFront:front?.rotation.x??null,worldRear:rear?.rotation.x??null})};
  }
  window.TempleMotorcycle={create,home,spec,speedStep};
@@ -4781,6 +4782,7 @@ window.TempleAirspace = (() => {
     tuck:legPose(new V(s*.47,-.12,.88),new V(s*.10,-.318,-.94),.54),
     chair:legPose(new V(s*.095,female?.137:.145,1),new V(s*.016,-1,.10),0),
     high:legPose(new V(s*.08,-.16,.986),new V(s*.02,-1,-.19),.035),
+    sedan:legPose(new V(s*.55,.68,.45),new V(-s*.745,female?-.62:-.64,.11),0),
     ground:legPose(new V(s*.45,.68,.58),new V(-s*.37,female?-.579:-.605,.68),0),
     jump:legPose(new V(s*.12,-.77,.62),new V(s*.06,-.80,-.60),.26),
     floor:legPose(new V(s*.32,female?.647:.625,.77),new V(-s*.41,-.89,.16),-.04),
@@ -4924,7 +4926,7 @@ window.TempleAirspace = (() => {
    scene.position.y-=(female?.044:.042)*k;
    for(const plant of supports)plant(k);
   }
-  function posture(type,b,seat,bow,flight,bank,crane=false,scooter=null){
+  function posture(type,b,seat,bow,flight,bank,crane=false,scooter=null,sedan=false){
    const down=type==='kneel',ride=type==='ride',ground=!down&&!ride&&seat===0;
    const high=saturate((seat-.42)/.19);
    const saddle=crane?(female?.132:.154):(female?.122:.149);
@@ -4941,7 +4943,7 @@ window.TempleAirspace = (() => {
      const legBlend=step?ease((step.phase-(lead?.07:.28))/(lead?.64:.66)):b;
      mixPose(leg,crane?leg.crane:leg.saddle,legBlend);
      if(crossing&&(!crane||leg.side>0))mixPose(leg,leg.tuck,crane?.64*crossing:crossing);
-    }else if(down||seat<.29)mixPose(leg,down?leg.kneel:ground?leg.ground:leg.floor,b);
+    }else if(down||seat<.29)mixPose(leg,down?leg.kneel:ground?(sedan?leg.sedan:leg.ground):leg.floor,b);
     else for(let j=0;j<3;j++)leg.bones[j].quaternion.slerp(q1.copy(leg.chair[j]).slerp(leg.high[j],high),b);
    }
    if(down){
@@ -5097,7 +5099,7 @@ window.TempleAirspace = (() => {
     posture('kneel',fold,0,bow,0,0);
    }
    if(ride||sit)posture(ride?'ride':'sit',blend,options.seatHeight??(ride?0:.42),0,
-    options.flight??0,options.bank??0,options.mount==='crane',options.scooter?options:null);
+    options.flight??0,options.bank??0,options.mount==='crane',options.scooter?options:null,options.palanquin);
    jumpBlend=saturate(jumpBlend+seconds*(kind==='jump'?6:-9));
    if(jumpBlend&&(kind==='jump'||kind==='idle'||move))activity('jump',options,0,ease(jumpBlend));
    if(kind!=='jump')activity(kind,options,p??0,blend);
@@ -6669,12 +6671,22 @@ window.TempleAirspace = (() => {
     const flight=window.TempleFlight.create(T,{world,nav:navigation,player,pets,companions,voyage,host:$('game'),keys,toast,
       commitLanding:target=>!onlineMode ? true : network?.status.craneLandingProtocol===1 && (network.landCrane?.(target)??false),
       onEnd(){if(network?.status.flightProtocol===1)network.sendFlight?.(null);playerRing.visible=true;isMoving=false;releaseLook();nextPromptUpdate=0;}});
-    const motorcycle=window.TempleMotorcycle.create(T,{scene:world.scene,nav:navigation,player,blocked,toast,maxSpeed:()=>onlineMode?4.84:8.25,onMode(active,heading){
+    const motorcycle=window.TempleVehicles.create(T,{scene:world.scene,nav:navigation,player,blocked,toast,
+      legacyScale:true,turn:delta=>{yaw+=delta},canSound:()=>!muted&&pageVisible&&started&&!paused,audio:()=>audio,load:path=>window.TempleGLB.load(path),
+      maxSpeed:()=>onlineMode?4.84:8.25,onMode(active,heading,kind){
       keys.clear();releaseLook();motion?.reset();isMoving=false;
-      if(active){if(villa.approaching)villa.cancelApproach();setOverview(0);yaw=heading-Math.PI;pitch=.13;playerRing.visible=targetRing.visible=false;}
-      else playerRing.visible=true;
+      if(active){if(villa.approaching)villa.cancelApproach();setOverview(0);yaw=heading-Math.PI+(kind==='palanquin'?.62:0);pitch=kind==='palanquin'?.28:.13;playerRing.visible=targetRing.visible=false;}
+      else {playerRing.visible=true;if(kind!=='palanquin')gate?.vehicleLocation?.('scooter')}
       nextPromptUpdate=0;
     }});
+    if(gate){
+      let bike=[8.2,0,24];
+      gate.vehicleLocation=key=>{
+        const data=motorcycle.diagnostics();
+        if(data.kind!=='palanquin')bike=data.position;
+        return key==='palanquin'?data.chair.position:bike;
+      };
+    }
     window.TempleTerrace.create(T,world,navigation);
     const wenchang=window.TempleWenchang.create(T,world,navigation);
     const hallMusic=window.TempleHallMusic.create(audio,navigation);
@@ -6775,6 +6787,7 @@ window.TempleAirspace = (() => {
       // Shared terrain and collision are built synchronously. Decorative model
       // downloads must never freeze an otherwise navigable position.
       if(checkTravel?!companions.canTravel(player.root.position.x,player.root.position.z,x,z):!companions.canOccupy(x,z))return true;
+      if(motorcycle.blocks(x,z,player.root.position.upper))return true;
       if (!navigation?.templeCanStand(x,z,ignoreSeatId)) return true;
       if(checkTravel&&world.architecture.pavilionDoors.some(door=>door.blocksStep(x,z)))return true;
       if(checkTravel&&!navigation.templeCanTravel(player.root.position.x,player.root.position.z,x,z,ignoreSeatId))return true;
@@ -7087,6 +7100,25 @@ window.TempleAirspace = (() => {
       remoteBounds.center.copy(r.anchor.position);remoteBounds.center.y+=.75;
       return remoteView.intersectsSphere(remoteBounds);
     }
+    function vehicleAction(r){return !r.ride&&!r.palace&&(r.action==='scooter'||r.action==='palanquin')}
+    function clearRemoteVehicle(r){
+      if(!r.vehicleView)return;
+      motorcycle.clearPeer(r.vehicleView);r.vehicleView=null;
+      if(!r.palace&&!r.ride){
+        r.anchor.position.y=groundHeight(r.anchor.position.x,r.anchor.position.z);
+        r.anchor.rotation.set(0,r.anchor.rotation.y,0,'YXZ');
+      }
+    }
+    function drawRemoteVehicle(r,actor,dt){
+      if(!vehicleAction(r))return false;
+      // On this client the walking rig is a child of the interpolated world anchor.
+      // Keep its ground position independent of the seat lift and animation.
+      const root=r.anchor;
+      root.position.y=groundHeight(root.position.x,root.position.z);
+      const view=r.vehicleView??={actor:{root,bodyRoot:actor.root,hideProps:()=>actor.hideProps(),loungePose:(...args)=>actor.loungePose(...args)}};
+      view.action=r.action;
+      return motorcycle.peer(view,dt,clock);
+    }
     function setRemoteDetail(r,detailed){
       if(detailed===!!r.detail)return;
       if(detailed){
@@ -7095,7 +7127,7 @@ window.TempleAirspace = (() => {
         // Keep the last snapshot on the anchor, independent of LOD churn.
         rebirth.peer(r,r.appearance,roomClockOffset===null?Date.now():performance.now()+roomClockOffset);
       }else{
-        rebirth.remove(r);
+        clearRemoteVehicle(r);rebirth.remove(r);
         r.detail.root.removeFromParent();r.detail.dispose?.();r.detail=null;
       }
     }
@@ -7108,6 +7140,12 @@ window.TempleAirspace = (() => {
       const candidates=crowded?people.filter(r=>mayShowRemote(r)&&cameraDistance(r)<196).sort((a,b)=>
         (cameraDistance(a)*(a.detail?.78:1))-(cameraDistance(b)*(b.detail?.78:1))):people;
       const selected=new Set(crowded?candidates.slice(0,2):candidates);
+      if(crowded){
+        // Limit additional fully animated vehicles in crowds. Prefer nearby riders.
+        const riders=people.filter(r=>vehicleAction(r)&&mayShowRemote(r)&&cameraDistance(r)<26*26)
+                           .sort((a,b)=>cameraDistance(a)-cameraDistance(b));
+        for(const r of riders.slice(0,gpuBudget.level===2?2:4))selected.add(r);
+      }
       detailCount=selected.size;
       for(const r of people)setRemoteDetail(r,selected.has(r));
     }
@@ -7137,7 +7175,7 @@ window.TempleAirspace = (() => {
     }
     function removeRemote(id){
       const r=remotes.get(id);if(!r)return;
-      peerFlights.clear(r);
+      clearRemoteVehicle(r);peerFlights.clear(r);
       if(!r.detail)rebirth.remove(r);
       setRemoteDetail(r,false);r.anchor.removeFromParent();r.label.remove();r.speech?.element.remove();remotes.delete(id);nextDetailCheck=0;
       if(!remotes.size&&crowd){crowd.dispose();crowd=null;}
@@ -7852,9 +7890,10 @@ window.TempleAirspace = (() => {
       }
       if(overview){if(overview===2)desiredCamera.set(270,160+layout.assetOffsetY,440);else{const fit=Math.max(104,68/(Math.tan(camera.fov*Math.PI/360)*camera.aspect));desiredCamera.set(0,11.2+fit*.18,6+fit);}if(immediate)camera.position.copy(desiredCamera);else camera.position.lerp(desiredCamera,1-Math.exp(-dt*4));if(overview===2)camera.lookAt(0,-55+layout.assetOffsetY,135);else camera.lookAt(0,8+layout.assetOffsetY,6);camera.updateMatrixWorld();return;}
       const foyer=Math.abs(p.x)<5.3?T.MathUtils.smoothstep(p.z,9,12)*T.MathUtils.smoothstep(17-p.z,0,2.4):0;
-      const availableDistance=distance-foyer*Math.max(0,distance-5.45);
+      const inChair=motorcycle.kind()==='palanquin';
+      const availableDistance=inChair?Math.max(6.2,distance):distance-foyer*Math.max(0,distance-5.45);
       const cameraDistance=roomActivities?.isBusy?Math.min(availableDistance,4.8):availableDistance;
-      const aimHeight=motion?.action==='sit'||motion?.action==='lie'?.65:indoor&&!['scripture','tea','villa','wenchang'].includes(navigation.templeIndoorArea(p.x,p.z))&&!roomActivities?.isBusy&&!chess?.isBusy?(layout.camera.hallTargetHeight??2.7):layout.camera.targetHeight;
+      const aimHeight=inChair?.68:motion?.action==='sit'||motion?.action==='lie'?.65:indoor&&!['scripture','tea','villa','wenchang'].includes(navigation.templeIndoorArea(p.x,p.z))&&!roomActivities?.isBusy&&!chess?.isBusy?(layout.camera.hallTargetHeight??2.7):layout.camera.targetHeight;
       desiredCamera.set(p.x + Math.sin(yaw) * cameraDistance * Math.cos(pitch), p.y+layout.camera.eyeHeight + Math.sin(pitch) * cameraDistance, p.z + Math.cos(yaw) * cameraDistance * Math.cos(pitch));
       // A low side view keeps both the pet and the reaching hand in frame.
       // Blend out on movement without altering the player's control direction.
@@ -8075,7 +8114,7 @@ window.TempleAirspace = (() => {
       audioEnvironment.position=player.root.position;audioEnvironment.indoors=wing?.indoors||!flight.active&&!!navigation.templeIndoorArea(player.root.position.x,player.root.position.z);audioEnvironment.active=started&&!paused;audioEnvironment.weather=ambience?.state.weather||'clear';
       audio?.update(dt,audioEnvironment.active&&!flight.active&&insideRitualHall(),audioEnvironment);
       if(network?.canRoam&&network.status.flightProtocol===1)network.sendFlight?.(flight.active?flight.sample():palaceSample());
-      if(network?.canRoam){network.sendState(wing?.anchor|| (flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?(villa.approaching?'walk':'run'):'idle'),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress}));}
+      if(network?.canRoam){network.sendState(wing?.anchor|| (flight.active?flight.home:{x:player.root.position.x,z:player.root.position.z,yaw:player.root.rotation.y,action:(network.status.vehicleProtocol===1&&motorcycle.action())||(chess?.isBusy?chess.action:prayer?(prayer.aligning?'walk':'pray'):rituals.active?rituals.action:roomActivities?.active?roomActivities.action:shengbei?.isAnimating?'shengbei':motion?.action||(isMoving&&!paused?(villa.approaching?'walk':'run'):'idle')),progress:prayer?Math.min(1,prayer.time/PRAYER_DURATION):roomActivities?.active?roomActivities.progress:shengbei?.isAnimating?shengbei.progress:motion?.action?motion.progress:rituals.progress}));}
       if (!paused && now>=nextWorshipperPose) {
        nextWorshipperPose=now+50;
        npcs.forEach(npc => {
@@ -8136,6 +8175,7 @@ window.TempleAirspace = (() => {
       if(refreshRemoteLabels)nextRemoteLabels=now+100;
       crowd?.begin();
       for(const r of remotes.values()){
+        if(!vehicleAction(r))clearRemoteVehicle(r);
         if(r.ride){if(r.pathQueue)r.pathQueue.length=0;peerFlights.draw(r,dt,now,exterior);rebirth.drawPeer(r,dt,now);continue;}
         const root=r.anchor,position=root.position;
         const palaceVisible=r.palace?drawScenePeer(r,now):true;
@@ -8162,7 +8202,7 @@ window.TempleAirspace = (() => {
         if(r.speech&&now>r.speech.expires){r.speech.element.remove();r.speech=null;}
         const visible=palaceVisible&&mayShowRemote(r), actor=r.detail;
         root.visible=visible;
-        if(!visible){if(actor)rebirth.drawPeer(r,dt,now);r.label.hidden=true;if(r.speech)r.speech.element.hidden=true;continue;}
+        if(!visible){clearRemoteVehicle(r);if(actor)rebirth.drawPeer(r,dt,now);r.label.hidden=true;if(r.speech)r.speech.element.hidden=true;continue;}
         const jumpHeight=r.action==='jump'?navigation.templeJumpHeight(Math.min(1,r.progress+(clock-(r.receivedAt??clock))/navigation.PLAYER_MOTION.jumpSeconds)):0;
         const lounging=r.action==='read'||r.action==='tea';
         const seat=lounging?layout.seats.find(s=>Math.hypot(s.position[0]-r.target.x,s.position[2]-r.target.z)<.56):r.action==='sit'?stoneChessProps?.nearest(r.target,.38):null;
@@ -8176,7 +8216,8 @@ window.TempleAirspace = (() => {
         }
         if(drawnDetail){
           actor.root.position.y=jumpHeight;actor.hideProps();
-          if(villa.showSeat(actor,root,r.action,clock)){}
+          if(drawRemoteVehicle(r,actor,dt)){}
+          else if(villa.showSeat(actor,root,r.action,clock)){}
           else if(r.action==='woodfish'||r.action==='incense')actor.ritualPose(r.progress*(r.action==='woodfish'?7.2:5.8),r.action,r.progress);
           else if(r.action==='shengbei')actor.throwPose(Math.min(1,r.progress+(clock-(r.receivedAt??clock))/1.62));
           else if(lounging)actor.loungePose(clock,r.action,r.progress,{seatHeight:seat?.seatHeight??.16});
@@ -8187,7 +8228,7 @@ window.TempleAirspace = (() => {
           rebirth.drawPeer(r,dt,now);
           actor.head.getWorldPosition(r.headWorld);
         }else{
-          if(!crowd){crowd=createRemoteCrowd();crowd.begin();}
+          clearRemoteVehicle(r);if(!crowd){crowd=createRemoteCrowd();crowd.begin();}
           if(actor)rebirth.drawPeer(r,dt,now);
           crowd.draw(r,clock,seat?.seatHeight??.18,jumpHeight);
         }

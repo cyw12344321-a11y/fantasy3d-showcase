@@ -1981,7 +1981,7 @@
 (function () {
   'use strict';
   const CALLBACKS = ['onFlight', 'onWelcome', 'onJoined', 'onLeft', 'onSnapshot', 'onChat', 'onPresence', 'onReward', 'onStatus', 'onError', 'onProfile', 'onSeats', 'onMotion'];
-  const ACTIONS = new Set(['idle', 'walk', 'run', 'jump', 'sit', 'lie', 'greet', 'pray', 'woodfish', 'incense', 'shengbei', 'read', 'tea']);
+  const ACTIONS = new Set(['idle', 'walk', 'run', 'scooter', 'palanquin', 'jump', 'sit', 'lie', 'greet', 'pray', 'woodfish', 'incense', 'shengbei', 'read', 'tea']);
   const RITUALS = new Set(['pray', 'woodfish', 'incense']);
   const VISITOR_KEY = 'quiet-temple-visitor-v1';
   const SAVE_KEY = window.TEMPLE_CONFIG?.multiplayer ? 'quiet-temple-rooms-v1' : 'quiet-temple-v1';
@@ -2248,6 +2248,7 @@
         this._players = new Map(players.map(p => [p.id, p]));
         const own = this._players.get(this._session.id); if (own) this._state = state(own);this._confirmedState=own?state(own):null;this._inFlightState=null;this._uncertainStates=[];
         this._status.rebirthProtocol=result.rebirthProtocol===1?1:0;
+        this._status.vehicleProtocol=result.vehicleProtocol===1?1:0;
         this._movementProtocol=result.movementProtocol===1&&!!this._trail;this._heldSeatId=null;
         this._flightProtocol=result.flightProtocol===1;
         this._craneLandingProtocol=this._flightProtocol&&this._movementProtocol&&result.craneLandingProtocol===1;
@@ -2287,7 +2288,7 @@
           socket.close(1000, 'Session changed'); return;
         }
         try {
-          socket.send(JSON.stringify({type:'auth', id:this._session.id, token:this._session.token, motionProtocol:1,flightProtocol:2}));
+          socket.send(JSON.stringify({type:'auth', id:this._session.id, token:this._session.token, motionProtocol:1,flightProtocol:2,vehicleProtocol:1}));
         } catch (_) { socket.close(); }
       });
       socket.addEventListener('message', event => {
@@ -2297,7 +2298,7 @@
         if (!record(data)) return;
         if (data.type === 'ready') {
           if (data.motionProtocol !== 1) { socket.close(1008, 'Unsupported motion protocol'); return; }
-          this._poseReady = true; this._poseRetry = 0;
+          this._poseReady = true; this._poseRetry = 0; this._vehicleStream=data.vehicleProtocol===1;
           this._rideV2=data.flightProtocol===2&&this._flightProtocol;
           this._rideSeq=0;this._rideTime=-Infinity;this._rideActive=false;
           if (Number.isSafeInteger(data.minSeq)) this._poseSeq = Math.max(this._poseSeq, data.minSeq);
@@ -2311,7 +2312,7 @@
         }
         if (data.type === 'motion') {
           if (typeof data.id !== 'string' || !finite(data.x) || !finite(data.z) || !finite(data.yaw) ||
-              !['idle','walk','run','lie'].includes(data.action)) return;
+              !['idle','walk','run','lie','scooter','palanquin'].includes(data.action)) return;
           this._emit('onMotion', data);
         } else if (data.type === 'pose' && typeof data.id === 'string' && typeof data.lying === 'boolean') {
           this._emit('onMotion', data);
@@ -2336,7 +2337,7 @@
     _sendPose(force=false) {
       const socket = this._poseSocket, current = this._state;
       if (!this._poseReady || !socket || socket.readyState !== WebSocket.OPEN || !current ||
-          !['idle','walk','run','lie'].includes(current.action)) return false;
+          !(this._vehicleStream?['idle','walk','run','lie','scooter','palanquin']:['idle','walk','run','lie']).includes(current.action)) return false;
       const now = performance.now(), previous = this._poseLastState;
       const actionChanged = !previous || previous.action !== current.action;
       const moved = !previous || Math.hypot(current.x-previous.x,current.z-previous.z) >= .018;
@@ -2555,7 +2556,7 @@
     disconnect() {
       this._closePoseStream();
       this._operations.find(o=>o.kind==='rebirth')?.finish(false);
-      this._status.rebirthProtocol=0;
+      this._status.rebirthProtocol=0;this._status.vehicleProtocol=0;
       for(const resolve of this._seatPromises?.values()||[])resolve(false);this._seatPromises?.clear();
       for(const [id,entry] of this._flights)if(entry.expires)this._emit('onFlight',{id,flight:null});
       this._flights.clear();this._flightProtocol=false;this._craneLandingProtocol=false;
