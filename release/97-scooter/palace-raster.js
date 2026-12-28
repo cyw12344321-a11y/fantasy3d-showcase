@@ -337,6 +337,32 @@
 
   let view;
   const exit=new T.Box3(new T.Vector3(64.7,118.3,-570.15),new T.Vector3(65.3,123,-564.85));
+  // The opaque raster pass has no transparent material blending. Reproject
+  // only the small contact discs onto visible ground in its inverse-Z buffer.
+  const shadows=[];
+  function shadeGround(o){
+   const rgba=image.data;
+   mat4.multiplyMatrices(view,o.matrixWorld);
+   for(let j=0;j<o.count;j++){
+    o.getMatrixAt(j,model);
+    const e=viewModel.multiplyMatrices(mat4,model).elements,x=e[12],y=e[13],z=-e[14];
+    const r=Math.hypot(e[0],e[1],e[2]);
+    if(z<=r||z>32||r<.001)continue;
+    const u=hw+fx*x/z,v=hh-fy*y/z,half=Math.ceil(r*Math.max(fx,fy)/(z-r)*(1+Math.max(Math.abs(x),Math.abs(y))/z));
+    const a=Math.max(0,Math.floor(u-half)),b=Math.min(w-1,Math.ceil(u+half));
+    const top=Math.max(0,Math.floor(v-half)),end=Math.min(h-1,Math.ceil(v+half));
+    for(let py=top;py<=end;py++)for(let px=a,i=py*w+a;px<=b;px++,i++){
+     if(!depth[i])continue;
+     const d=1/depth[i],dz=z-d;
+     if(Math.abs(dz)>=r)continue;
+     const dx=(px-hw)*d/fx-x,dy=(hh-py)*d/fy-y;
+     const q=1-(dx*dx+dy*dy+dz*dz)/(r*r);
+     if(q<=0||Math.abs(dx*e[4]+dy*e[5]+dz*e[6])>.085)continue;
+     const k=1-o.material.opacity*q*q,index=i*4;
+     rgba[index]*=k;rgba[index+1]*=k;rgba[index+2]*=k;
+    }
+   }
+  }
   function render(scene,camera){
    if(!canvas.width||!canvas.height)return;
    if(canvas.width!==w||canvas.height!==h){
@@ -347,7 +373,7 @@
    const bg=scene.background;
    const r=bg?.isColor?Math.sqrt(bg.r)*255:156,g=bg?.isColor?Math.sqrt(bg.g)*255:196,b=bg?.isColor?Math.sqrt(bg.b)*255:218;
    pixels.fill(pack(r,g,b));
-   depth.fill(0);tiles.fill(0);jobs.length=0;count=0;
+   depth.fill(0);tiles.fill(0);jobs.length=0;shadows.length=0;count=0;
    scene.updateMatrixWorld();camera.updateWorldMatrix(true,false);
    near=Math.max(.01,camera.near);far=camera.far;view=camera.matrixWorldInverse;
    fx=hw*camera.projectionMatrix.elements[0];fy=hh*camera.projectionMatrix.elements[5];
@@ -364,7 +390,9 @@
     if(enclosed&&(o.parent?.parent?.name==='布达拉宫 · 红山与雪城'||o.parent?.name==='德阳夏 · 穿堂石阶与三道木梯'))return;
     if(o.material.opacity===0||o.material.colorWrite===false)return;
     if(o.frustumCulled&&!frustum.intersectsObject(o))return;
-    const g=o.isSkinnedMesh?posed(o):o.geometry,m=o.material;
+    if(o.userData.groundShadows){shadows.push(o);return;}
+    const proxy=o.userData.canvasProxy?.();
+    const g=proxy?.geometry||(o.isSkinnedMesh?posed(o):o.geometry),m=proxy?.material||o.material;
     if(o.name.startsWith('藏画')&&typeof o.onBeforeRender==='function')o.onBeforeRender(api,scene,camera,g,m,null);
     if(m.map?.matrixAutoUpdate)m.map.updateMatrix();
     const list=parts(g);
@@ -385,6 +413,8 @@
    }
    // Keep reusable numeric scratch arrays, not references to unloaded rooms.
    for(let i=0;i<count;i++)transforms[i].g=transforms[i].m=transforms[i].im=null;
+   for(const mesh of shadows)shadeGround(mesh);
+   shadows.length=0;
    ctx.putImageData(image,0,0);
   }
   api={render};return api;

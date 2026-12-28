@@ -4174,6 +4174,9 @@ window.TempleAirspace = (() => {
   ja:{idle:'待機',walk:'歩行',run:'走行',jump:'ジャンプ',sit:'座禅',lie:'仰向け',greet:'合掌',pray:'礼拝',read:'読経',tea:'お茶',woodfish:'木魚',incense:'焼香'},
   ko:{idle:'대기',walk:'걷기',run:'달리기',jump:'점프',sit:'참선',lie:'눕기',greet:'합장',pray:'절하기',read:'독경',tea:'차',woodfish:'목탁',incense:'분향'}
  };
+ for(const [lang,scooter,palanquin] of [['zh-CN','骑摩托','乘轿'],['zh-TW','騎摩托車','乘轎'],['en','Riding a scooter','In a sedan chair'],['ja','スクーター','輿に乗る'],['ko','스쿠터','가마']]){
+   Object.assign(actions[lang],{scooter,palanquin});
+ }
  function playerLabel(name,action,distance,locale='zh-CN'){
   const table=actions[locale]||actions.en,unit=locale==='zh-CN'||locale==='zh-TW'?'米':'m';
   return name+' · '+(table[action]||table.idle)+' · '+Math.round(Math.max(0,distance))+unit;
@@ -6676,17 +6679,10 @@ window.TempleAirspace = (() => {
       maxSpeed:()=>onlineMode?4.84:8.25,onMode(active,heading,kind){
       keys.clear();releaseLook();motion?.reset();isMoving=false;
       if(active){if(villa.approaching)villa.cancelApproach();setOverview(0);yaw=heading-Math.PI+(kind==='palanquin'?.62:0);pitch=kind==='palanquin'?.28:.13;playerRing.visible=targetRing.visible=false;}
-      else {playerRing.visible=true;if(kind!=='palanquin')gate?.vehicleLocation?.('scooter')}
+      else playerRing.visible=true;
       nextPromptUpdate=0;
     }});
-    if(gate){
-      let bike=[8.2,0,24];
-      gate.vehicleLocation=key=>{
-        const data=motorcycle.diagnostics();
-        if(data.kind!=='palanquin')bike=data.position;
-        return key==='palanquin'?data.chair.position:bike;
-      };
-    }
+    if(gate){gate.vehicleLocation=motorcycle.location;gate.atVehicle=motorcycle.atLocation;}
     window.TempleTerrace.create(T,world,navigation);
     const wenchang=window.TempleWenchang.create(T,world,navigation);
     const hallMusic=window.TempleHallMusic.create(audio,navigation);
@@ -6783,14 +6779,15 @@ window.TempleAirspace = (() => {
     }
     const guide=window.TempleGuide.create(T,world,groundHeight,toast);
     const radius = layout.character.radius;
-    function blocked(x, z, checkTravel=true,ignoreSeatId=chess?.seatId||roomActivities?.active?.seat?.id||null,checkNetwork=true) {
+    function blocked(x, z, checkTravel=true,ignoreSeatId=chess?.seatId||roomActivities?.active?.seat?.id||null,checkNetwork=true,contactUpper,contactFrom) {
+      const start=contactFrom??player.root.position;
       // Shared terrain and collision are built synchronously. Decorative model
       // downloads must never freeze an otherwise navigable position.
-      if(checkTravel?!companions.canTravel(player.root.position.x,player.root.position.z,x,z):!companions.canOccupy(x,z))return true;
-      if(motorcycle.blocks(x,z,player.root.position.upper))return true;
+      if(checkTravel?!companions.canTravel(start.x,start.z,x,z):!companions.canOccupy(x,z))return true;
+      if(motorcycle.blocks(x,z,contactUpper??player.root.position.upper))return true;
       if (!navigation?.templeCanStand(x,z,ignoreSeatId)) return true;
       if(checkTravel&&world.architecture.pavilionDoors.some(door=>door.blocksStep(x,z)))return true;
-      if(checkTravel&&!navigation.templeCanTravel(player.root.position.x,player.root.position.z,x,z,ignoreSeatId))return true;
+      if(checkTravel&&!navigation.templeCanTravel(start.x,start.z,x,z,ignoreSeatId))return true;
       if(checkTravel&&checkNetwork&&network?.canRoam){
         if(network.predictsMovement){if(!network.canAdvance(x,z))return true;}
         else for(const anchor of network.movementAnchors)if(Math.hypot(x-anchor.x,z-anchor.z)>4.5||!navigation.templeCanTravel(anchor.x,anchor.z,x,z,ignoreSeatId))return true;
@@ -7891,7 +7888,7 @@ window.TempleAirspace = (() => {
       if(overview){if(overview===2)desiredCamera.set(270,160+layout.assetOffsetY,440);else{const fit=Math.max(104,68/(Math.tan(camera.fov*Math.PI/360)*camera.aspect));desiredCamera.set(0,11.2+fit*.18,6+fit);}if(immediate)camera.position.copy(desiredCamera);else camera.position.lerp(desiredCamera,1-Math.exp(-dt*4));if(overview===2)camera.lookAt(0,-55+layout.assetOffsetY,135);else camera.lookAt(0,8+layout.assetOffsetY,6);camera.updateMatrixWorld();return;}
       const foyer=Math.abs(p.x)<5.3?T.MathUtils.smoothstep(p.z,9,12)*T.MathUtils.smoothstep(17-p.z,0,2.4):0;
       const inChair=motorcycle.kind()==='palanquin';
-      const availableDistance=inChair?Math.max(6.2,distance):distance-foyer*Math.max(0,distance-5.45);
+      const availableDistance=inChair?Math.max(6.2,distance,Math.min(10.2,4.1/camera.aspect)):distance-foyer*Math.max(0,distance-5.45);
       const cameraDistance=roomActivities?.isBusy?Math.min(availableDistance,4.8):availableDistance;
       const aimHeight=inChair?.68:motion?.action==='sit'||motion?.action==='lie'?.65:indoor&&!['scripture','tea','villa','wenchang'].includes(navigation.templeIndoorArea(p.x,p.z))&&!roomActivities?.isBusy&&!chess?.isBusy?(layout.camera.hallTargetHeight??2.7):layout.camera.targetHeight;
       desiredCamera.set(p.x + Math.sin(yaw) * cameraDistance * Math.cos(pitch), p.y+layout.camera.eyeHeight + Math.sin(pitch) * cameraDistance, p.z + Math.cos(yaw) * cameraDistance * Math.cos(pitch));
@@ -8152,7 +8149,7 @@ window.TempleAirspace = (() => {
       chess?.update(started&&!paused?dt:0,clock,camera.position);
       motion?.render();
       rebirth.update(started&&!paused?dt:0,now,freeVisit);
-      if(!flight.active)playerRing.visible=!rebirth.active;
+      if(!flight.active)playerRing.visible=!rebirth.active&&!motorcycle.active();
       syncWing(dt,now);updateCamera(dt); updateLabels();
       if(rebirth.active)$('player-label').style.display='none';
       if(now>=nextPromptUpdate){updatePrompt();nextPromptUpdate=now+100;}
