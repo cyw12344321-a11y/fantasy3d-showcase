@@ -4,9 +4,10 @@
  'use strict';
  const berth={x:-7.4,z:23.9,yaw:-.11},asset='assets/palanquin.glb';
  const carriers=['BearerFL','BearerFR','BearerRL','BearerRR','GuideSign','GuideGong'];
- // The brass caps end at 1.708 m. Leave a walkable aisle between them
- // and the two heralds, including the radius of the walking player.
- const poleEnd=1.708,guideZ=2.72,aisle=2.06;
+ // Positive local Z is the direction of travel. The sign leads, the gong
+ // follows single file, and a walkable aisle separates them from the poles.
+ const poleEnd=1.708,gongZ=2.72,signZ=4.02,aisle=2.06;
+ const frontReach=signZ+.37;
  const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),smooth=x=>(x=clamp(x,0,1),x*x*(3-2*x)),wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
  const approach=(v,target,inc)=>v+clamp(target-v,-inc,inc);
  const strings={
@@ -64,7 +65,7 @@
    // All six named bodies are meshes. The mallet's two children use a
    // hand-relative coordinate system, so never apply a leg pose to them.
    const root=scene.getObjectByName(name),guide=name.startsWith('Guide');
-   if(guide)root.position.z=guideZ;
+   if(guide)root.position.set(0,root.position.y,name==='GuideSign'?signZ:gongZ);
    const g=root.geometry;if(!g?.attributes.position)throw Error('Missing chair mesh '+name);
    if(seen.has(g))continue;
    const pos=g.attributes.position;
@@ -133,7 +134,7 @@
   const {material,geometry}=contactAssets.get(T);
   const mesh=new T.InstancedMesh(geometry,material,people.length+1);
   mesh.name='Palanquin contact shadows';mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,0,.6),3.9);base.add(mesh);
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,0,1.2),3.9);base.add(mesh);
   const matrix=new T.Matrix4(),scale=new T.Vector3();
   mesh.userData.groundShadows=true;
   function update(){
@@ -174,7 +175,7 @@
    if(chairOccupied||!!p.upper!==!!pos.upper||Math.abs(p.y-pos.y)>=.75)return false;
    const [x,z]=local(pos,state.heading,p.x,p.z);
    // Allow an approach from outside the two heralds as well as both doors.
-   return Math.hypot(x,z)<2.44||z<3.75&&Math.hypot(x,z-guideZ)<1.62;
+   return Math.hypot(x,z)<2.44||z<signZ+1.03&&Math.hypot(x,z-clamp(z,gongZ,signZ))<1.62;
   }
   const bikeNear=()=>!bikeOccupied&&bike.near()&&(!nearChair()||!ready()||bike.root.position.distanceToSquared(p)<p.distanceToSquared(pos));
   function ensure(){
@@ -255,15 +256,15 @@
     const distance=(x,z)=>{const [a,b]=local(bikeRoot.position,bikeRoot.rotation.y,x,z);return Math.hypot(a,b-clamp(b,-.37,.90))};
     const d=distance(x,z);if(d<.53&&d<=distance(p.x,p.z)+1e-7)return true;
    }
-   if(operating!=='palanquin'&&!chairOccupied&&!active()&&parade&&!!up===!!pos.upper&&Math.abs(x-pos.x)<3.6&&Math.abs(z-pos.z)<3.6){
+   if(operating!=='palanquin'&&!chairOccupied&&!active()&&parade&&!!up===!!pos.upper&&Math.abs(x-pos.x)<signZ+.6&&Math.abs(z-pos.z)<signZ+.6){
     const distance=(x,z)=>clearance(...local(pos,state.heading,x,z));
     const d=distance(x,z);if(d<0&&d<=distance(p.x,p.z)+1e-7)return true;
    }
    return false;
   }
-  const contacts=[[0,poleEnd],[0,-poleEnd],[0,guideZ+.37]];
+  const contacts=[[0,poleEnd],[0,-poleEnd],[0,gongZ],[0,signZ],[0,frontReach]];
   for(const side of [-1,1]){
-   contacts.push([side*1.18,0],[side*.5,guideZ],[side*.82,guideZ+.2]);
+   contacts.push([side*1.18,0],[side*.4,gongZ+.12],[side*.4,signZ+.12]);
    for(const end of [-1,1])contacts.push([side*.94,end*1.06],[side*.73,end*poleEnd]);
   }
   function footprint(x,z,angle,parked=false){
@@ -316,9 +317,9 @@
   function route(start,side,checkAll=false){
    if(aroundChair(start,side)&&clearWalk(start,side))return [side];
    // Shortest clear path around the pole caps, the four carriers and the
-   // front row. Computed only on interaction, never in the movement loop.
+   // two heralds. Computed only on interaction, never in the movement loop.
    const nodes=[start,side];
-   for(const z of [-aisle,aisle,guideZ+.76]){
+   for(const z of [-aisle,aisle,(signZ+gongZ)/2,signZ+.76]){
     for(const x of [0,1.62,-1.62])nodes.push(waypoint(x,z));
    }
    const cost=nodes.map(()=>Infinity),prev=[],seen=new Set();
@@ -432,7 +433,7 @@
    state.steer=approach(state.steer,brake?0:-clamp(input.side,-1,1),dt*4.8);
    const travel=state.speed*dt,turn=state.steer*dt*(state.speed<-.02?-1:1)*(1.28-.10*Math.abs(state.speed));
    let done=0;
-   const n=Math.max(1,Math.ceil((Math.abs(travel)+3.2*Math.abs(turn))/.115));
+   const n=Math.max(1,Math.ceil((Math.abs(travel)+frontReach*Math.abs(turn))/.115));
    if(Math.abs(travel)+Math.abs(turn)>1e-6)for(let j=0;j<n;j++){
     const angle=wrap(state.heading+turn/n),x=pos.x+Math.sin(angle)*travel/n,z=pos.z+Math.cos(angle)*travel/n;
     if(!footprint(x,z,angle)){state.speed=0;break}
@@ -452,9 +453,9 @@
   // oriented footprints include the heralds, not just the centre seat.
   function overlaps(v){
    const q=v.base.position;
-   if(v.upper!==!!pos.upper||Math.abs(q.y-pos.y)>1.6||q.distanceToSquared(pos)>36)return false;
+   if(v.upper!==!!pos.upper||Math.abs(q.y-pos.y)>1.6||q.distanceToSquared(pos)>4*(frontReach+.35)**2)return false;
    const [a,b]=local(pos,state.heading,q.x,q.z),angle=v.heading-state.heading;
-   const s=Math.sin(angle),c=Math.cos(angle),offset=(guideZ+.4-poleEnd)/2;
+   const s=Math.sin(angle),c=Math.cos(angle),offset=(frontReach-poleEnd)/2;
    const x=a+s*offset,z=b+(c-1)*offset,w=1.32,d=poleEnd+offset;
    const width=w*(1+Math.abs(c))+d*Math.abs(s),depth=d*(1+Math.abs(c))+w*Math.abs(s);
    return Math.abs(x)<width&&Math.abs(z)<depth&&Math.abs(c*x-s*z)<width&&Math.abs(s*x+c*z)<depth;
